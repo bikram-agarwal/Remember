@@ -25,6 +25,8 @@ import dev.bikram.remember.update.PlayUpdateSessionHandle
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.update.UpdateAvailableNotifier
 import dev.bikram.remember.update.UpdateCheckWorkScheduler
+import dev.bikram.remember.webcompanion.WebCompanionController
+import dev.bikram.remember.webcompanion.WebCompanionPrefs
 import dev.bikram.remember.widget.NotesWidgetUpdater
 
 @EntryPoint
@@ -69,6 +71,16 @@ interface SettingsDependenciesEntryPoint {
     fun updateCheckWorkScheduler(): UpdateCheckWorkScheduler
 
     fun appReviewLauncher(): AppReviewLauncher
+
+    fun webCompanionPrefs(): WebCompanionPrefs
+
+    fun webCompanionController(): WebCompanionController
+}
+
+@EntryPoint
+@InstallIn(SingletonComponent::class)
+interface WebCompanionEntryPoint {
+    fun webCompanionController(): WebCompanionController
 }
 
 @EntryPoint

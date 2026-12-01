@@ -132,6 +132,8 @@ import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.update.PlayInAppUpdateBannerUiState
 import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.RememberUpdateState
+import dev.bikram.remember.webcompanion.WebCompanionPrefsState
+import dev.bikram.remember.webcompanion.WebCompanionRuntimeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +178,9 @@ enum class SettingsSectionKey(
     Haptics("haptics", "vibration", R.string.settings_haptics_section),
     Swipe("swipe", "swipe_left", R.string.settings_swipe_section, legacyRouteKeys = listOf("swipe_actions")),
     Security("security", "security", R.string.settings_section_security),
+
+    // Remember-only. Hosts a local Wi-Fi web companion for PC browser access.
+    WebCompanion("web_companion", "devices", R.string.settings_section_web_companion),
     Backup("backup", "save", R.string.settings_backup_section),
     Updates("updates", "system_update", R.string.settings_updates_section),
     About("about", "info", R.string.settings_section_about),
@@ -197,6 +202,7 @@ val settingsPaneSections: List<SettingsSectionKey>
     get() =
         SettingsSectionKey.entries.filter { sectionKey ->
             sectionKey != SettingsSectionKey.DevOptions &&
+                (sectionKey != SettingsSectionKey.WebCompanion || BuildConfig.WEB_COMPANION_ENABLED) &&
                 (sectionKey != SettingsSectionKey.Updates || showsUpdatesSection(singleList = false))
         }
 
@@ -281,6 +287,8 @@ fun SettingsRoute(
     val rememberUpdateState: RememberUpdateState = settingsDependencies.rememberUpdateState()
     val updateCheckWorkScheduler = settingsDependencies.updateCheckWorkScheduler()
     val appReviewLauncher = settingsDependencies.appReviewLauncher()
+    val webCompanionPrefs = settingsDependencies.webCompanionPrefs()
+    val webCompanionController = settingsDependencies.webCompanionController()
     val scope = rememberCoroutineScope()
 
     val devModeEnabled by devModePrefs.isEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -320,6 +328,12 @@ fun SettingsRoute(
     val snackbarHostState = remember { SnackbarHostState() }
     val backupState by backupPrefs.state.collectAsStateWithLifecycle(
         initialValue = BackupPreferencesState(),
+    )
+    val webCompanionPrefsState by webCompanionPrefs.state.collectAsStateWithLifecycle(
+        initialValue = WebCompanionPrefsState(),
+    )
+    val webCompanionRuntimeState by webCompanionController.state.collectAsStateWithLifecycle(
+        initialValue = WebCompanionRuntimeState(),
     )
     val updateState by updatePrefs.state.collectAsStateWithLifecycle(
         initialValue = UpdatePreferencesState(),
@@ -881,6 +895,29 @@ fun SettingsRoute(
                                     lockPrefs = lockPrefs,
                                     biometricAvailable = biometricAvailable,
                                     deviceCredentialAvailable = deviceCredentialAvailable,
+                                    snackbarHostState = snackbarHostState,
+                                    scope = scope,
+                                )
+                            }
+                        }
+                    }
+
+                    if (BuildConfig.WEB_COMPANION_ENABLED && includeSettingsSection(SettingsSectionKey.WebCompanion)) {
+                        item(key = "web_companion") {
+                            SettingsExpandableSection(
+                                sectionKey = SettingsSectionKey.WebCompanion.routeKey,
+                                materialSymbolName = SettingsSectionKey.WebCompanion.iconName,
+                                title = stringResource(SettingsSectionKey.WebCompanion.titleRes),
+                                collapsedSectionKeys = visibleCollapsedSectionKeys,
+                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                                showHeader = showSectionHeaders,
+                                highlightedSectionKey = activeSectionHighlightKey,
+                            ) {
+                                WebCompanionSection(
+                                    prefsState = webCompanionPrefsState,
+                                    runtimeState = webCompanionRuntimeState,
+                                    webCompanionPrefs = webCompanionPrefs,
+                                    webCompanionController = webCompanionController,
                                     snackbarHostState = snackbarHostState,
                                     scope = scope,
                                 )

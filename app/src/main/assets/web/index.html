@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remember — Desktop Companion</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.png" type="image/png" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-card">
+      <img src="/icon.png" alt="Remember" class="auth-logo" />
+      <h1>Remember</h1>
+      <p class="auth-subtitle">Enter the 6-digit pairing PIN shown in <strong>Settings &rarr; PC web access</strong> on your phone.</p>
+      <form id="auth-form" class="auth-form">
+        <input
+          id="pin-input"
+          type="text"
+          inputmode="numeric"
+          autocomplete="one-time-code"
+          maxlength="7"
+          placeholder="000 000"
+          aria-label="Pairing PIN"
+          required
+        />
+        <button type="submit" class="btn btn-primary btn-lg">Connect</button>
+      </form>
+      <p id="auth-error" class="auth-error hidden"></p>
+    </div>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/icon.png" alt="Remember" class="brand-icon" />
+        <div>
+          <div class="brand-name">Remember</div>
+          <div id="connection-status" class="status-pill status-connecting">
+            <span class="status-dot"></span>
+            <span class="status-text">Connecting…</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-list" aria-label="Shelves">
+        <button class="nav-item active" data-shelf="active">
+          <span class="nav-icon">&#128221;</span>
+          <span>Notes</span>
+        </button>
+        <button class="nav-item" data-shelf="starred">
+          <span class="nav-icon">&#11088;</span>
+          <span>Starred</span>
+        </button>
+        <button class="nav-item" data-shelf="reminders">
+          <span class="nav-icon">&#9200;</span>
+          <span>Reminders</span>
+        </button>
+        <button class="nav-item" data-shelf="archived">
+          <span class="nav-icon">&#128230;</span>
+          <span>Archive</span>
+        </button>
+        <button class="nav-item" data-shelf="trashed">
+          <span class="nav-icon">&#128465;</span>
+          <span>Trash</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-section">
+        <div class="sidebar-heading">Tags</div>
+        <div id="tag-list" class="tag-list"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="theme-toggle-btn" class="btn btn-tonal btn-sm" title="Toggle light/dark theme">Theme</button>
+        <button id="sign-out-btn" class="btn btn-text btn-sm" title="Disconnect this browser">Sign out</button>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <header class="topbar">
+        <div class="search-wrap">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search notes, checklists, tags… (press /)"
+            aria-label="Search notes"
+          />
+        </div>
+        <div class="topbar-actions">
+          <button id="new-note-btn" class="btn btn-primary">+ Note</button>
+          <button id="new-list-btn" class="btn btn-tonal">+ List</button>
+          <button id="empty-trash-btn" class="btn btn-danger hidden">Empty trash</button>
+        </div>
+      </header>
+
+      <section id="notes-container" class="notes-container"></section>
+    </main>
+  </div>
+
+  <div id="editor-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="editor-modal">
+      <div class="editor-header">
+        <div class="editor-kind-switch">
+          <button id="kind-note-btn" type="button" class="pill-tab active">Note</button>
+          <button id="kind-list-btn" type="button" class="pill-tab">Checklist</button>
+        </div>
+        <div class="editor-header-actions">
+          <button id="editor-pin-btn" type="button" class="icon-btn" title="Pin">&#128204;</button>
+          <button id="editor-star-btn" type="button" class="icon-btn" title="Star">&#9734;</button>
+          <button id="editor-close-btn" type="button" class="icon-btn" title="Close (Esc)">&#10005;</button>
+        </div>
+      </div>
+
+      <div class="editor-body">
+        <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" />
+
+        <div id="note-body-wrap" class="note-body-wrap">
+          <div class="md-toolbar">
+            <button id="md-write-tab" type="button" class="pill-tab active">Write</button>
+            <button id="md-preview-tab" type="button" class="pill-tab">Preview</button>
+          </div>
+          <textarea id="editor-body" class="editor-textarea" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
+          <div id="editor-preview" class="editor-preview hidden"></div>
+        </div>
+
+        <div id="list-items-wrap" class="list-items-wrap hidden">
+          <div id="editor-checklist" class="editor-checklist"></div>
+          <button id="add-checklist-item-btn" type="button" class="btn btn-tonal btn-sm">+ Add item</button>
+        </div>
+
+        <div class="editor-meta-grid">
+          <label class="meta-field">
+            <span>Reminder</span>
+            <div class="reminder-row">
+              <input id="editor-reminder" type="datetime-local" />
+              <button id="clear-reminder-btn" type="button" class="btn btn-text btn-sm">Clear</button>
+            </div>
+          </label>
+          <label class="meta-field">
+            <span>Importance</span>
+            <select id="editor-importance">
+              <option value="LOW">Low</option>
+              <option value="DEFAULT">Default</option>
+              <option value="HIGH">High</option>
+              <option value="CRITICAL">Critical (repeats every 15m)</option>
+            </select>
+          </label>
+        </div>
+
+        <label class="meta-field">
+          <span>Tags (comma-separated)</span>
+          <input id="editor-tags" type="text" placeholder="work, ideas, errands" />
+        </label>
+
+        <div class="meta-field">
+          <span>Color</span>
+          <div id="color-picker" class="color-picker"></div>
+        </div>
+
+        <div id="editor-attachments-wrap" class="meta-field hidden">
+          <span>Attachments</span>
+          <div id="editor-attachments" class="attachments-list"></div>
+        </div>
+      </div>
+
+      <div class="editor-footer">
+        <div class="editor-footer-left">
+          <button id="editor-archive-btn" type="button" class="btn btn-text hidden">Archive</button>
+          <button id="editor-trash-btn" type="button" class="btn btn-text danger-text hidden">Move to trash</button>
+          <button id="editor-restore-btn" type="button" class="btn btn-tonal hidden">Restore</button>
+          <button id="editor-delete-btn" type="button" class="btn btn-danger hidden">Delete forever</button>
+        </div>
+        <div class="editor-footer-right">
+          <button id="editor-cancel-btn" type="button" class="btn btn-text">Cancel</button>
+          <button id="editor-save-btn" type="button" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

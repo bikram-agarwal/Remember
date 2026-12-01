@@ -1,0 +1,276 @@
+package dev.bikram.remember.webcompanion
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.IBinder
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.net.toUri
+import dagger.hilt.android.AndroidEntryPoint
+import dev.bikram.remember.MainActivity
+import dev.bikram.remember.R
+import dev.bikram.remember.data.NoteRepository
+import dev.bikram.remember.data.ViewOptionsPrefs
+import dev.bikram.remember.diagnostics.DiagnosticLog
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.atomic.AtomicReference
+import javax.inject.Inject
+
+@AndroidEntryPoint
+class WebCompanionService : Service() {
+    @Inject lateinit var noteRepository: NoteRepository
+
+    @Inject lateinit var viewOptionsPrefs: ViewOptionsPrefs
+
+    @Inject lateinit var webCompanionPrefs: WebCompanionPrefs
+
+    @Inject lateinit var webCompanionController: WebCompanionController
+
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val latestPrefs = AtomicReference(WebCompanionPrefsState())
+    private var httpServer: LocalHttpServer? = null
+    private var prefsObserverJob: Job? = null
+    private var notesObserverJob: Job? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(
+        intent: Intent?,
+        flags: Int,
+        startId: Int,
+    ): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopServerAndSelf()
+            return START_NOT_STICKY
+        }
+        ensureNotificationChannel(this)
+        val initialNotification = buildNotification(url = null, connectedClients = 0)
+        startAsForeground(initialNotification)
+
+        if (httpServer?.isRunning == true) {
+            return START_STICKY
+        }
+
+        serviceScope.launch {
+            startEmbeddedServer()
+        }
+        return START_STICKY
+    }
+
+    override fun onDestroy() {
+        stopServerInternal()
+        serviceScope.cancel()
+        super.onDestroy()
+    }
+
+    @OptIn(FlowPreview::class)
+    private suspend fun startEmbeddedServer() {
+        val creds = webCompanionPrefs.ensureCredentials()
+        latestPrefs.set(creds)
+
+        prefsObserverJob?.cancel()
+        prefsObserverJob =
+            serviceScope.launch {
+                webCompanionPrefs.state.collect { updated ->
+                    latestPrefs.set(updated)
+                }
+            }
+
+        val api =
+            WebCompanionApi(
+                noteRepository = noteRepository,
+                credentialsProvider = { latestPrefs.get() },
+                assetReader = ::readWebAsset,
+                mediaReader = ::readMediaUri,
+                viewOptionsProvider = { viewOptionsPrefs.state.first() },
+                headerLabelResolver = { header ->
+                    header.labelRes?.let { resId -> getString(resId) } ?: header.label
+                },
+            )
+
+        val server =
+            LocalHttpServer(
+                port = creds.port,
+                handleHttp = api::handle,
+                authorizeWebSocket = api::authorizeWebSocketRequest,
+                onClientCountChanged = { count ->
+                    webCompanionController.markClientCount(count)
+                    val primaryUrl =
+                        webCompanionController.state.value.urls
+                            .firstOrNull()
+                    updateNotification(primaryUrl, count)
+                },
+            )
+
+        try {
+            server.start()
+            httpServer = server
+            val urls = WebCompanionController.discoverLanUrls(server.boundPort)
+            webCompanionController.markRunning(server.boundPort, urls)
+            updateNotification(urls.firstOrNull(), 0)
+            DiagnosticLog.record(this, "WebCompanionService started on port ${server.boundPort}")
+
+            notesObserverJob?.cancel()
+            notesObserverJob =
+                serviceScope.launch {
+                    merge(
+                        noteRepository.observeActive().drop(1),
+                        noteRepository.observeArchived().drop(1),
+                        noteRepository.observeTrashed().drop(1),
+                        viewOptionsPrefs.state.drop(1),
+                    ).debounce(BROADCAST_DEBOUNCE_MS)
+                        .collect {
+                            httpServer?.broadcastWebSocket("""{"type":"notes_changed"}""")
+                        }
+                }
+        } catch (throwable: Exception) {
+            DiagnosticLog.record(this, "WebCompanionService failed to start", throwable)
+            webCompanionController.markStopped(throwable.message ?: getString(R.string.web_companion_error_start_failed))
+            stopSelf()
+        }
+    }
+
+    private fun stopServerAndSelf() {
+        stopServerInternal()
+        stopSelf()
+    }
+
+    private fun stopServerInternal() {
+        notesObserverJob?.cancel()
+        notesObserverJob = null
+        prefsObserverJob?.cancel()
+        prefsObserverJob = null
+        httpServer?.stop()
+        httpServer = null
+        webCompanionController.markStopped()
+    }
+
+    private fun readWebAsset(relativePath: String): ByteArray? =
+        runCatching {
+            assets.open("web/$relativePath").use { stream -> stream.readBytes() }
+        }.getOrNull()
+
+    private fun readMediaUri(uriString: String): Pair<ByteArray, String>? =
+        runCatching {
+            val uri = uriString.toUri()
+            if (uri.scheme == "file") {
+                val file = File(uri.path ?: return null)
+                if (!file.isFile) return null
+                file.readBytes() to "application/octet-stream"
+            } else {
+                val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+                val bytes = contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() } ?: return null
+                bytes to mimeType
+            }
+        }.getOrNull()
+
+    private fun startAsForeground(notification: Notification) {
+        val serviceType =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            } else {
+                0
+            }
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, serviceType)
+    }
+
+    private fun updateNotification(
+        url: String?,
+        connectedClients: Int,
+    ) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        manager.notify(NOTIFICATION_ID, buildNotification(url, connectedClients))
+    }
+
+    private fun buildNotification(
+        url: String?,
+        connectedClients: Int,
+    ): Notification {
+        val openIntent =
+            PendingIntent.getActivity(
+                this,
+                REQUEST_CODE_OPEN,
+                Intent(this, MainActivity::class.java).apply {
+                    flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val stopIntent =
+            PendingIntent.getService(
+                this,
+                REQUEST_CODE_STOP,
+                Intent(this, WebCompanionService::class.java).apply {
+                    action = ACTION_STOP
+                },
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val contentText =
+            if (url != null) {
+                if (connectedClients > 0) {
+                    getString(R.string.web_companion_notif_running_clients, url, connectedClients)
+                } else {
+                    getString(R.string.web_companion_notif_running, url)
+                }
+            } else {
+                getString(R.string.web_companion_notif_starting)
+            }
+        return NotificationCompat
+            .Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_remember)
+            .setContentTitle(getString(R.string.web_companion_notif_title))
+            .setContentText(contentText)
+            .setContentIntent(openIntent)
+            .setOngoing(true)
+            .setSilent(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .addAction(
+                0,
+                getString(R.string.web_companion_stop_action),
+                stopIntent,
+            ).build()
+    }
+
+    companion object {
+        const val ACTION_START = "dev.bikram.remember.webcompanion.START"
+        const val ACTION_STOP = "dev.bikram.remember.webcompanion.STOP"
+        const val CHANNEL_ID = "remember_web_companion"
+        private const val NOTIFICATION_ID = 0x57454201
+        private const val REQUEST_CODE_OPEN = 0x57454202
+        private const val REQUEST_CODE_STOP = 0x57454203
+        private const val BROADCAST_DEBOUNCE_MS = 150L
+
+        fun ensureNotificationChannel(context: Context) {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return
+            val existing = manager.getNotificationChannel(CHANNEL_ID)
+            if (existing != null) return
+            val channel =
+                NotificationChannel(
+                    CHANNEL_ID,
+                    context.getString(R.string.web_companion_channel_name),
+                    NotificationManager.IMPORTANCE_LOW,
+                ).apply {
+                    description = context.getString(R.string.web_companion_channel_desc)
+                    setShowBadge(false)
+                }
+            manager.createNotificationChannel(channel)
+        }
+    }
+}

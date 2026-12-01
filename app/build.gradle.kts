@@ -175,6 +175,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
         create("fdroid") {
             dimension = "distribution"
@@ -182,6 +183,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
         create("offline") {
             dimension = "distribution"
@@ -189,12 +191,14 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "false")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "false")
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "true")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
     }
 

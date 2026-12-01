@@ -1,0 +1,17 @@
+{
+  "name": "Remember",
+  "short_name": "Remember",
+  "description": "Local Wi-Fi desktop companion for Remember",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#141218",
+  "theme_color": "#6750a4",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
