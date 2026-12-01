@@ -16,8 +16,10 @@ import androidx.core.net.toUri
 import dagger.hilt.android.AndroidEntryPoint
 import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
+import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.ViewOptionsPrefs
+import dev.bikram.remember.data.canonicalFileInsideBaseDirectoryOrNull
 import dev.bikram.remember.diagnostics.DiagnosticLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -168,17 +170,39 @@ class WebCompanionService : Service() {
             assets.open("web/$relativePath").use { stream -> stream.readBytes() }
         }.getOrNull()
 
+    /**
+     * Reads a note's picture/attachment for the browser. A note's stored URI is data (backups and
+     * imports can carry anything), so it is never trusted to point at an arbitrary private file:
+     * `file://` URIs must sit inside the app's media folders and this app's own FileProvider URIs
+     * must resolve through [AppMediaStorage.appStoredFileForUri]. Other `content://` URIs are only
+     * readable if the user granted this app access to them, so they go through the resolver as before.
+     */
     private fun readMediaUri(uriString: String): Pair<ByteArray, String>? =
         runCatching {
             val uri = uriString.toUri()
-            if (uri.scheme == "file") {
-                val file = File(uri.path ?: return null)
-                if (!file.isFile) return null
-                file.readBytes() to "application/octet-stream"
-            } else {
-                val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
-                val bytes = contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() } ?: return null
-                bytes to mimeType
+            when {
+                uri.scheme == "file" -> {
+                    val candidate = File(uri.path ?: return null)
+                    val mediaRoots =
+                        listOf(AppMediaStorage.NOTE_HEROES_DIR, AppMediaStorage.NOTE_ATTACHMENTS_DIR)
+                    val file =
+                        mediaRoots.firstNotNullOfOrNull { root ->
+                            canonicalFileInsideBaseDirectoryOrNull(candidate, File(filesDir, root))
+                        } ?: return null
+                    if (!file.isFile) return null
+                    file.readBytes() to "application/octet-stream"
+                }
+                uri.authority == "$packageName.fileprovider" -> {
+                    val file = AppMediaStorage.appStoredFileForUri(this, uriString) ?: return null
+                    if (!file.isFile) return null
+                    val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+                    file.readBytes() to mimeType
+                }
+                else -> {
+                    val mimeType = contentResolver.getType(uri) ?: "application/octet-stream"
+                    val bytes = contentResolver.openInputStream(uri)?.use { stream -> stream.readBytes() } ?: return null
+                    bytes to mimeType
+                }
             }
         }.getOrNull()
 

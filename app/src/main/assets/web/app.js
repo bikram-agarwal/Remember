@@ -1,100 +1,219 @@
 (() => {
+  "use strict";
+
+  const MD = window.RememberMarkdown;
+
   const TOKEN_KEY = "remember_companion_token";
   const THEME_KEY = "remember_companion_theme";
+  const VIEW_PREFS_KEY = "remember_companion_view_prefs";
+  const COLLAPSED_SECTIONS_KEY = "remember_companion_collapsed_sections";
+  const FIRED_ALERTS_KEY = "remember_companion_fired_alerts";
 
-  // Matches Remember's card tint palette (light & dark).
-  const NOTE_COLORS_LIGHT = [
-    "var(--surface)",
-    "#fde7e9",
-    "#fce8d5",
-    "#fbf4cc",
-    "#e1f3e3",
-    "#dcf2f1",
-    "#ddebf9",
-    "#e7e3fa",
-    "#f7e1f1",
-    "#eee4dc",
+  const BASE_TITLE = document.title;
+  const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
+  const SNOOZE_MINUTES = 15;
+  const ALERT_CHECK_MS = 15000;
+  const ALERT_WINDOW_MS = 10 * 60 * 1000; // a reminder older than this isn't announced after a reload
+
+  const REPEAT_PRESETS = [
+    ["", "Does not repeat"],
+    ["HOUR", "Hourly"],
+    ["DAY", "Daily"],
+    ["WEEK", "Weekly"],
+    ["MONTH", "Monthly"],
+    ["YEAR", "Yearly"],
   ];
-  const NOTE_COLORS_DARK = [
-    "var(--surface)",
-    "#3d2327",
-    "#3d2d20",
-    "#39341d",
-    "#203525",
-    "#1e3535",
-    "#212f40",
-    "#2d2740",
-    "#3b2436",
-    "#332a24",
-  ];
+  const UNIT_NAMES = { HOUR: "hour", DAY: "day", WEEK: "week", MONTH: "month", YEAR: "year" };
+
+  const ACTION_TOASTS = {
+    pin: "Pinned",
+    unpin: "Unpinned",
+    star: "Starred",
+    unstar: "Unstarred",
+    done: "Marked done",
+    undone: "Moved back to active",
+    archive: "Archived",
+    unarchive: "Unarchived",
+    trash: "Moved to trash",
+    restore: "Restored",
+    delete: "Deleted forever",
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return fallback;
+  }
+
+  const savedViewPrefs = loadJson(VIEW_PREFS_KEY, {}) || {};
+  const savedCollapsed = loadJson(COLLAPSED_SECTIONS_KEY, []);
+  const savedFiredAlerts = loadJson(FIRED_ALERTS_KEY, []);
 
   const appState = {
     token: localStorage.getItem(TOKEN_KEY) || "",
     shelf: "active", // active | starred | reminders | archived | trashed
     selectedTag: "",
+    typeFilter: savedViewPrefs.typeFilter || "ALL", // ALL | NOTE | LIST
+    groupBy: savedViewPrefs.groupBy || "", // empty = inherit phone default on first load
+    sortKey: savedViewPrefs.sortKey || "",
+    sortDir: savedViewPrefs.sortDir || "",
+    onlyPinned: Boolean(savedViewPrefs.onlyPinned),
+    onlyPicture: Boolean(savedViewPrefs.onlyPicture),
+    onlyAttachment: Boolean(savedViewPrefs.onlyAttachment),
     searchQuery: "",
     notes: [],
     sections: [],
     tags: [],
+    tagColors: {}, // tag name -> "#RRGGBB", resolved by the phone (stored colour or its hash default)
+    collapsedSections: new Set(Array.isArray(savedCollapsed) ? savedCollapsed : []),
+    selected: new Set(),
+    viewingNoteId: null,
+    loadSeq: 0,
     ws: null,
     wsReconnectDelay: 1000,
     wsReconnectTimer: null,
+    wsEverOpened: false,
+    wsFailures: 0,
     searchTimer: null,
     toastTimer: null,
     editingNote: null,
     editorKind: "NOTE",
-    editorColorIndex: 0,
     editorPinned: false,
     editorStarred: false,
     editorItems: [],
+    editorReminders: [],
+    editorBaseline: "",
+    // In-tab reminder alerts
+    reminderNotes: [], // last full active-shelf list, whatever shelf is on screen
+    lastDueCheck: Date.now(),
+    firedAlerts: new Set(Array.isArray(savedFiredAlerts) ? savedFiredAlerts : []),
+    alertTimer: null,
+    flashTimer: null,
+    audioCtx: null,
   };
 
+  const $ = (id) => document.getElementById(id);
   const elements = {
-    authScreen: document.getElementById("auth-screen"),
-    authForm: document.getElementById("auth-form"),
-    pinInput: document.getElementById("pin-input"),
-    authError: document.getElementById("auth-error"),
-    appShell: document.getElementById("app-shell"),
-    connectionStatus: document.getElementById("connection-status"),
+    authScreen: $("auth-screen"),
+    authForm: $("auth-form"),
+    pinInput: $("pin-input"),
+    authError: $("auth-error"),
+    appShell: $("app-shell"),
+    connectionStatus: $("connection-status"),
     navItems: Array.from(document.querySelectorAll(".nav-item")),
-    tagList: document.getElementById("tag-list"),
-    searchInput: document.getElementById("search-input"),
-    newNoteBtn: document.getElementById("new-note-btn"),
-    newListBtn: document.getElementById("new-list-btn"),
-    emptyTrashBtn: document.getElementById("empty-trash-btn"),
-    notesContainer: document.getElementById("notes-container"),
-    themeToggleBtn: document.getElementById("theme-toggle-btn"),
-    signOutBtn: document.getElementById("sign-out-btn"),
-    editorBackdrop: document.getElementById("editor-backdrop"),
-    kindNoteBtn: document.getElementById("kind-note-btn"),
-    kindListBtn: document.getElementById("kind-list-btn"),
-    editorPinBtn: document.getElementById("editor-pin-btn"),
-    editorStarBtn: document.getElementById("editor-star-btn"),
-    editorCloseBtn: document.getElementById("editor-close-btn"),
-    editorTitle: document.getElementById("editor-title"),
-    noteBodyWrap: document.getElementById("note-body-wrap"),
-    mdWriteTab: document.getElementById("md-write-tab"),
-    mdPreviewTab: document.getElementById("md-preview-tab"),
-    editorBody: document.getElementById("editor-body"),
-    editorPreview: document.getElementById("editor-preview"),
-    listItemsWrap: document.getElementById("list-items-wrap"),
-    editorChecklist: document.getElementById("editor-checklist"),
-    addChecklistItemBtn: document.getElementById("add-checklist-item-btn"),
-    editorReminder: document.getElementById("editor-reminder"),
-    clearReminderBtn: document.getElementById("clear-reminder-btn"),
-    editorImportance: document.getElementById("editor-importance"),
-    editorTags: document.getElementById("editor-tags"),
-    colorPicker: document.getElementById("color-picker"),
-    editorAttachmentsWrap: document.getElementById("editor-attachments-wrap"),
-    editorAttachments: document.getElementById("editor-attachments"),
-    editorArchiveBtn: document.getElementById("editor-archive-btn"),
-    editorTrashBtn: document.getElementById("editor-trash-btn"),
-    editorRestoreBtn: document.getElementById("editor-restore-btn"),
-    editorDeleteBtn: document.getElementById("editor-delete-btn"),
-    editorCancelBtn: document.getElementById("editor-cancel-btn"),
-    editorSaveBtn: document.getElementById("editor-save-btn"),
-    toast: document.getElementById("toast"),
+    tagList: $("tag-list"),
+    searchWrap: document.querySelector(".search-wrap"),
+    searchInput: $("search-input"),
+    topbarActions: document.querySelector(".topbar-actions"),
+    newNoteBtn: $("new-note-btn"),
+    newListBtn: $("new-list-btn"),
+    emptyTrashBtn: $("empty-trash-btn"),
+    bulkBar: $("bulk-bar"),
+    bulkCount: $("bulk-count"),
+    bulkActions: $("bulk-actions"),
+    bulkSelectAllBtn: $("bulk-select-all-btn"),
+    bulkClearBtn: $("bulk-clear-btn"),
+    typeFilterBtns: Array.from(document.querySelectorAll(".seg-btn[data-type]")),
+    groupBySelect: $("group-by-select"),
+    sortBySelect: $("sort-by-select"),
+    sortDirBtn: $("sort-dir-btn"),
+    filterPinnedBtn: $("filter-pinned-btn"),
+    filterPictureBtn: $("filter-picture-btn"),
+    filterAttachmentBtn: $("filter-attachment-btn"),
+    clearFiltersBtn: $("clear-filters-btn"),
+    notesContainer: $("notes-container"),
+    themeSwitch: $("theme-switch"),
+    signOutBtn: $("sign-out-btn"),
+    viewerBackdrop: $("viewer-backdrop"),
+    viewerModal: $("viewer-modal"),
+    viewerKindBadge: $("viewer-kind-badge"),
+    viewerCompleteBtn: $("viewer-complete-btn"),
+    viewerPinBtn: $("viewer-pin-btn"),
+    viewerStarBtn: $("viewer-star-btn"),
+    viewerCloseBtn: $("viewer-close-btn"),
+    viewerHero: $("viewer-hero"),
+    viewerTitle: $("viewer-title"),
+    viewerBadges: $("viewer-badges"),
+    viewerMarkdown: $("viewer-markdown"),
+    viewerChecklist: $("viewer-checklist"),
+    viewerAttachmentsWrap: $("viewer-attachments-wrap"),
+    viewerAttachments: $("viewer-attachments"),
+    viewerSnoozeBtn: $("viewer-snooze-btn"),
+    viewerArchiveBtn: $("viewer-archive-btn"),
+    viewerTrashBtn: $("viewer-trash-btn"),
+    viewerRestoreBtn: $("viewer-restore-btn"),
+    viewerDeleteBtn: $("viewer-delete-btn"),
+    viewerDoneCloseBtn: $("viewer-done-close-btn"),
+    editorBackdrop: $("editor-backdrop"),
+    editorModal: $("editor-modal"),
+    kindNoteBtn: $("kind-note-btn"),
+    kindListBtn: $("kind-list-btn"),
+    editorPinBtn: $("editor-pin-btn"),
+    editorStarBtn: $("editor-star-btn"),
+    editorCloseBtn: $("editor-close-btn"),
+    editorTitle: $("editor-title"),
+    noteBodyWrap: $("note-body-wrap"),
+    mdWriteTab: $("md-write-tab"),
+    mdPreviewTab: $("md-preview-tab"),
+    editorBody: $("editor-body"),
+    editorPreview: $("editor-preview"),
+    listItemsWrap: $("list-items-wrap"),
+    editorChecklist: $("editor-checklist"),
+    addChecklistItemBtn: $("add-checklist-item-btn"),
+    checkAllBtn: $("check-all-btn"),
+    uncheckAllBtn: $("uncheck-all-btn"),
+    editorReminders: $("editor-reminders"),
+    addReminderBtn: $("add-reminder-btn"),
+    editorImportance: $("editor-importance"),
+    editorTags: $("editor-tags"),
+    editorTagSuggestions: $("editor-tag-suggestions"),
+    editorAttachmentsWrap: $("editor-attachments-wrap"),
+    editorAttachments: $("editor-attachments"),
+    editorArchiveBtn: $("editor-archive-btn"),
+    editorTrashBtn: $("editor-trash-btn"),
+    editorRestoreBtn: $("editor-restore-btn"),
+    editorDeleteBtn: $("editor-delete-btn"),
+    editorCancelBtn: $("editor-cancel-btn"),
+    editorSaveBtn: $("editor-save-btn"),
+    alertStack: $("alert-stack"),
+    toast: $("toast"),
   };
+
+  // ---------------------------------------------------------------------------------------------
+  // Small helpers
+  // ---------------------------------------------------------------------------------------------
+
+  function node(tag, className, text) {
+    const created = document.createElement(tag);
+    if (className) created.className = className;
+    if (text !== undefined) created.textContent = text;
+    return created;
+  }
+
+  function formatDateTime(epochMs) {
+    return new Date(epochMs).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+
+  function toDateTimeLocalValue(epochMs) {
+    const date = new Date(epochMs);
+    const pad = (num) => String(num).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  }
+
+  function mediaUrl(path) {
+    return `${path}?token=${encodeURIComponent(appState.token)}`;
+  }
+
+  function findNote(id) {
+    return appState.notes.find((candidate) => candidate.id === id) || null;
+  }
 
   function applySavedTheme() {
     const saved = localStorage.getItem(THEME_KEY);
@@ -103,6 +222,7 @@
     } else {
       document.documentElement.removeAttribute("data-theme");
     }
+    syncThemeSwitch();
   }
 
   function isDarkMode() {
@@ -112,24 +232,70 @@
     return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   }
 
-  function cardColorForIndex(index) {
-    const palette = isDarkMode() ? NOTE_COLORS_DARK : NOTE_COLORS_LIGHT;
-    return palette[index % palette.length] || palette[0];
+  // The sun | moon switch always shows the theme actually in effect (the OS choice until you pick one).
+  function syncThemeSwitch() {
+    const current = isDarkMode() ? "dark" : "light";
+    elements.themeSwitch.querySelectorAll("[data-theme-choice]").forEach((btn) => {
+      const selected = btn.dataset.themeChoice === current;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-checked", String(selected));
+    });
   }
 
-  function showToast(message) {
-    elements.toast.textContent = message;
+  // A tag's colour dot, the way the phone's chips show it. Unknown tags (typed in the editor but
+  // not saved yet) get a neutral grey until the phone assigns one.
+  function tagColor(tag) {
+    return appState.tagColors[tag] || "#9E9E9E";
+  }
+
+  function makeTagDot(tag) {
+    const dot = node("span", "tag-dot");
+    dot.style.background = tagColor(tag);
+    return dot;
+  }
+
+  function makeTagBadge(tag) {
+    const badge = node("span", "badge tag-badge");
+    badge.append(makeTagDot(tag), node("span", "", tag));
+    return badge;
+  }
+
+  // Left strip on cards without a picture: one tag = solid, several = gradient (max 4), like the phone.
+  function tagStripBackground(tags) {
+    const colors = tags.slice(0, 4).map(tagColor);
+    return colors.length === 1 ? colors[0] : `linear-gradient(to bottom, ${colors.join(", ")})`;
+  }
+
+  function hideToast() {
+    elements.toast.classList.add("hidden");
+  }
+
+  // `onUndo` adds an Undo button and keeps the toast up longer.
+  function showToast(message, onUndo) {
+    elements.toast.textContent = "";
+    elements.toast.appendChild(node("span", "", message));
+    if (onUndo) {
+      const undoBtn = node("button", "toast-undo", "Undo");
+      undoBtn.type = "button";
+      undoBtn.addEventListener("click", () => {
+        hideToast();
+        onUndo();
+      });
+      elements.toast.appendChild(undoBtn);
+    }
     elements.toast.classList.remove("hidden");
     clearTimeout(appState.toastTimer);
-    appState.toastTimer = setTimeout(() => {
-      elements.toast.classList.add("hidden");
-    }, 2600);
+    appState.toastTimer = setTimeout(hideToast, onUndo ? 7000 : 2600);
   }
 
   function setConnectionStatus(state, label) {
     elements.connectionStatus.className = `status-pill status-${state}`;
     elements.connectionStatus.querySelector(".status-text").textContent = label;
   }
+
+  // ---------------------------------------------------------------------------------------------
+  // API
+  // ---------------------------------------------------------------------------------------------
 
   async function apiFetch(path, options = {}) {
     const headers = Object.assign({ "Content-Type": "application/json" }, options.headers || {});
@@ -147,15 +313,75 @@
         const errBody = await response.json();
         if (errBody && errBody.error) message = errBody.error;
       } catch (_) {}
-      throw new Error(message);
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
     }
     return response.json();
   }
+
+  // Runs an API call; on failure shows the server's message and resolves null instead of throwing.
+  async function guarded(fn) {
+    try {
+      return await fn();
+    } catch (err) {
+      if (err.message !== "Unauthorized") showToast(err.message);
+      return null;
+    }
+  }
+
+  function postJson(path, body) {
+    return apiFetch(path, { method: "POST", body: JSON.stringify(body) });
+  }
+
+  // pin / star / done / archive / trash / delete for one or many notes. The phone hands back the
+  // inverse request in `undo`, so Undo is just that request sent again.
+  async function runNoteAction(ids, action, snapshots) {
+    const result = await guarded(() => postJson("/api/notes/batch", { ids, action, snapshots }));
+    if (!result) return null;
+    const count = result.ids.length;
+    if (count === 0) {
+      showToast("Nothing to change");
+    } else {
+      const message = count > 1 ? `${ACTION_TOASTS[action]} (${count} notes)` : ACTION_TOASTS[action];
+      showToast(message, result.undo ? () => undoAction(result.undo) : null);
+    }
+    loadNotes();
+    return result;
+  }
+
+  async function undoAction(undo) {
+    const result = await guarded(() => postJson("/api/notes/batch", undo));
+    if (result) {
+      showToast("Undone");
+      loadNotes();
+    }
+  }
+
+  async function toggleChecklistItem(noteId, itemId) {
+    await guarded(() => apiFetch(`/api/notes/${noteId}/checklist/${itemId}/toggle`, { method: "POST" }));
+    loadNotes(); // also resets the checkbox if the request failed
+  }
+
+  async function snoozeNote(noteId) {
+    const result = await guarded(() => postJson(`/api/notes/${noteId}/snooze`, { minutes: SNOOZE_MINUTES }));
+    if (result) {
+      showToast(`Snoozed ${SNOOZE_MINUTES} minutes`);
+      loadNotes();
+    }
+    return result;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Auth + live connection
+  // ---------------------------------------------------------------------------------------------
 
   function handleUnauthorized() {
     appState.token = "";
     localStorage.removeItem(TOKEN_KEY);
     closeWebSocket();
+    stopDueAlerts();
+    appState.selected.clear();
     elements.appShell.classList.add("hidden");
     elements.authScreen.classList.remove("hidden");
     elements.pinInput.focus();
@@ -180,23 +406,32 @@
     const wsUrl = `${proto}//${location.host}/ws?token=${encodeURIComponent(appState.token)}`;
     const socket = new WebSocket(wsUrl);
     appState.ws = socket;
+    let opened = false;
 
     socket.onopen = () => {
+      opened = true;
+      appState.wsFailures = 0;
       appState.wsReconnectDelay = 1000;
       setConnectionStatus("online", "Live on Wi-Fi");
+      // Anything that changed while we were disconnected was never pushed, so catch up.
+      if (appState.wsEverOpened) onNotesChanged();
+      appState.wsEverOpened = true;
     };
 
     socket.onmessage = (event) => {
       try {
         const payload = JSON.parse(event.data);
-        if (payload.type === "notes_changed") {
-          loadNotes();
-        }
+        if (payload.type === "notes_changed") onNotesChanged();
       } catch (_) {}
     };
 
     socket.onclose = () => {
       setConnectionStatus("offline", "Reconnecting…");
+      // A socket that never opens usually means the token was rotated; one REST call finds out (401).
+      if (!opened && ++appState.wsFailures >= 3) {
+        appState.wsFailures = 0;
+        loadNotes();
+      }
       appState.wsReconnectTimer = setTimeout(() => {
         appState.wsReconnectDelay = Math.min(appState.wsReconnectDelay * 1.6, 10000);
         connectWebSocket();
@@ -204,26 +439,99 @@
     };
   }
 
+  function onNotesChanged() {
+    loadNotes();
+    if (!isFullActiveView()) refreshReminderIndex();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Loading + list state
+  // ---------------------------------------------------------------------------------------------
+
   function backendShelfForUiShelf(uiShelf) {
     if (uiShelf === "archived") return "archived";
     if (uiShelf === "trashed") return "trashed";
     return "active";
   }
 
+  function isFullActiveView() {
+    return backendShelfForUiShelf(appState.shelf) === "active" && !appState.searchQuery.trim();
+  }
+
+  function saveViewPrefs() {
+    localStorage.setItem(
+      VIEW_PREFS_KEY,
+      JSON.stringify({
+        typeFilter: appState.typeFilter,
+        groupBy: appState.groupBy,
+        sortKey: appState.sortKey,
+        sortDir: appState.sortDir,
+        onlyPinned: appState.onlyPinned,
+        onlyPicture: appState.onlyPicture,
+        onlyAttachment: appState.onlyAttachment,
+      }),
+    );
+  }
+
+  function syncToolbarUi() {
+    elements.typeFilterBtns.forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.type === appState.typeFilter);
+    });
+    if (appState.groupBy) elements.groupBySelect.value = appState.groupBy;
+    if (appState.sortKey) elements.sortBySelect.value = appState.sortKey;
+    const isDesc = appState.sortDir === "DESC";
+    elements.sortDirBtn.textContent = isDesc ? "↓" : "↑";
+    elements.sortDirBtn.title = isDesc ? "Descending (click for ascending)" : "Ascending (click for descending)";
+    elements.filterPinnedBtn.classList.toggle("active", appState.onlyPinned);
+    elements.filterPictureBtn.classList.toggle("active", appState.onlyPicture);
+    elements.filterAttachmentBtn.classList.toggle("active", appState.onlyAttachment);
+    const anyFilter =
+      appState.typeFilter !== "ALL" ||
+      appState.onlyPinned ||
+      appState.onlyPicture ||
+      appState.onlyAttachment ||
+      Boolean(appState.selectedTag);
+    elements.clearFiltersBtn.classList.toggle("hidden", !anyFilter);
+  }
+
+  function refreshViewer() {
+    if (appState.viewingNoteId === null) return;
+    const fresh = findNote(appState.viewingNoteId);
+    if (fresh) {
+      renderViewer(fresh);
+    } else {
+      closeViewer();
+    }
+  }
+
   async function loadNotes() {
     if (!appState.token) return;
+    const seq = ++appState.loadSeq;
     const shelf = backendShelfForUiShelf(appState.shelf);
     const params = new URLSearchParams({ shelf });
     if (appState.searchQuery.trim()) {
       params.set("q", appState.searchQuery.trim());
     }
+    if (appState.groupBy) params.set("groupBy", appState.groupBy);
+    if (appState.sortKey) params.set("sortKey", appState.sortKey);
+    if (appState.sortDir) params.set("sortDir", appState.sortDir);
     try {
       const data = await apiFetch(`/api/notes?${params.toString()}`);
+      if (seq !== appState.loadSeq) return; // a newer request superseded this one
       appState.notes = data.notes || [];
       appState.sections = data.sections || [];
       appState.tags = data.tags || [];
+      appState.tagColors = data.tagColors || {};
+      if (data.viewOptions) {
+        if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
+        if (!appState.sortKey) appState.sortKey = data.viewOptions.sortKey;
+        if (!appState.sortDir) appState.sortDir = data.viewOptions.sortDir;
+      }
+      syncToolbarUi();
       renderTags();
       renderNotes();
+      refreshViewer();
+      if (isFullActiveView()) updateReminderIndex(appState.notes);
     } catch (err) {
       if (err.message !== "Unauthorized") {
         showToast(err.message);
@@ -235,27 +543,35 @@
     return appState.notes.filter((note) => {
       if (appState.shelf === "starred" && !note.starred) return false;
       if (appState.shelf === "reminders" && !note.reminderAt) return false;
+      if (appState.typeFilter !== "ALL" && note.kind !== appState.typeFilter) return false;
+      if (appState.onlyPinned && !note.pinned) return false;
+      if (appState.onlyPicture && !note.hasPicture) return false;
+      if (appState.onlyAttachment && !(note.attachments && note.attachments.length > 0)) return false;
       if (appState.selectedTag && !(note.tags || []).includes(appState.selectedTag)) return false;
       return true;
     });
   }
 
+  function setShelf(shelf) {
+    appState.shelf = shelf;
+    appState.selectedTag = "";
+    appState.selected.clear();
+    elements.navItems.forEach((item) => item.classList.toggle("active", item.dataset.shelf === shelf));
+  }
+
   function renderTags() {
     elements.tagList.innerHTML = "";
     if (!appState.tags.length) {
-      const empty = document.createElement("span");
-      empty.className = "badge";
-      empty.textContent = "No tags yet";
-      elements.tagList.appendChild(empty);
+      elements.tagList.appendChild(node("span", "badge", "No tags yet"));
       return;
     }
     appState.tags.forEach((tag) => {
-      const chip = document.createElement("button");
+      const chip = node("button", `tag-chip${appState.selectedTag === tag ? " active" : ""}`);
       chip.type = "button";
-      chip.className = `tag-chip${appState.selectedTag === tag ? " active" : ""}`;
-      chip.textContent = `#${tag}`;
+      chip.append(makeTagDot(tag), node("span", "", tag));
       chip.addEventListener("click", () => {
         appState.selectedTag = appState.selectedTag === tag ? "" : tag;
+        syncToolbarUi();
         renderTags();
         renderNotes();
       });
@@ -269,15 +585,27 @@
     elements.notesContainer.innerHTML = "";
 
     if (!notes.length) {
-      const empty = document.createElement("div");
-      empty.className = "empty-state";
-      empty.innerHTML = `<h2>Nothing here</h2><p>Press <strong>N</strong> for a new note or <strong>L</strong> for a checklist.</p>`;
+      const empty = node("div", "empty-state");
+      empty.appendChild(node("h2", "", "Nothing here"));
+      const hint = node("p");
+      hint.append("Press ", node("strong", "", "N"), " for a new note or ", node("strong", "", "L"), " for a checklist.");
+      empty.appendChild(hint);
       elements.notesContainer.appendChild(empty);
-      return;
+    } else {
+      renderNoteGroups(notes);
     }
 
+    // Drop selections that scrolled out of view (deleted, filtered away, moved shelf).
+    const visibleIds = new Set(notes.map((note) => note.id));
+    appState.selected.forEach((id) => {
+      if (!visibleIds.has(id)) appState.selected.delete(id);
+    });
+    syncSelectionUi();
+  }
+
+  function renderNoteGroups(notes) {
     if (appState.shelf === "archived" || appState.shelf === "trashed") {
-      appendNoteGroup(appState.shelf === "archived" ? "Archived" : "Trash", notes);
+      appendNoteGroup(appState.shelf.toUpperCase(), appState.shelf === "archived" ? "Archived" : "Trash", notes);
       return;
     }
 
@@ -285,11 +613,9 @@
       const visibleById = new Map(notes.map((note) => [note.id, note]));
       let renderedAny = false;
       appState.sections.forEach((section) => {
-        const sectionNotes = (section.noteIds || [])
-          .map((id) => visibleById.get(id))
-          .filter(Boolean);
+        const sectionNotes = (section.noteIds || []).map((id) => visibleById.get(id)).filter(Boolean);
         if (sectionNotes.length > 0) {
-          appendNoteGroup(section.label || "", sectionNotes);
+          appendNoteGroup(section.key || section.label || "NOTES", section.label || "Notes", sectionNotes);
           renderedAny = true;
         }
       });
@@ -300,437 +626,456 @@
     const active = notes.filter((note) => !note.pinned && !note.completedAt);
     const done = notes.filter((note) => Boolean(note.completedAt));
 
-    if (pinned.length) appendNoteGroup("Pinned", pinned);
-    if (active.length) appendNoteGroup(pinned.length || done.length ? "Notes" : "", active);
-    if (done.length) appendNoteGroup("Done", done);
+    if (pinned.length) appendNoteGroup("PINNED", "Pinned", pinned);
+    if (active.length) appendNoteGroup("NOTES", "Notes", active);
+    if (done.length) appendNoteGroup("DONE", "Done", done);
   }
 
-  function appendNoteGroup(heading, notes) {
-    const group = document.createElement("div");
+  function saveCollapsedSections() {
+    localStorage.setItem(COLLAPSED_SECTIONS_KEY, JSON.stringify(Array.from(appState.collapsedSections)));
+  }
+
+  function appendNoteGroup(sectionKey, heading, notes) {
+    const group = node("section");
+    const isCollapsed = Boolean(heading) && appState.collapsedSections.has(sectionKey);
+    group.className = `section-group${isCollapsed ? " collapsed" : ""}`;
     if (heading) {
-      const label = document.createElement("div");
-      label.className = "section-label";
-      label.textContent = heading;
-      group.appendChild(label);
+      const headerBtn = node("button", "section-header-btn");
+      headerBtn.type = "button";
+      headerBtn.setAttribute("aria-expanded", String(!isCollapsed));
+      headerBtn.append(node("span", "section-chevron", "▾"), node("span", "", heading), node("span", "section-count", String(notes.length)));
+      headerBtn.addEventListener("click", () => {
+        const nextCollapsed = !appState.collapsedSections.has(sectionKey);
+        if (nextCollapsed) {
+          appState.collapsedSections.add(sectionKey);
+        } else {
+          appState.collapsedSections.delete(sectionKey);
+        }
+        saveCollapsedSections();
+        group.classList.toggle("collapsed", nextCollapsed);
+        headerBtn.setAttribute("aria-expanded", String(!nextCollapsed));
+      });
+      group.appendChild(headerBtn);
     }
-    const grid = document.createElement("div");
-    grid.className = "notes-grid";
+    const grid = node("div", "notes-grid");
     notes.forEach((note) => grid.appendChild(createNoteCard(note)));
     group.appendChild(grid);
     elements.notesContainer.appendChild(group);
   }
 
+  // ---------------------------------------------------------------------------------------------
+  // Shared rendering bits (cards, viewer and alerts all use these)
+  // ---------------------------------------------------------------------------------------------
+
+  function isSimpleRule(rule) {
+    return (
+      Boolean(rule) &&
+      Boolean(UNIT_NAMES[rule.unit]) &&
+      (rule.interval || 1) === 1 &&
+      !(rule.daysOfWeek && rule.daysOfWeek.length) &&
+      !rule.monthlyMode &&
+      (rule.endKind || "NEVER") === "NEVER"
+    );
+  }
+
+  function describeRecurrence(rule) {
+    const unit = UNIT_NAMES[rule.unit];
+    if (!unit) return "repeats";
+    const interval = rule.interval || 1;
+    const preset = REPEAT_PRESETS.find(([value]) => value === rule.unit)[1].toLowerCase(); // "daily", "weekly", ...
+    if (isSimpleRule(rule)) return preset;
+    return interval > 1 ? `every ${interval} ${unit}s` : `${preset} (custom)`;
+  }
+
+  function remindersOf(note) {
+    if (note.reminders && note.reminders.length) return note.reminders;
+    return note.reminderAt ? [{ reminderAt: note.reminderAt }] : [];
+  }
+
+  // Snooze only makes sense once a reminder has come due (that's when the phone offers it too);
+  // before that there is nothing to postpone.
+  function isDue(note) {
+    if (note.completedAt) return false;
+    const now = Date.now();
+    return remindersOf(note).some((reminder) => reminder.reminderAt <= now);
+  }
+
+  function renderReminderBadges(note, container, limit = Infinity) {
+    const reminders = remindersOf(note).slice().sort((a, b) => a.reminderAt - b.reminderAt);
+    reminders.slice(0, limit).forEach((reminder) => {
+      const overdue = reminder.reminderAt < Date.now() && !note.completedAt;
+      const repeat = reminder.recurrence ? ` ↻ ${describeRecurrence(reminder.recurrence)}` : "";
+      const urgent = note.importance === "CRITICAL" ? "!! " : "";
+      container.appendChild(
+        node("span", `badge ${overdue ? "badge-overdue" : "badge-reminder"}`, `${urgent}${formatDateTime(reminder.reminderAt)}${repeat}`),
+      );
+    });
+    if (reminders.length > limit) {
+      container.appendChild(node("span", "badge", `+${reminders.length - limit} more`));
+    }
+  }
+
+  function renderAttachmentLinks(note, container) {
+    container.innerHTML = "";
+    (note.attachments || []).forEach((attachment) => {
+      const link = node("a", "attachment-link", `📎 ${attachment.displayName}`);
+      link.href = mediaUrl(`/api/media/attachment/${note.id}/${attachment.id}`);
+      link.target = "_blank";
+      link.rel = "noopener";
+      container.appendChild(link);
+    });
+  }
+
+  // `act` names an entry in NOTE_ACTIONS; leave it null for buttons that attach their own handler.
+  function makeIconAction(symbol, title, act = null, active = false) {
+    const btn = node("button", `icon-btn${active ? " active" : ""}`, symbol);
+    btn.type = "button";
+    btn.title = title;
+    if (act) btn.dataset.act = act;
+    return btn;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Note actions (one table, driven by data-act on card / viewer / editor buttons)
+  // ---------------------------------------------------------------------------------------------
+
+  async function leaveAfter(pending) {
+    const result = await pending;
+    if (result) {
+      closeViewer();
+      closeEditor();
+    }
+    return result;
+  }
+
+  const NOTE_ACTIONS = {
+    "toggle-done": (note) => runNoteAction([note.id], note.completedAt ? "undone" : "done"),
+    "toggle-pin": (note) => runNoteAction([note.id], note.pinned ? "unpin" : "pin"),
+    "toggle-star": (note) => runNoteAction([note.id], note.starred ? "unstar" : "star"),
+    "toggle-archive": (note) => leaveAfter(runNoteAction([note.id], note.archived ? "unarchive" : "archive")),
+    trash: (note) => leaveAfter(runNoteAction([note.id], "trash")),
+    restore: (note) => leaveAfter(runNoteAction([note.id], "restore")),
+    delete: async (note) => {
+      if (!confirm("Permanently delete this note?")) return;
+      await leaveAfter(runNoteAction([note.id], "delete"));
+    },
+    snooze: (note) => snoozeNote(note.id),
+    edit: (note) => openEditor(note),
+  };
+
+  document.addEventListener("click", (event) => {
+    const trigger = event.target.closest("[data-act]");
+    if (!trigger) return;
+    const context = trigger.closest("[data-note-id]");
+    const action = NOTE_ACTIONS[trigger.dataset.act];
+    const note = context ? findNote(Number(context.dataset.noteId)) : null;
+    if (!action || !note) return;
+    Promise.resolve(action(note)).catch((err) => showToast(err.message));
+  });
+
+  // ---------------------------------------------------------------------------------------------
+  // Cards + selection
+  // ---------------------------------------------------------------------------------------------
+
   function createNoteCard(note) {
-    const card = document.createElement("article");
-    card.className = `note-card${note.completedAt ? " completed" : ""}`;
-    card.style.background = cardColorForIndex(note.colorIndex || 0);
-    card.addEventListener("click", () => openEditor(note));
+    const card = node("article", `note-card${note.completedAt ? " completed" : ""}`);
+    card.dataset.noteId = note.id;
+    if ((note.tags || []).length > 0 && !note.hasPicture) {
+      card.classList.add("has-strip");
+      card.style.setProperty("--tag-strip", tagStripBackground(note.tags));
+    }
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("[data-act], .card-check-row, .card-select")) return;
+      if (appState.selected.size > 0) {
+        toggleSelected(note.id);
+      } else {
+        openViewer(note);
+      }
+    });
 
     if (note.hasPicture) {
-      const img = document.createElement("img");
-      img.className = "note-hero";
+      const img = node("img", "note-hero");
       img.alt = "";
       img.loading = "lazy";
-      img.src = `/api/media/hero/${note.id}?token=${encodeURIComponent(appState.token)}`;
+      img.src = mediaUrl(`/api/media/hero/${note.id}`);
       card.appendChild(img);
     }
 
-    const content = document.createElement("div");
-    content.className = "note-card-content";
-
-    if (note.title) {
-      const title = document.createElement("div");
-      title.className = "note-title";
-      title.textContent = note.title;
-      content.appendChild(title);
-    }
+    const content = node("div", "note-card-content");
+    if (note.title) content.appendChild(node("div", "note-title", note.title));
 
     if (note.kind === "LIST") {
-      const listEl = document.createElement("div");
-      listEl.className = "card-checklist";
-      const previewItems = (note.items || []).slice(0, 8);
-      previewItems.forEach((item) => {
-        const row = document.createElement("label");
-        row.className = `card-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`;
-        row.addEventListener("click", (event) => event.stopPropagation());
-        const checkbox = document.createElement("input");
+      const listEl = node("div", "card-checklist");
+      const items = note.items || [];
+      items.slice(0, 8).forEach((item) => {
+        const row = node("label", `card-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`);
+        const checkbox = node("input");
         checkbox.type = "checkbox";
         checkbox.checked = Boolean(item.checked);
-        checkbox.addEventListener("change", async () => {
-          try {
-            await apiFetch(`/api/notes/${note.id}/checklist/${item.id}/toggle`, { method: "POST" });
-            loadNotes();
-          } catch (err) {
-            showToast(err.message);
-          }
-        });
-        const textSpan = document.createElement("span");
-        textSpan.textContent = item.text;
-        row.appendChild(checkbox);
-        row.appendChild(textSpan);
+        checkbox.addEventListener("change", () => toggleChecklistItem(note.id, item.id));
+        row.append(checkbox, node("span", "", item.text));
         listEl.appendChild(row);
       });
-      if ((note.items || []).length > previewItems.length) {
-        const more = document.createElement("div");
-        more.className = "badge";
-        more.textContent = `+${note.items.length - previewItems.length} more items`;
-        listEl.appendChild(more);
-      }
+      if (items.length > 8) listEl.appendChild(node("div", "badge", `+${items.length - 8} more items`));
       content.appendChild(listEl);
     } else if (note.body) {
-      const snippet = document.createElement("div");
-      snippet.className = "note-body-snippet";
-      snippet.textContent = note.body.slice(0, 320);
-      content.appendChild(snippet);
+      content.appendChild(node("div", "note-body-snippet", MD.plainSnippet(note.body, 320)));
     }
 
-    const badges = document.createElement("div");
-    badges.className = "note-badges";
-    if (note.reminderAt) {
-      const remBadge = document.createElement("span");
-      const overdue = note.reminderAt < Date.now() && !note.completedAt;
-      remBadge.className = `badge ${overdue ? "badge-overdue" : "badge-reminder"}`;
-      remBadge.textContent = `${note.importance === "CRITICAL" ? "!! " : ""}${formatDateTime(note.reminderAt)}`;
-      badges.appendChild(remBadge);
-    }
-    (note.tags || []).forEach((tag) => {
-      const tagEl = document.createElement("span");
-      tagEl.className = "badge";
-      tagEl.textContent = `#${tag}`;
-      badges.appendChild(tagEl);
-    });
-    if (badges.childElementCount > 0) {
-      content.appendChild(badges);
-    }
+    const badges = node("div", "note-badges");
+    renderReminderBadges(note, badges, 1);
+    (note.tags || []).forEach((tag) => badges.appendChild(makeTagBadge(tag)));
+    if (badges.childElementCount > 0) content.appendChild(badges);
     card.appendChild(content);
 
-    const actions = document.createElement("div");
-    actions.className = "note-card-actions";
-    actions.addEventListener("click", (event) => event.stopPropagation());
-
-    if (!note.trashed && !note.archived) {
-      actions.appendChild(
-        makeIconAction(note.completedAt ? "\u21A9" : "\u2713", note.completedAt ? "Mark active" : "Mark done", async () => {
-          await apiFetch(`/api/notes/${note.id}/complete`, {
-            method: "POST",
-            body: JSON.stringify({ value: !note.completedAt }),
-          });
-          showToast(note.completedAt ? "Moved back to active" : "Marked done");
-          loadNotes();
-        }),
-      );
-      if (note.reminderAt && !note.completedAt) {
-        actions.appendChild(
-          makeIconAction("\u23F0", "Snooze 15 min", async () => {
-            await apiFetch(`/api/notes/${note.id}/snooze`, {
-              method: "POST",
-              body: JSON.stringify({ minutes: 15 }),
-            });
-            showToast("Snoozed 15 minutes");
-            loadNotes();
-          }),
-        );
-      }
-      actions.appendChild(
-        makeIconAction("\uD83D\uDCCC", note.pinned ? "Unpin" : "Pin", async () => {
-          await apiFetch(`/api/notes/${note.id}/pin`, {
-            method: "POST",
-            body: JSON.stringify({ value: !note.pinned }),
-          });
-          loadNotes();
-        }, note.pinned),
-      );
-      actions.appendChild(
-        makeIconAction(note.starred ? "\u2605" : "\u2606", note.starred ? "Unstar" : "Star", async () => {
-          await apiFetch(`/api/notes/${note.id}/star`, {
-            method: "POST",
-            body: JSON.stringify({ value: !note.starred }),
-          });
-          loadNotes();
-        }, note.starred),
-      );
-      actions.appendChild(
-        makeIconAction("\uD83D\uDCE6", "Archive", async () => {
-          await apiFetch(`/api/notes/${note.id}/archive`, {
-            method: "POST",
-            body: JSON.stringify({ value: true }),
-          });
-          showToast("Archived");
-          loadNotes();
-        }),
-      );
+    const actions = node("div", "note-card-actions");
+    // Selection checkbox sits at the left of the action row so it never covers the title or picture.
+    const select = node("input", "card-select");
+    select.type = "checkbox";
+    select.title = "Select";
+    select.addEventListener("change", () => toggleSelected(note.id));
+    actions.appendChild(select);
+    if (note.trashed) {
+      actions.append(makeIconAction("↩", "Restore", "restore"), makeIconAction("🗑", "Delete forever", "delete"));
     } else if (note.archived) {
-      actions.appendChild(
-        makeIconAction("\u21A9", "Unarchive", async () => {
-          await apiFetch(`/api/notes/${note.id}/archive`, {
-            method: "POST",
-            body: JSON.stringify({ value: false }),
-          });
-          showToast("Unarchived");
-          loadNotes();
-        }),
-      );
-    } else if (note.trashed) {
-      actions.appendChild(
-        makeIconAction("\u21A9", "Restore", async () => {
-          await apiFetch(`/api/notes/${note.id}/trash`, {
-            method: "POST",
-            body: JSON.stringify({ value: false }),
-          });
-          showToast("Restored");
-          loadNotes();
-        }),
-      );
-      actions.appendChild(
-        makeIconAction("\uD83D\uDDD1", "Delete forever", async () => {
-          if (!confirm("Permanently delete this note?")) return;
-          await apiFetch(`/api/notes/${note.id}`, { method: "DELETE" });
-          showToast("Deleted forever");
-          loadNotes();
-        }),
+      actions.appendChild(makeIconAction("↩", "Unarchive", "toggle-archive"));
+    } else {
+      actions.appendChild(makeIconAction(note.completedAt ? "↩" : "✓", note.completedAt ? "Mark active" : "Mark done", "toggle-done"));
+      if (isDue(note)) {
+        actions.appendChild(makeIconAction("⏰", `Snooze ${SNOOZE_MINUTES} min`, "snooze"));
+      }
+      actions.append(
+        makeIconAction("📌", note.pinned ? "Unpin" : "Pin", "toggle-pin", note.pinned),
+        makeIconAction(note.starred ? "★" : "☆", note.starred ? "Unstar" : "Star", "toggle-star", note.starred),
+        makeIconAction("📦", "Archive", "toggle-archive"),
       );
     }
-
     card.appendChild(actions);
     return card;
   }
 
-  function makeIconAction(symbol, title, onClick, active = false) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `icon-btn${active ? " active" : ""}`;
-    btn.title = title;
-    btn.textContent = symbol;
-    btn.addEventListener("click", async () => {
-      try {
-        await onClick();
-      } catch (err) {
-        showToast(err.message);
-      }
-    });
-    return btn;
-  }
-
-  function openEditor(note, defaultKind = "NOTE") {
-    appState.editingNote = note;
-    appState.editorKind = note ? note.kind : defaultKind;
-    appState.editorColorIndex = note ? note.colorIndex || 0 : 0;
-    appState.editorPinned = note ? Boolean(note.pinned) : false;
-    appState.editorStarred = note ? Boolean(note.starred) : false;
-    appState.editorItems = note && note.items
-      ? note.items.map((item) => Object.assign({}, item))
-      : [{ id: 0, text: "", checked: false, depth: 0, parentId: null, sortOrder: 1 }];
-
-    elements.editorTitle.value = note ? note.title || "" : "";
-    elements.editorBody.value = note ? note.body || "" : "";
-    elements.editorTags.value = note && note.tags ? note.tags.join(", ") : "";
-    elements.editorImportance.value = note ? note.importance || "DEFAULT" : "DEFAULT";
-    elements.editorReminder.value = note && note.reminderAt ? toDateTimeLocalValue(note.reminderAt) : "";
-
-    syncEditorKindUi();
-    syncEditorHeaderButtons();
-    renderColorPicker();
-    renderEditorChecklist();
-    renderEditorAttachments(note);
-    setMarkdownTab("write");
-
-    const isExisting = Boolean(note);
-    elements.editorArchiveBtn.classList.toggle("hidden", !isExisting || note.trashed);
-    elements.editorArchiveBtn.textContent = note && note.archived ? "Unarchive" : "Archive";
-    elements.editorTrashBtn.classList.toggle("hidden", !isExisting || note.trashed);
-    elements.editorRestoreBtn.classList.toggle("hidden", !isExisting || !note.trashed);
-    elements.editorDeleteBtn.classList.toggle("hidden", !isExisting || !note.trashed);
-
-    elements.editorBackdrop.classList.remove("hidden");
-    elements.editorTitle.focus();
-  }
-
-  function closeEditor() {
-    elements.editorBackdrop.classList.add("hidden");
-    appState.editingNote = null;
-  }
-
-  function syncEditorKindUi() {
-    const isList = appState.editorKind === "LIST";
-    elements.kindNoteBtn.classList.toggle("active", !isList);
-    elements.kindListBtn.classList.toggle("active", isList);
-    elements.noteBodyWrap.classList.toggle("hidden", isList);
-    elements.listItemsWrap.classList.toggle("hidden", !isList);
-  }
-
-  function syncEditorHeaderButtons() {
-    elements.editorPinBtn.classList.toggle("active", appState.editorPinned);
-    elements.editorStarBtn.classList.toggle("active", appState.editorStarred);
-    elements.editorStarBtn.textContent = appState.editorStarred ? "\u2605" : "\u2606";
-  }
-
-  function renderColorPicker() {
-    elements.colorPicker.innerHTML = "";
-    const count = NOTE_COLORS_LIGHT.length;
-    for (let idx = 0; idx < count; idx += 1) {
-      const swatch = document.createElement("button");
-      swatch.type = "button";
-      swatch.className = `color-swatch${appState.editorColorIndex === idx ? " active" : ""}`;
-      swatch.style.background = cardColorForIndex(idx);
-      swatch.title = idx === 0 ? "Default" : `Color ${idx}`;
-      swatch.addEventListener("click", () => {
-        appState.editorColorIndex = idx;
-        renderColorPicker();
-      });
-      elements.colorPicker.appendChild(swatch);
+  function toggleSelected(id) {
+    if (appState.selected.has(id)) {
+      appState.selected.delete(id);
+    } else {
+      appState.selected.add(id);
     }
+    syncSelectionUi();
   }
 
-  function renderEditorChecklist() {
-    elements.editorChecklist.innerHTML = "";
-    appState.editorItems.forEach((item, index) => {
-      const row = document.createElement("div");
-      row.className = `editor-check-item${item.depth > 0 ? " nested" : ""}`;
+  function clearSelection() {
+    appState.selected.clear();
+    syncSelectionUi();
+  }
 
-      const checkbox = document.createElement("input");
+  function selectAllVisible() {
+    filteredNotes().forEach((note) => appState.selected.add(note.id));
+    syncSelectionUi();
+  }
+
+  function syncSelectionUi() {
+    elements.notesContainer.querySelectorAll(".note-card").forEach((card) => {
+      const isSelected = appState.selected.has(Number(card.dataset.noteId));
+      card.classList.toggle("selected", isSelected);
+      card.querySelector(".card-select").checked = isSelected;
+    });
+    elements.notesContainer.classList.toggle("selecting", appState.selected.size > 0);
+    renderBulkBar();
+  }
+
+  // Phone behaviour for mixed selections: converge on the "on" state, flip only when all already match.
+  function bulkButtonsFor(selectedNotes) {
+    if (appState.shelf === "trashed") return [["restore", "Restore"], ["delete", "Delete forever", "danger"]];
+    if (appState.shelf === "archived") return [["unarchive", "Unarchive"], ["trash", "Trash"]];
+    const all = (predicate) => selectedNotes.every(predicate);
+    return [
+      all((note) => note.completedAt) ? ["undone", "Not done"] : ["done", "Done"],
+      all((note) => note.pinned) ? ["unpin", "Unpin"] : ["pin", "Pin"],
+      all((note) => note.starred) ? ["unstar", "Unstar"] : ["star", "Star"],
+      ["archive", "Archive"],
+      ["trash", "Trash"],
+    ];
+  }
+
+  function renderBulkBar() {
+    const selectedNotes = appState.notes.filter((note) => appState.selected.has(note.id));
+    const selecting = selectedNotes.length > 0;
+    elements.bulkBar.classList.toggle("hidden", !selecting);
+    elements.searchWrap.classList.toggle("hidden", selecting);
+    elements.topbarActions.classList.toggle("hidden", selecting);
+    if (!selecting) return;
+    elements.bulkCount.textContent = `${selectedNotes.length} selected`;
+    elements.bulkActions.innerHTML = "";
+    bulkButtonsFor(selectedNotes).forEach(([action, label, tone]) => {
+      const btn = node("button", `btn btn-sm ${tone === "danger" ? "btn-danger" : "btn-tonal"}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", async () => {
+        const ids = selectedNotes.map((note) => note.id);
+        if (action === "delete" && !confirm(`Permanently delete ${ids.length} note(s)?`)) return;
+        clearSelection();
+        await runNoteAction(ids, action);
+      });
+      elements.bulkActions.appendChild(btn);
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Viewer
+  // ---------------------------------------------------------------------------------------------
+
+  function openViewer(note) {
+    appState.viewingNoteId = note.id;
+    renderViewer(note);
+    elements.viewerBackdrop.classList.remove("hidden");
+  }
+
+  function closeViewer() {
+    elements.viewerBackdrop.classList.add("hidden");
+    appState.viewingNoteId = null;
+  }
+
+  function renderViewer(note) {
+    elements.viewerModal.dataset.noteId = note.id;
+    elements.viewerKindBadge.textContent = note.kind === "LIST" ? "Checklist" : "Note";
+    elements.viewerTitle.textContent = note.title || "(Untitled)";
+
+    if (note.hasPicture) {
+      elements.viewerHero.src = mediaUrl(`/api/media/hero/${note.id}`);
+      elements.viewerHero.classList.remove("hidden");
+    } else {
+      elements.viewerHero.classList.add("hidden");
+      elements.viewerHero.removeAttribute("src");
+    }
+
+    const settled = note.trashed || note.archived;
+    elements.viewerCompleteBtn.classList.toggle("hidden", settled);
+    elements.viewerCompleteBtn.textContent = note.completedAt ? "↩" : "✓";
+    elements.viewerCompleteBtn.title = note.completedAt ? "Mark active" : "Mark done";
+    elements.viewerPinBtn.classList.toggle("hidden", settled);
+    elements.viewerPinBtn.classList.toggle("active", Boolean(note.pinned));
+    elements.viewerStarBtn.classList.toggle("hidden", settled);
+    elements.viewerStarBtn.classList.toggle("active", Boolean(note.starred));
+    elements.viewerStarBtn.textContent = note.starred ? "★" : "☆";
+
+    elements.viewerBadges.innerHTML = "";
+    renderReminderBadges(note, elements.viewerBadges);
+    if (note.importance && note.importance !== "DEFAULT") {
+      elements.viewerBadges.appendChild(node("span", "badge", note.importance));
+    }
+    (note.tags || []).forEach((tag) => elements.viewerBadges.appendChild(makeTagBadge(tag)));
+
+    if (note.kind === "LIST") {
+      elements.viewerMarkdown.classList.add("hidden");
+      elements.viewerChecklist.classList.remove("hidden");
+      renderViewerChecklist(note);
+    } else {
+      elements.viewerChecklist.classList.add("hidden");
+      elements.viewerMarkdown.classList.remove("hidden");
+      elements.viewerMarkdown.classList.toggle("muted", !note.body);
+      if (note.body) {
+        elements.viewerMarkdown.innerHTML = MD.render(note.body, { interactiveTasks: !note.trashed });
+      } else {
+        elements.viewerMarkdown.textContent = "No content";
+      }
+    }
+
+    const attachments = note.attachments || [];
+    elements.viewerAttachmentsWrap.classList.toggle("hidden", attachments.length === 0);
+    renderAttachmentLinks(note, elements.viewerAttachments);
+
+    elements.viewerSnoozeBtn.classList.toggle("hidden", settled || !isDue(note));
+    elements.viewerArchiveBtn.classList.toggle("hidden", note.trashed);
+    elements.viewerArchiveBtn.textContent = note.archived ? "Unarchive" : "Archive";
+    elements.viewerTrashBtn.classList.toggle("hidden", note.trashed);
+    elements.viewerRestoreBtn.classList.toggle("hidden", !note.trashed);
+    elements.viewerDeleteBtn.classList.toggle("hidden", !note.trashed);
+  }
+
+  function renderViewerChecklist(note) {
+    const container = elements.viewerChecklist;
+    container.innerHTML = "";
+    (note.items || []).forEach((item) => {
+      const row = node("div", `viewer-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`);
+      const main = node("label", "check-main");
+      const checkbox = node("input");
       checkbox.type = "checkbox";
       checkbox.checked = Boolean(item.checked);
-      checkbox.addEventListener("change", () => {
-        item.checked = checkbox.checked;
-      });
-
-      const input = document.createElement("input");
-      input.type = "text";
-      input.value = item.text || "";
-      input.placeholder = "Checklist item…";
-      input.addEventListener("input", () => {
-        item.text = input.value;
-      });
-      input.addEventListener("keydown", (event) => {
-        if (event.key === "Enter") {
-          event.preventDefault();
-          appState.editorItems.splice(index + 1, 0, {
-            id: 0,
-            text: "",
-            checked: false,
-            depth: item.depth,
-            parentId: item.parentId,
-            sortOrder: index + 2,
-          });
-          renderEditorChecklist();
-          const inputs = elements.editorChecklist.querySelectorAll('input[type="text"]');
-          if (inputs[index + 1]) inputs[index + 1].focus();
-        }
-      });
-
-      const indentBtn = document.createElement("button");
-      indentBtn.type = "button";
-      indentBtn.className = "icon-btn";
-      indentBtn.title = item.depth > 0 ? "Outdent" : "Indent";
-      indentBtn.textContent = item.depth > 0 ? "\u2190" : "\u2192";
-      indentBtn.addEventListener("click", () => {
-        if (item.depth > 0) {
-          item.depth = 0;
-          item.parentId = null;
-        } else if (index > 0) {
-          const parent = findNearestParent(index);
-          if (parent) {
-            item.depth = 1;
-            item.parentId = parent.id || null;
-          }
-        }
-        renderEditorChecklist();
-      });
-
-      const removeBtn = document.createElement("button");
-      removeBtn.type = "button";
-      removeBtn.className = "icon-btn";
-      removeBtn.title = "Remove item";
-      removeBtn.textContent = "\u2715";
-      removeBtn.addEventListener("click", () => {
-        appState.editorItems.splice(index, 1);
-        renderEditorChecklist();
-      });
-
-      row.appendChild(checkbox);
-      row.appendChild(input);
-      row.appendChild(indentBtn);
-      row.appendChild(removeBtn);
-      elements.editorChecklist.appendChild(row);
+      checkbox.addEventListener("change", () => toggleChecklistItem(note.id, item.id));
+      main.append(checkbox, node("span", "", item.text));
+      row.appendChild(main);
+      if (item.details) row.appendChild(node("div", "check-details", item.details));
+      container.appendChild(row);
     });
   }
 
-  function findNearestParent(index) {
-    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
-      if ((appState.editorItems[cursor].depth || 0) === 0) {
-        return appState.editorItems[cursor];
-      }
+  // The body of a note as the API wants it back (reminders omitted = the phone keeps them as they are).
+  function payloadFromNote(note) {
+    return {
+      kind: note.kind,
+      title: note.title,
+      body: note.body,
+      colorIndex: note.colorIndex || 0,
+      tags: note.tags || [],
+      importance: note.importance,
+      items: note.kind === "LIST" ? note.items : [],
+      baseUpdatedAt: note.updatedAt,
+    };
+  }
+
+  // A `- [ ]` ticked in the rendered viewer edits the Markdown line itself, like on the phone.
+  async function toggleBodyTask(note, lineIndex) {
+    const payload = Object.assign(payloadFromNote(note), { body: MD.toggleTaskLine(note.body, lineIndex) });
+    const saved = await guarded(() => apiFetch(`/api/notes/${note.id}`, { method: "PUT", body: JSON.stringify(payload) }));
+    if (saved) {
+      appState.notes = appState.notes.map((candidate) => (candidate.id === saved.id ? saved : candidate));
+      if (appState.viewingNoteId === saved.id) renderViewer(saved);
     }
-    return null;
+    loadNotes();
   }
 
-  function renderEditorAttachments(note) {
-    const attachments = note && note.attachments ? note.attachments : [];
-    elements.editorAttachmentsWrap.classList.toggle("hidden", attachments.length === 0);
-    elements.editorAttachments.innerHTML = "";
-    attachments.forEach((attachment) => {
-      const link = document.createElement("a");
-      link.className = "attachment-link";
-      link.href = `/api/media/attachment/${note.id}/${attachment.id}?token=${encodeURIComponent(appState.token)}`;
-      link.target = "_blank";
-      link.rel = "noopener";
-      link.textContent = `\uD83D\uDCCE ${attachment.displayName}`;
-      elements.editorAttachments.appendChild(link);
-    });
+  // ---------------------------------------------------------------------------------------------
+  // Editor
+  // ---------------------------------------------------------------------------------------------
+
+  function blankItem() {
+    return { id: 0, text: "", details: "", checked: false, depth: 0, parentId: null, sortOrder: 1 };
   }
 
-  function setMarkdownTab(mode) {
-    const preview = mode === "preview";
-    elements.mdWriteTab.classList.toggle("active", !preview);
-    elements.mdPreviewTab.classList.toggle("active", preview);
-    elements.editorBody.classList.toggle("hidden", preview);
-    elements.editorPreview.classList.toggle("hidden", !preview);
-    if (preview) {
-      elements.editorPreview.innerHTML = renderBasicMarkdown(elements.editorBody.value);
-    }
-  }
-
-  function escapeHtml(raw) {
-    return raw
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
-  }
-
-  function renderBasicMarkdown(source) {
-    const lines = escapeHtml(source || "").split(/\r?\n/);
-    return lines
-      .map((line) => {
-        if (line.startsWith("### ")) return `<h3>${formatInlineMd(line.slice(4))}</h3>`;
-        if (line.startsWith("## ")) return `<h2>${formatInlineMd(line.slice(3))}</h2>`;
-        if (line.startsWith("# ")) return `<h1>${formatInlineMd(line.slice(2))}</h1>`;
-        if (line.startsWith("- ") || line.startsWith("* ")) return `<div>&bull; ${formatInlineMd(line.slice(2))}</div>`;
-        if (!line.trim()) return "<br/>";
-        return `<div>${formatInlineMd(line)}</div>`;
-      })
-      .join("");
-  }
-
-  function formatInlineMd(text) {
-    return text
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*([^*]+)\*/g, "<em>$1</em>")
-      .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
-  }
-
-  async function saveEditor() {
-    const tags = elements.editorTags.value
+  function parseEditorTagsList() {
+    return elements.editorTags.value
       .split(",")
       .map((tag) => tag.trim())
       .filter(Boolean);
-    const reminderRaw = elements.editorReminder.value;
-    const reminderAt = reminderRaw ? new Date(reminderRaw).getTime() : null;
+  }
 
+  function renderEditorTagSuggestions() {
+    elements.editorTagSuggestions.innerHTML = "";
+    const selected = new Set(parseEditorTagsList().map((tag) => tag.toLowerCase()));
+    const allTags = Array.from(new Set([...(appState.tags || []), ...parseEditorTagsList()]));
+    allTags.forEach((tag) => {
+      const chip = node("button", `tag-chip${selected.has(tag.toLowerCase()) ? " active" : ""}`);
+      chip.type = "button";
+      chip.append(makeTagDot(tag), node("span", "", tag));
+      chip.addEventListener("click", () => {
+        const current = parseEditorTagsList();
+        const existsIndex = current.findIndex((item) => item.toLowerCase() === tag.toLowerCase());
+        if (existsIndex >= 0) {
+          current.splice(existsIndex, 1);
+        } else {
+          current.push(tag);
+        }
+        elements.editorTags.value = current.join(", ");
+        renderEditorTagSuggestions();
+      });
+      elements.editorTagSuggestions.appendChild(chip);
+    });
+  }
+
+  // What would be sent on Save. Also the baseline for the "unsaved changes" check.
+  function collectEditorPayload() {
     let draftKeyCounter = -1;
     let lastTopLevelKey = null;
-    const itemsPayload = appState.editorItems
+    const items = appState.editorItems
       .filter((item) => (item.text || "").trim().length > 0)
       .map((item, idx) => {
         const key = item.id && item.id > 0 ? item.id : draftKeyCounter--;
@@ -747,75 +1092,494 @@
         };
       });
 
-    const payload = {
+    // Always send the reminders back: untouched rows (and the repeat rules this editor can't
+    // express) round-trip exactly as the phone has them.
+    const reminders = appState.editorReminders
+      .filter((reminder) => Number.isFinite(reminder.reminderAt))
+      .slice(0, MAX_REMINDERS)
+      .map((reminder) => ({
+        reminderAt: reminder.reminderAt,
+        recurrence: reminder.recurrence || undefined,
+        originalReminderAt: reminder.originalReminderAt || undefined,
+      }));
+
+    return {
       kind: appState.editorKind,
       title: elements.editorTitle.value.trim(),
       body: elements.editorBody.value,
-      colorIndex: appState.editorColorIndex,
-      tags,
+      colorIndex: appState.editingNote ? appState.editingNote.colorIndex || 0 : 0,
+      tags: parseEditorTagsList(),
       importance: elements.editorImportance.value,
-      reminderAt: Number.isFinite(reminderAt) ? reminderAt : null,
-      items: itemsPayload,
+      reminders,
+      items,
     };
+  }
 
-    try {
-      let saved;
-      if (appState.editingNote) {
-        saved = await apiFetch(`/api/notes/${appState.editingNote.id}`, {
-          method: "PUT",
-          body: JSON.stringify(payload),
-        });
-      } else {
-        saved = await apiFetch("/api/notes", {
-          method: "POST",
-          body: JSON.stringify(payload),
-        });
-      }
+  function serializeEditorState() {
+    return JSON.stringify({ payload: collectEditorPayload(), pinned: appState.editorPinned, starred: appState.editorStarred });
+  }
 
-      const noteId = saved.id;
-      if (noteId) {
-        const prevPinned = appState.editingNote ? Boolean(appState.editingNote.pinned) : false;
-        const prevStarred = appState.editingNote ? Boolean(appState.editingNote.starred) : false;
-        if (appState.editorPinned !== prevPinned) {
-          await apiFetch(`/api/notes/${noteId}/pin`, {
-            method: "POST",
-            body: JSON.stringify({ value: appState.editorPinned }),
-          });
-        }
-        if (appState.editorStarred !== prevStarred) {
-          await apiFetch(`/api/notes/${noteId}/star`, {
-            method: "POST",
-            body: JSON.stringify({ value: appState.editorStarred }),
-          });
-        }
-      }
+  function isEditorDirty() {
+    return serializeEditorState() !== appState.editorBaseline;
+  }
 
-      closeEditor();
-      showToast(appState.editingNote ? "Saved" : "Created");
-      loadNotes();
-    } catch (err) {
-      showToast(err.message);
+  function openEditor(note, defaultKind = "NOTE") {
+    closeViewer();
+    appState.editingNote = note;
+    appState.editorKind = note ? note.kind : defaultKind;
+    appState.editorPinned = note ? Boolean(note.pinned) : false;
+    appState.editorStarred = note ? Boolean(note.starred) : false;
+    appState.editorItems = note && note.items && note.items.length ? note.items.map((item) => Object.assign({}, item)) : [blankItem()];
+    appState.editorReminders = note ? remindersOf(note).map((reminder) => Object.assign({}, reminder)) : [];
+
+    if (note) {
+      elements.editorModal.dataset.noteId = note.id;
+    } else {
+      delete elements.editorModal.dataset.noteId;
+    }
+    elements.editorTitle.value = note ? note.title || "" : "";
+    elements.editorBody.value = note ? note.body || "" : "";
+    elements.editorTags.value = note && note.tags ? note.tags.join(", ") : "";
+    elements.editorImportance.value = note ? note.importance || "DEFAULT" : "DEFAULT";
+
+    syncEditorKindUi();
+    syncEditorHeaderButtons();
+    renderEditorChecklist();
+    renderEditorReminders();
+    renderEditorTagSuggestions();
+    elements.editorAttachmentsWrap.classList.toggle("hidden", !note || !(note.attachments || []).length);
+    if (note) renderAttachmentLinks(note, elements.editorAttachments);
+    setMarkdownTab("write");
+
+    const isExisting = Boolean(note);
+    elements.editorArchiveBtn.classList.toggle("hidden", !isExisting || note.trashed);
+    elements.editorArchiveBtn.textContent = note && note.archived ? "Unarchive" : "Archive";
+    elements.editorTrashBtn.classList.toggle("hidden", !isExisting || note.trashed);
+    elements.editorRestoreBtn.classList.toggle("hidden", !isExisting || !note.trashed);
+    elements.editorDeleteBtn.classList.toggle("hidden", !isExisting || !note.trashed);
+
+    elements.editorBackdrop.classList.remove("hidden");
+    elements.editorTitle.focus();
+    appState.editorBaseline = serializeEditorState();
+  }
+
+  function closeEditor() {
+    elements.editorBackdrop.classList.add("hidden");
+    appState.editingNote = null;
+  }
+
+  // Esc / backdrop / X / Cancel: don't throw away typing without asking.
+  function requestCloseEditor() {
+    if (isEditorDirty() && !confirm("Discard your unsaved changes?")) return;
+    closeEditor();
+  }
+
+  function syncEditorKindUi() {
+    const isList = appState.editorKind === "LIST";
+    elements.kindNoteBtn.classList.toggle("active", !isList);
+    elements.kindListBtn.classList.toggle("active", isList);
+    elements.noteBodyWrap.classList.toggle("hidden", isList);
+    elements.listItemsWrap.classList.toggle("hidden", !isList);
+  }
+
+  function syncEditorHeaderButtons() {
+    elements.editorPinBtn.classList.toggle("active", appState.editorPinned);
+    elements.editorStarBtn.classList.toggle("active", appState.editorStarred);
+    elements.editorStarBtn.textContent = appState.editorStarred ? "★" : "☆";
+  }
+
+  function setMarkdownTab(mode) {
+    const preview = mode === "preview";
+    elements.mdWriteTab.classList.toggle("active", !preview);
+    elements.mdPreviewTab.classList.toggle("active", preview);
+    elements.editorBody.classList.toggle("hidden", preview);
+    elements.editorPreview.classList.toggle("hidden", !preview);
+    if (preview) {
+      elements.editorPreview.innerHTML = MD.render(elements.editorBody.value);
     }
   }
 
-  function formatDateTime(epochMs) {
-    return new Date(epochMs).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
+  // --- Reminders: up to 3 rows, each a time + a simple repeat. Rules the dropdown can't
+  //     express (weekdays, nth weekday, interval > 1, end conditions) stay as the phone set them.
+
+  function renderEditorReminders() {
+    const container = elements.editorReminders;
+    container.innerHTML = "";
+    appState.editorReminders.forEach((reminder, index) => {
+      const row = node("div", "reminder-row");
+
+      const when = node("input");
+      when.type = "datetime-local";
+      when.value = Number.isFinite(reminder.reminderAt) ? toDateTimeLocalValue(reminder.reminderAt) : "";
+      when.addEventListener("change", () => {
+        const picked = new Date(when.value).getTime();
+        reminder.reminderAt = Number.isFinite(picked) ? picked : null;
+        delete reminder.originalReminderAt; // an explicit new time replaces any snooze origin
+      });
+
+      const originalRule = reminder.recurrence || null;
+      const isCustom = Boolean(originalRule) && !isSimpleRule(originalRule);
+      const repeat = node("select");
+      REPEAT_PRESETS.forEach(([value, label]) => repeat.appendChild(new Option(label, value)));
+      if (isCustom) repeat.appendChild(new Option("Custom — edit on phone", "CUSTOM"));
+      repeat.value = isCustom ? "CUSTOM" : originalRule ? originalRule.unit : "";
+      repeat.addEventListener("change", () => {
+        if (repeat.value === "CUSTOM") {
+          reminder.recurrence = originalRule; // back to the phone's own rule
+        } else {
+          reminder.recurrence = repeat.value ? { unit: repeat.value, interval: 1 } : null;
+        }
+      });
+
+      const remove = makeIconAction("✕", "Remove reminder");
+      remove.addEventListener("click", () => {
+        appState.editorReminders.splice(index, 1);
+        renderEditorReminders();
+      });
+
+      row.append(when, repeat, remove);
+      container.appendChild(row);
+    });
+    elements.addReminderBtn.classList.toggle("hidden", appState.editorReminders.length >= MAX_REMINDERS);
+  }
+
+  // --- Checklist rows
+
+  function moveEditorItem(index, direction) {
+    const items = appState.editorItems;
+    const isTopLevel = (item) => (item.depth || 0) === 0;
+    // Start of the top-level block (a parent plus its children) that ends just before `from`.
+    const blockEnd = (from) => {
+      let end = from + 1;
+      while (end < items.length && !isTopLevel(items[end])) end++;
+      return end;
+    };
+
+    if (isTopLevel(items[index])) {
+      // A parent moves together with its children.
+      const end = blockEnd(index);
+      const block = items.slice(index, end);
+      if (direction < 0) {
+        let previous = index - 1;
+        while (previous >= 0 && !isTopLevel(items[previous])) previous--;
+        if (previous < 0) return;
+        items.splice(index, block.length);
+        items.splice(previous, 0, ...block);
+      } else {
+        if (end >= items.length) return;
+        const nextBlock = items.slice(end, blockEnd(end));
+        items.splice(end, nextBlock.length);
+        items.splice(index, 0, ...nextBlock);
+      }
+    } else {
+      // A child only trades places with its siblings.
+      const target = index + direction;
+      if (target < 0 || target >= items.length || isTopLevel(items[target])) return;
+      [items[index], items[target]] = [items[target], items[index]];
+    }
+    renderEditorChecklist();
+  }
+
+  function findNearestParent(index) {
+    for (let cursor = index - 1; cursor >= 0; cursor -= 1) {
+      if ((appState.editorItems[cursor].depth || 0) === 0) {
+        return appState.editorItems[cursor];
+      }
+    }
+    return null;
+  }
+
+  function focusChecklistInput(index) {
+    const inputs = elements.editorChecklist.querySelectorAll('input[type="text"]');
+    if (inputs[index]) inputs[index].focus();
+  }
+
+  function renderEditorChecklist() {
+    elements.editorChecklist.innerHTML = "";
+    appState.editorItems.forEach((item, index) => {
+      const block = node("div", `editor-check-block${item.depth > 0 ? " nested" : ""}`);
+      const row = node("div", "editor-check-item");
+
+      const checkbox = node("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = Boolean(item.checked);
+      checkbox.addEventListener("change", () => {
+        item.checked = checkbox.checked;
+      });
+
+      const input = node("input");
+      input.type = "text";
+      input.value = item.text || "";
+      input.placeholder = "Checklist item…";
+      input.addEventListener("input", () => {
+        item.text = input.value;
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key !== "Enter") return;
+        event.preventDefault();
+        appState.editorItems.splice(index + 1, 0, Object.assign(blankItem(), { depth: item.depth, parentId: item.parentId }));
+        renderEditorChecklist();
+        focusChecklistInput(index + 1);
+      });
+
+      const tools = [
+        ["≡", "Details", () => {
+          item.showDetails = !item.showDetails;
+          renderEditorChecklist();
+        }],
+        ["↑", "Move up", () => moveEditorItem(index, -1)],
+        ["↓", "Move down", () => moveEditorItem(index, 1)],
+        [item.depth > 0 ? "←" : "→", item.depth > 0 ? "Outdent" : "Indent", () => {
+          if (item.depth > 0) {
+            item.depth = 0;
+            item.parentId = null;
+          } else if (index > 0) {
+            const parent = findNearestParent(index);
+            if (parent) {
+              item.depth = 1;
+              item.parentId = parent.id || null;
+            }
+          }
+          renderEditorChecklist();
+        }],
+        ["✕", "Remove item", () => {
+          appState.editorItems.splice(index, 1);
+          renderEditorChecklist();
+        }],
+      ];
+      row.append(checkbox, input);
+      tools.forEach(([symbol, title, onClick]) => {
+        const btn = makeIconAction(symbol, title);
+        btn.addEventListener("click", onClick);
+        row.appendChild(btn);
+      });
+      block.appendChild(row);
+
+      if (item.showDetails || item.details) {
+        const details = node("textarea", "check-details-input");
+        details.rows = 2;
+        details.placeholder = "Details…";
+        details.value = item.details || "";
+        details.addEventListener("input", () => {
+          item.details = details.value;
+        });
+        block.appendChild(details);
+      }
+      elements.editorChecklist.appendChild(block);
     });
   }
 
-  function toDateTimeLocalValue(epochMs) {
-    const date = new Date(epochMs);
-    const pad = (num) => String(num).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  function setAllEditorItemsChecked(checked) {
+    appState.editorItems.forEach((item) => {
+      item.checked = checked;
+    });
+    renderEditorChecklist();
   }
+
+  async function applyEditorFlags(noteId, previous) {
+    const wasPinned = previous ? Boolean(previous.pinned) : false;
+    const wasStarred = previous ? Boolean(previous.starred) : false;
+    if (appState.editorPinned !== wasPinned) {
+      await postJson("/api/notes/batch", { ids: [noteId], action: appState.editorPinned ? "pin" : "unpin" });
+    }
+    if (appState.editorStarred !== wasStarred) {
+      await postJson("/api/notes/batch", { ids: [noteId], action: appState.editorStarred ? "star" : "unstar" });
+    }
+  }
+
+  async function saveEditor() {
+    const editing = appState.editingNote;
+    const payload = collectEditorPayload();
+    const send = (baseUpdatedAt) =>
+      editing
+        ? apiFetch(`/api/notes/${editing.id}`, {
+            method: "PUT",
+            body: JSON.stringify(baseUpdatedAt ? Object.assign({}, payload, { baseUpdatedAt }) : payload),
+          })
+        : apiFetch("/api/notes", { method: "POST", body: JSON.stringify(payload) });
+
+    try {
+      let saved;
+      try {
+        saved = await send(editing && editing.updatedAt);
+      } catch (err) {
+        const overwrite =
+          err.status === 409 && confirm("This note was changed on the phone while you were editing.\n\nOverwrite the phone's version with yours?");
+        if (!overwrite) throw err;
+        saved = await send(null);
+      }
+      await applyEditorFlags(saved.id, editing);
+      closeEditor();
+      showToast(editing ? "Saved" : "Created");
+      loadNotes();
+    } catch (err) {
+      if (err.message !== "Unauthorized") showToast(err.message);
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // In-tab reminder alerts
+  //
+  // Browsers only allow real desktop notifications from HTTPS/localhost, and this page is served
+  // over plain HTTP on the LAN. So while the tab is open (foreground or background) a due reminder
+  // raises a banner, flashes the tab title and plays a short chime. The phone still rings too.
+  // ---------------------------------------------------------------------------------------------
+
+  function updateReminderIndex(notes) {
+    appState.reminderNotes = notes;
+    checkDueReminders();
+  }
+
+  async function refreshReminderIndex() {
+    const data = await guarded(() => apiFetch("/api/notes?shelf=active"));
+    if (data) updateReminderIndex(data.notes || []);
+  }
+
+  function alertKey(note, reminder) {
+    return `${note.id}:${reminder.reminderAt}`;
+  }
+
+  function checkDueReminders() {
+    if (!appState.token) return;
+    const now = Date.now();
+    // Cards decide "overdue" and whether to offer Snooze at render time, so repaint the moment a
+    // reminder crosses into due while the page sits open.
+    const crossedIntoDue = appState.reminderNotes.some(
+      (note) =>
+        !note.completedAt &&
+        remindersOf(note).some((reminder) => reminder.reminderAt > appState.lastDueCheck && reminder.reminderAt <= now),
+    );
+    appState.lastDueCheck = now;
+    if (crossedIntoDue) {
+      renderNotes();
+      refreshViewer();
+    }
+    appState.reminderNotes.forEach((note) => {
+      if (note.completedAt || note.archived || note.trashed) return;
+      remindersOf(note).forEach((reminder) => {
+        const age = now - reminder.reminderAt;
+        if (age < 0 || age > ALERT_WINDOW_MS) return;
+        const key = alertKey(note, reminder);
+        if (appState.firedAlerts.has(key)) return;
+        appState.firedAlerts.add(key);
+        localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(Array.from(appState.firedAlerts).slice(-200)));
+        showDueBanner(note, reminder, key);
+      });
+    });
+    pruneDueBanners();
+  }
+
+  function showDueBanner(note, reminder, key) {
+    const banner = node("div", "alert-banner");
+    banner.dataset.key = key;
+    banner.dataset.noteId = note.id;
+    banner.appendChild(node("div", "alert-title", note.title || "(Untitled reminder)"));
+    banner.appendChild(node("div", "alert-sub", `Due ${formatDateTime(reminder.reminderAt)}`));
+
+    const buttons = node("div", "alert-actions");
+    const add = (label, className, onClick) => {
+      const btn = node("button", `btn btn-sm ${className}`, label);
+      btn.type = "button";
+      btn.addEventListener("click", onClick);
+      buttons.appendChild(btn);
+    };
+    add("Done", "btn-primary", async () => {
+      if (await runNoteAction([note.id], "done")) dismissBanner(banner);
+    });
+    add(`Snooze ${SNOOZE_MINUTES}m`, "btn-tonal", async () => {
+      if (await snoozeNote(note.id)) dismissBanner(banner);
+    });
+    add("Open", "btn-text", async () => {
+      setShelf("active");
+      await loadNotes();
+      const fresh = findNote(note.id);
+      if (fresh) openViewer(fresh);
+      dismissBanner(banner);
+    });
+    add("✕", "btn-text", () => dismissBanner(banner));
+    banner.appendChild(buttons);
+    elements.alertStack.appendChild(banner);
+
+    playChime();
+    updateTitleFlash();
+  }
+
+  function dismissBanner(banner) {
+    banner.remove();
+    updateTitleFlash();
+  }
+
+  // A banner goes away on its own once the phone (or this page) handled the reminder.
+  function pruneDueBanners() {
+    elements.alertStack.querySelectorAll(".alert-banner").forEach((banner) => {
+      const note = appState.reminderNotes.find((candidate) => candidate.id === Number(banner.dataset.noteId));
+      const stillDue = note && !note.completedAt && remindersOf(note).some((reminder) => alertKey(note, reminder) === banner.dataset.key);
+      if (!stillDue) dismissBanner(banner);
+    });
+  }
+
+  function updateTitleFlash() {
+    const count = elements.alertStack.childElementCount;
+    clearInterval(appState.flashTimer);
+    appState.flashTimer = null;
+    document.title = BASE_TITLE;
+    if (count === 0 || !document.hidden) return;
+    let alternate = false;
+    appState.flashTimer = setInterval(() => {
+      alternate = !alternate;
+      document.title = alternate ? `(${count}) Reminder due` : BASE_TITLE;
+    }, 1000);
+  }
+
+  function unlockAudio() {
+    if (!appState.audioCtx && window.AudioContext) {
+      try {
+        appState.audioCtx = new AudioContext();
+      } catch (_) {}
+    }
+    if (appState.audioCtx && appState.audioCtx.state === "suspended") appState.audioCtx.resume();
+  }
+
+  function playChime() {
+    const ctx = appState.audioCtx;
+    if (!ctx || ctx.state !== "running") return; // browsers need one click on the page first
+    [0, 0.28].forEach((offset) => {
+      const start = ctx.currentTime + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime(0.0001, start);
+      gain.gain.exponentialRampToValueAtTime(0.2, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.22);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(start);
+      osc.stop(start + 0.25);
+    });
+  }
+
+  function startDueAlerts() {
+    clearInterval(appState.alertTimer);
+    appState.alertTimer = setInterval(checkDueReminders, ALERT_CHECK_MS);
+  }
+
+  function stopDueAlerts() {
+    clearInterval(appState.alertTimer);
+    appState.alertTimer = null;
+    elements.alertStack.innerHTML = "";
+    appState.reminderNotes = [];
+    updateTitleFlash();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Wiring
+  // ---------------------------------------------------------------------------------------------
 
   function wireEvents() {
     elements.authForm.addEventListener("submit", async (event) => {
       event.preventDefault();
+      unlockAudio();
       elements.authError.classList.add("hidden");
       const pin = elements.pinInput.value.replace(/\s+/g, "");
       try {
@@ -840,10 +1604,7 @@
 
     elements.navItems.forEach((btn) => {
       btn.addEventListener("click", () => {
-        elements.navItems.forEach((item) => item.classList.remove("active"));
-        btn.classList.add("active");
-        appState.shelf = btn.dataset.shelf;
-        appState.selectedTag = "";
+        setShelf(btn.dataset.shelf);
         loadNotes();
       });
     });
@@ -857,39 +1618,95 @@
     elements.newNoteBtn.addEventListener("click", () => openEditor(null, "NOTE"));
     elements.newListBtn.addEventListener("click", () => openEditor(null, "LIST"));
 
+    elements.typeFilterBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        appState.typeFilter = btn.dataset.type;
+        saveViewPrefs();
+        syncToolbarUi();
+        renderNotes();
+      });
+    });
+
+    elements.groupBySelect.addEventListener("change", () => {
+      appState.groupBy = elements.groupBySelect.value;
+      saveViewPrefs();
+      loadNotes();
+    });
+
+    elements.sortBySelect.addEventListener("change", () => {
+      appState.sortKey = elements.sortBySelect.value;
+      saveViewPrefs();
+      loadNotes();
+    });
+
+    elements.sortDirBtn.addEventListener("click", () => {
+      appState.sortDir = appState.sortDir === "DESC" ? "ASC" : "DESC";
+      saveViewPrefs();
+      syncToolbarUi();
+      loadNotes();
+    });
+
+    [
+      [elements.filterPinnedBtn, "onlyPinned"],
+      [elements.filterPictureBtn, "onlyPicture"],
+      [elements.filterAttachmentBtn, "onlyAttachment"],
+    ].forEach(([btn, key]) => {
+      btn.addEventListener("click", () => {
+        appState[key] = !appState[key];
+        saveViewPrefs();
+        syncToolbarUi();
+        renderNotes();
+      });
+    });
+
+    elements.clearFiltersBtn.addEventListener("click", () => {
+      appState.typeFilter = "ALL";
+      appState.onlyPinned = false;
+      appState.onlyPicture = false;
+      appState.onlyAttachment = false;
+      appState.selectedTag = "";
+      saveViewPrefs();
+      syncToolbarUi();
+      renderTags();
+      renderNotes();
+      refreshViewer();
+    });
+
     elements.emptyTrashBtn.addEventListener("click", async () => {
       if (!confirm("Permanently delete all notes in Trash?")) return;
-      try {
-        await apiFetch("/api/trash/empty", { method: "POST" });
+      if (await guarded(() => postJson("/api/trash/empty", {}))) {
         showToast("Trash emptied");
         loadNotes();
-      } catch (err) {
-        showToast(err.message);
       }
     });
 
-    elements.themeToggleBtn.addEventListener("click", () => {
-      const next = isDarkMode() ? "light" : "dark";
-      localStorage.setItem(THEME_KEY, next);
+    elements.bulkSelectAllBtn.addEventListener("click", selectAllVisible);
+    elements.bulkClearBtn.addEventListener("click", clearSelection);
+
+    elements.themeSwitch.addEventListener("click", (event) => {
+      const choice = event.target.closest("[data-theme-choice]");
+      if (!choice) return;
+      localStorage.setItem(THEME_KEY, choice.dataset.themeChoice);
       applySavedTheme();
-      renderNotes();
     });
+    // Until you pick explicitly, the page follows the OS and the switch should follow along.
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeSwitch);
+    }
 
     elements.signOutBtn.addEventListener("click", handleUnauthorized);
 
+    // Editor
     elements.kindNoteBtn.addEventListener("click", () => {
       appState.editorKind = "NOTE";
       syncEditorKindUi();
     });
     elements.kindListBtn.addEventListener("click", () => {
       appState.editorKind = "LIST";
-      if (!appState.editorItems.length) {
-        appState.editorItems.push({ id: 0, text: "", checked: false, depth: 0, parentId: null, sortOrder: 1 });
-      }
+      if (!appState.editorItems.length) appState.editorItems.push(blankItem());
       syncEditorKindUi();
       renderEditorChecklist();
     });
-
     elements.editorPinBtn.addEventListener("click", () => {
       appState.editorPinned = !appState.editorPinned;
       syncEditorHeaderButtons();
@@ -898,92 +1715,73 @@
       appState.editorStarred = !appState.editorStarred;
       syncEditorHeaderButtons();
     });
-
     elements.mdWriteTab.addEventListener("click", () => setMarkdownTab("write"));
     elements.mdPreviewTab.addEventListener("click", () => setMarkdownTab("preview"));
-
     elements.addChecklistItemBtn.addEventListener("click", () => {
-      appState.editorItems.push({
-        id: 0,
-        text: "",
-        checked: false,
-        depth: 0,
-        parentId: null,
-        sortOrder: appState.editorItems.length + 1,
-      });
+      appState.editorItems.push(Object.assign(blankItem(), { sortOrder: appState.editorItems.length + 1 }));
       renderEditorChecklist();
-      const inputs = elements.editorChecklist.querySelectorAll('input[type="text"]');
-      if (inputs.length) inputs[inputs.length - 1].focus();
+      focusChecklistInput(appState.editorItems.length - 1);
     });
-
-    elements.clearReminderBtn.addEventListener("click", () => {
-      elements.editorReminder.value = "";
+    elements.checkAllBtn.addEventListener("click", () => setAllEditorItemsChecked(true));
+    elements.uncheckAllBtn.addEventListener("click", () => setAllEditorItemsChecked(false));
+    elements.addReminderBtn.addEventListener("click", () => {
+      if (appState.editorReminders.length >= MAX_REMINDERS) return;
+      const nextHour = Math.ceil((Date.now() + 60000) / 3600000) * 3600000;
+      appState.editorReminders.push({ reminderAt: nextHour });
+      renderEditorReminders();
     });
-
-    elements.editorArchiveBtn.addEventListener("click", async () => {
-      if (!appState.editingNote) return;
-      const nextArchived = !appState.editingNote.archived;
-      await apiFetch(`/api/notes/${appState.editingNote.id}/archive`, {
-        method: "POST",
-        body: JSON.stringify({ value: nextArchived }),
-      });
-      closeEditor();
-      showToast(nextArchived ? "Archived" : "Unarchived");
-      loadNotes();
-    });
-
-    elements.editorTrashBtn.addEventListener("click", async () => {
-      if (!appState.editingNote) return;
-      await apiFetch(`/api/notes/${appState.editingNote.id}/trash`, {
-        method: "POST",
-        body: JSON.stringify({ value: true }),
-      });
-      closeEditor();
-      showToast("Moved to trash");
-      loadNotes();
-    });
-
-    elements.editorRestoreBtn.addEventListener("click", async () => {
-      if (!appState.editingNote) return;
-      await apiFetch(`/api/notes/${appState.editingNote.id}/trash`, {
-        method: "POST",
-        body: JSON.stringify({ value: false }),
-      });
-      closeEditor();
-      showToast("Restored from trash");
-      loadNotes();
-    });
-
-    elements.editorDeleteBtn.addEventListener("click", async () => {
-      if (!appState.editingNote) return;
-      if (!confirm("Permanently delete this note?")) return;
-      await apiFetch(`/api/notes/${appState.editingNote.id}`, { method: "DELETE" });
-      closeEditor();
-      showToast("Deleted forever");
-      loadNotes();
-    });
-
-    elements.editorCloseBtn.addEventListener("click", closeEditor);
-    elements.editorCancelBtn.addEventListener("click", closeEditor);
+    elements.editorTags.addEventListener("input", renderEditorTagSuggestions);
+    elements.editorCloseBtn.addEventListener("click", requestCloseEditor);
+    elements.editorCancelBtn.addEventListener("click", requestCloseEditor);
     elements.editorSaveBtn.addEventListener("click", saveEditor);
     elements.editorBackdrop.addEventListener("click", (event) => {
-      if (event.target === elements.editorBackdrop) closeEditor();
+      if (event.target === elements.editorBackdrop) requestCloseEditor();
     });
 
+    // Viewer
+    elements.viewerCloseBtn.addEventListener("click", closeViewer);
+    elements.viewerDoneCloseBtn.addEventListener("click", closeViewer);
+    elements.viewerBackdrop.addEventListener("click", (event) => {
+      if (event.target === elements.viewerBackdrop) closeViewer();
+    });
+    elements.viewerMarkdown.addEventListener("change", (event) => {
+      const box = event.target.closest("input[data-md-line]");
+      const note = findNote(appState.viewingNoteId);
+      if (box && note) toggleBodyTask(note, Number(box.dataset.mdLine));
+    });
+
+    document.addEventListener("pointerdown", unlockAudio, { passive: true });
+    document.addEventListener("visibilitychange", updateTitleFlash);
+
     document.addEventListener("keydown", (event) => {
-      const editorOpen = !elements.editorBackdrop.classList.contains("hidden");
-      if (editorOpen) {
-        if (event.key === "Escape") closeEditor();
+      const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+      if (!elements.editorBackdrop.classList.contains("hidden")) {
+        if (event.key === "Escape") requestCloseEditor();
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
           saveEditor();
         }
         return;
       }
+      if (!elements.viewerBackdrop.classList.contains("hidden")) {
+        if (event.key === "Escape") closeViewer();
+        if (!hasModifier && event.key.toLowerCase() === "e") {
+          const note = findNote(appState.viewingNoteId);
+          if (note) openEditor(note);
+        }
+        return;
+      }
       if (!appState.token) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (event.key === "/") {
+      if (event.key === "Escape" && appState.selected.size > 0) {
+        clearSelection();
+      } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
+        event.preventDefault();
+        selectAllVisible();
+      } else if (hasModifier) {
+        return; // leave browser shortcuts such as Ctrl+N / Ctrl+L alone
+      } else if (event.key === "/") {
         event.preventDefault();
         elements.searchInput.focus();
       } else if (event.key.toLowerCase() === "n") {
@@ -1001,6 +1799,7 @@
     elements.appShell.classList.remove("hidden");
     connectWebSocket();
     loadNotes();
+    startDueAlerts();
   }
 
   applySavedTheme();

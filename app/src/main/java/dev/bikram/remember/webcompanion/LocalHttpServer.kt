@@ -8,6 +8,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.ByteArrayOutputStream
@@ -72,25 +74,28 @@ data class HttpResponse(
             contentType: String,
             statusCode: Int = 200,
             cacheControl: String = "no-cache",
+            extraHeaders: Map<String, String> = emptyMap(),
         ): HttpResponse =
             HttpResponse(
                 statusCode = statusCode,
                 statusText = defaultStatusText(statusCode),
                 contentType = contentType,
                 body = bytes,
-                extraHeaders = mapOf("Cache-Control" to cacheControl),
+                extraHeaders = mapOf("Cache-Control" to cacheControl) + extraHeaders,
             )
 
         fun error(
             statusCode: Int,
             message: String,
+            extraHeaders: Map<String, String> = emptyMap(),
         ): HttpResponse {
-            val escaped = message.replace("\\", "\\\\").replace("\"", "\\\"")
+            // buildJsonObject escapes quotes, backslashes and control characters for us.
+            val body = buildJsonObject { put("error", message) }.toString()
             return json(
-                body = """{"error":"$escaped"}""",
+                body = body,
                 statusCode = statusCode,
                 statusText = defaultStatusText(statusCode),
-            )
+            ).let { response -> response.copy(extraHeaders = response.extraHeaders + extraHeaders) }
         }
 
         private fun defaultStatusText(code: Int): String =
@@ -103,7 +108,9 @@ data class HttpResponse(
                 403 -> "Forbidden"
                 404 -> "Not Found"
                 405 -> "Method Not Allowed"
+                409 -> "Conflict"
                 413 -> "Payload Too Large"
+                429 -> "Too Many Requests"
                 500 -> "Internal Server Error"
                 else -> "OK"
             }
@@ -199,7 +206,16 @@ class LocalHttpServer(
         val output = BufferedOutputStream(socket.getOutputStream())
         var handedOffToWebSocket = false
         try {
-            val request = readHttpRequest(input) ?: return
+            val request =
+                try {
+                    readHttpRequest(input)
+                } catch (error: IllegalArgumentException) {
+                    // Oversize body, over-long header line or a malformed %-escape: answer instead of
+                    // silently dropping the connection (the browser would just see a network error).
+                    val status = if (error.message == PAYLOAD_TOO_LARGE_MESSAGE) 413 else 400
+                    writeHttpResponse(output, HttpResponse.error(status, error.message ?: "Bad request"))
+                    return
+                } ?: return
             val upgradeHeader = request.header("upgrade")
             if (upgradeHeader != null && upgradeHeader.equals("websocket", ignoreCase = true)) {
                 handedOffToWebSocket = handleWebSocketUpgrade(socket, input, output, request)
@@ -354,7 +370,7 @@ class LocalHttpServer(
 
         val contentLength = headers["content-length"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         if (contentLength > MAX_HTTP_BODY_BYTES) {
-            throw IllegalArgumentException("Payload too large")
+            throw IllegalArgumentException(PAYLOAD_TOO_LARGE_MESSAGE)
         }
         val body =
             if (contentLength > 0) {
@@ -464,6 +480,7 @@ class LocalHttpServer(
     companion object {
         private const val HTTP_READ_TIMEOUT_MS = 15_000
         private const val MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
+        private const val PAYLOAD_TOO_LARGE_MESSAGE = "Payload too large"
         private const val MAX_WS_PAYLOAD_BYTES = 64 * 1024
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private const val OPCODE_TEXT = 0x1

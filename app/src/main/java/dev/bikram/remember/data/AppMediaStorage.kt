@@ -245,8 +245,9 @@ class AppMediaStorage
                 ).toString()
 
         companion object {
-            private const val NOTE_HEROES_DIR = "note_heroes"
-            private const val NOTE_ATTACHMENTS_DIR = "note_attachments"
+            // Internal so the web companion can confine `file://` media reads to these two roots.
+            internal const val NOTE_HEROES_DIR = "note_heroes"
+            internal const val NOTE_ATTACHMENTS_DIR = "note_attachments"
             private const val REMEMBER_BACKUP_DIR = "remember_backup"
 
             suspend fun compressImage(

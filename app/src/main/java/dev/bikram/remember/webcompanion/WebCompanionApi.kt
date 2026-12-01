@@ -1,7 +1,10 @@
 package dev.bikram.remember.webcompanion
 
+import androidx.compose.ui.graphics.toArgb
 import dev.bikram.remember.data.ChecklistItemEntity
+import dev.bikram.remember.data.GroupBy
 import dev.bikram.remember.data.Importance
+import dev.bikram.remember.data.NoteCompletionSnapshot
 import dev.bikram.remember.data.NoteEntity
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteOptions
@@ -10,10 +13,21 @@ import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.PersistableChecklistItem
 import dev.bikram.remember.data.RecurrenceRule
+import dev.bikram.remember.data.RememberReservedTags
+import dev.bikram.remember.data.SortDir
+import dev.bikram.remember.data.SortKey
 import dev.bikram.remember.data.ViewOptions
+import dev.bikram.remember.data.TagPalette
 import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.data.getActiveReminders
+import dev.bikram.remember.data.normalizeHex
+import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
+import dev.bikram.remember.domain.checklist.ChecklistEditor
+import dev.bikram.remember.domain.checklist.EditableItem
+import dev.bikram.remember.ui.edit.canConvertMarkdownNoteToChecklist
+import dev.bikram.remember.ui.edit.checklistToMarkdown
+import dev.bikram.remember.ui.edit.markdownToPersistableChecklistItems
 import dev.bikram.remember.ui.home.HomeListItem
 import dev.bikram.remember.ui.home.arrangeItems
 import dev.bikram.remember.ui.home.sortNotes
@@ -95,13 +109,30 @@ data class WebNoteSectionDto(
 )
 
 @Serializable
+data class WebViewOptionsDto(
+    val groupBy: String,
+    val sortKey: String,
+    val sortDir: String,
+)
+
+@Serializable
 data class WebNotesResponse(
     val notes: List<WebNoteDto>,
     val sections: List<WebNoteSectionDto> = emptyList(),
+    val viewOptions: WebViewOptionsDto? = null,
     val tags: List<String>,
+    /** Tag name (as spelled on the notes) -> "#RRGGBB": the phone's stored colour, else its hash default. */
+    val tagColors: Map<String, String> = emptyMap(),
     val serverTime: Long,
 )
 
+/**
+ * Create/replace body for a note.
+ *
+ * The browser only edits what it understands and round-trips the rest, so optional fields use
+ * "absent = leave unchanged": [reminders] `null` keeps the note's current reminders (including
+ * recurrence rules the browser cannot edit), while an empty list clears them.
+ */
 @Serializable
 data class WebSaveNoteRequest(
     val kind: String = NoteKind.NOTE.name,
@@ -110,15 +141,36 @@ data class WebSaveNoteRequest(
     val colorIndex: Int = 0,
     val tags: List<String> = emptyList(),
     val importance: String = Importance.DEFAULT.name,
-    val reminderAt: Long? = null,
-    val recurrence: RecurrenceRule? = null,
     val reminders: List<WebReminderDto>? = null,
     val items: List<WebChecklistItemDto> = emptyList(),
+    /** The note's `updatedAt` as the browser last saw it; a mismatch means the phone changed it since. */
+    val baseUpdatedAt: Long? = null,
+)
+
+/** Pre-completion reminder state, handed back to the browser so it can undo "done" exactly. */
+@Serializable
+data class WebCompletionSnapshotDto(
+    val reminderAt: Long? = null,
+    val recurrence: RecurrenceRule? = null,
+    val reminders: List<WebReminderDto> = emptyList(),
+)
+
+/**
+ * One mutation route for pin/star/done/archive/trash/delete over one or many notes. An undo is
+ * just the inverse request, which [WebBatchResponse.undo] hands back so the phone stays stateless.
+ */
+@Serializable
+data class WebBatchRequest(
+    val ids: List<Long> = emptyList(),
+    val action: String = "",
+    val snapshots: Map<Long, WebCompletionSnapshotDto> = emptyMap(),
 )
 
 @Serializable
-data class WebToggleFlagRequest(
-    val value: Boolean,
+data class WebBatchResponse(
+    val ok: Boolean = true,
+    val ids: List<Long> = emptyList(),
+    val undo: WebBatchRequest? = null,
 )
 
 @Serializable
@@ -148,6 +200,10 @@ class WebCompanionApi(
             encodeDefaults = true
             explicitNulls = false
         }
+
+    private val pinAttemptLock = Any()
+    private var consecutiveWrongPins = 0
+    private var pinLockedUntilMs = 0L
 
     fun isAuthorizedToken(token: String?): Boolean {
         val expected = credentialsProvider().sessionToken
@@ -184,11 +240,8 @@ class WebCompanionApi(
         return when {
             path == "/api/notes" && request.method == "GET" -> handleListNotes(request)
             path == "/api/notes" && request.method == "POST" -> handleCreateNote(request)
-            path == "/api/tags" && request.method == "GET" -> handleListTags()
-            path == "/api/trash/empty" && request.method == "POST" -> {
-                noteRepository.emptyTrash()
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true)))
-            }
+            path == "/api/notes/batch" && request.method == "POST" -> handleBatch(request)
+            path == "/api/trash/empty" && request.method == "POST" -> handleEmptyTrash()
             path.startsWith("/api/media/hero/") && request.method == "GET" -> {
                 val noteId =
                     path.removePrefix("/api/media/hero/").toLongOrNull()
@@ -210,6 +263,9 @@ class WebCompanionApi(
     }
 
     private fun handleAuth(request: HttpRequest): HttpResponse {
+        pinLockRemainingMs().takeIf { remaining -> remaining > 0 }?.let { remaining ->
+            return tooManyPinAttempts(remaining)
+        }
         val authRequest =
             runCatching { json.decodeFromString<WebAuthRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
@@ -224,9 +280,43 @@ class WebCompanionApi(
                 submittedPin.toByteArray(Charsets.UTF_8),
             )
         if (!matches) {
-            return HttpResponse.error(401, "Invalid pairing PIN")
+            registerWrongPin()
+            val remaining = pinLockRemainingMs()
+            return if (remaining > 0) tooManyPinAttempts(remaining) else HttpResponse.error(401, "Invalid pairing PIN")
+        }
+        synchronized(pinAttemptLock) {
+            consecutiveWrongPins = 0
+            pinLockedUntilMs = 0L
         }
         return HttpResponse.json(json.encodeToString(WebAuthResponse(token = creds.sessionToken)))
+    }
+
+    /**
+     * A 6-digit PIN is only 1M guesses, so after [FREE_PIN_ATTEMPTS] wrong tries the endpoint locks
+     * for 30 s, doubling per further miss up to 5 min. The lock is global (the tiny HTTP layer
+     * does not surface the client address), which also means a stranger can briefly lock you out;
+     * that is the safer failure.
+     */
+    private fun registerWrongPin() {
+        synchronized(pinAttemptLock) {
+            consecutiveWrongPins++
+            if (consecutiveWrongPins >= FREE_PIN_ATTEMPTS) {
+                val doublings = (consecutiveWrongPins - FREE_PIN_ATTEMPTS).coerceAtMost(MAX_PIN_LOCK_DOUBLINGS)
+                val lockMs = (BASE_PIN_LOCK_MS shl doublings).coerceAtMost(MAX_PIN_LOCK_MS)
+                pinLockedUntilMs = clock() + lockMs
+            }
+        }
+    }
+
+    private fun pinLockRemainingMs(): Long = synchronized(pinAttemptLock) { pinLockedUntilMs - clock() }
+
+    private fun tooManyPinAttempts(remainingMs: Long): HttpResponse {
+        val seconds = ((remainingMs + 999) / 1000).coerceAtLeast(1)
+        return HttpResponse.error(
+            statusCode = 429,
+            message = "Too many wrong PINs. Try again in ${seconds}s.",
+            extraHeaders = mapOf("Retry-After" to seconds.toString()),
+        )
     }
 
     private suspend fun handleListNotes(request: HttpRequest): HttpResponse {
@@ -258,25 +348,84 @@ class WebCompanionApi(
 
         val accessibleNotes =
             rawNotes.filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
-        val viewOptions = viewOptionsProvider()
-        val sortedNotes = sortNotes(accessibleNotes, viewOptions)
+        val baseViewOptions = viewOptionsProvider()
+        val effectiveViewOptions =
+            baseViewOptions.copy(
+                groupBy =
+                    request.queryParams["groupBy"]
+                        ?.let { raw -> runCatching { GroupBy.valueOf(raw.uppercase(Locale.ROOT)) }.getOrNull() }
+                        ?: baseViewOptions.groupBy,
+                sortKey =
+                    request.queryParams["sortKey"]
+                        ?.let { raw -> runCatching { SortKey.valueOf(raw.uppercase(Locale.ROOT)) }.getOrNull() }
+                        ?: baseViewOptions.sortKey,
+                sortDir =
+                    request.queryParams["sortDir"]
+                        ?.let { raw -> runCatching { SortDir.valueOf(raw.uppercase(Locale.ROOT)) }.getOrNull() }
+                        ?: baseViewOptions.sortDir,
+            )
+        val sortedNotes = sortNotes(accessibleNotes, effectiveViewOptions)
         val sections =
             if (shelf == "active") {
-                buildSectionsFromHomeArrangement(arrangeItems(accessibleNotes, viewOptions))
+                buildSectionsFromHomeArrangement(arrangeItems(accessibleNotes, effectiveViewOptions))
             } else {
                 emptyList()
             }
         val visibleNotes = sortedNotes.map { noteWithItems -> noteWithItems.toDto() }
 
-        val tags = noteRepository.observeActiveTagSuggestions().first()
+        val tags =
+            visibleTagSuggestions(
+                includeLocked = includeLocked,
+                // The unfiltered active shelf is already in hand; otherwise it is fetched on demand.
+                activeNotes = rawNotes.takeIf { shelf == "active" && query.isEmpty() },
+            )
         val payload =
             WebNotesResponse(
                 notes = visibleNotes,
                 sections = sections,
+                viewOptions =
+                    WebViewOptionsDto(
+                        groupBy = effectiveViewOptions.groupBy.name,
+                        sortKey = effectiveViewOptions.sortKey.name,
+                        sortDir = effectiveViewOptions.sortDir.name,
+                    ),
                 tags = tags,
+                tagColors = resolveTagColors(visibleNotes.flatMap { note -> note.tags } + tags),
                 serverTime = clock(),
             )
         return HttpResponse.json(json.encodeToString(payload))
+    }
+
+    /**
+     * Same lookup the phone's chips use (`tagColor` in TagChip.kt): the colour stored for the
+     * normalised name, otherwise a stable default picked from the name's hash. Resolving it here
+     * keeps the browser from re-implementing the palette and the hash.
+     */
+    private suspend fun resolveTagColors(names: Collection<String>): Map<String, String> {
+        val stored = noteRepository.tagRepository?.observeTagColorMap()?.first().orEmpty()
+        return names.distinct().associateWith { name ->
+            val key = normalizeTagName(name)
+            stored[key]?.let(::normalizeHex) ?: "#%06X".format(TagPalette.defaultFor(key).toArgb() and 0xFFFFFF)
+        }
+    }
+
+    /**
+     * Phone-identical tag suggestions, minus any tag that only exists on notes this browser may not
+     * see (locked/secret ones), so the sidebar cannot leak the names of hidden notes' tags.
+     */
+    private suspend fun visibleTagSuggestions(
+        includeLocked: Boolean,
+        activeNotes: List<NoteWithItems>?,
+    ): List<String> {
+        val suggestions = noteRepository.observeActiveTagSuggestions().first()
+        if (includeLocked) return suggestions
+        val tagsOnVisibleNotes =
+            (activeNotes ?: noteRepository.observeActive().first())
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked = false) }
+                .flatMap { noteWithItems -> noteWithItems.note.tags }
+                .map(::normalizeTagName)
+                .toSet()
+        return suggestions.filter { tag -> normalizeTagName(tag) in tagsOnVisibleNotes }
     }
 
     private fun buildSectionsFromHomeArrangement(items: List<HomeListItem>): List<WebNoteSectionDto> {
@@ -314,11 +463,6 @@ class WebCompanionApi(
         return result
     }
 
-    private suspend fun handleListTags(): HttpResponse {
-        val tags = noteRepository.observeActiveTagSuggestions().first()
-        return HttpResponse.json(json.encodeToString(tags))
-    }
-
     private suspend fun handleCreateNote(request: HttpRequest): HttpResponse {
         val body =
             runCatching { json.decodeFromString<WebSaveNoteRequest>(request.bodyText()) }.getOrNull()
@@ -350,15 +494,109 @@ class WebCompanionApi(
         }
     }
 
+    /**
+     * pin / star / done / archive / trash / delete for one or many notes. Ids the browser may not
+     * see are silently skipped. Only notes whose state actually changes are reported (and become
+     * part of the returned `undo`), so undoing never reverts something that was already set.
+     */
+    private suspend fun handleBatch(request: HttpRequest): HttpResponse {
+        val body =
+            runCatching { json.decodeFromString<WebBatchRequest>(request.bodyText()) }.getOrNull()
+                ?: return HttpResponse.error(400, "Invalid JSON")
+        val includeLocked = credentialsProvider().includeLockedNotes
+        val notes =
+            body.ids
+                .distinct()
+                .mapNotNull { id -> noteRepository.get(id) }
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
+        val ids = notes.map { noteWithItems -> noteWithItems.note.id }
+
+        fun idsWhere(predicate: (NoteEntity) -> Boolean): List<Long> =
+            notes.filter { noteWithItems -> predicate(noteWithItems.note) }.map { noteWithItems -> noteWithItems.note.id }
+
+        val changed: Collection<Long>
+        val undo: WebBatchRequest?
+        when (body.action) {
+            "pin", "unpin" -> {
+                val pin = body.action == "pin"
+                changed = noteRepository.setPinned(ids, pin)
+                undo = inverseOf(if (pin) "unpin" else "pin", changed)
+            }
+            "star", "unstar" -> {
+                val star = body.action == "star"
+                changed = noteRepository.setStarred(ids, star)
+                undo = inverseOf(if (star) "unstar" else "star", changed)
+            }
+            "archive" -> {
+                changed = idsWhere { note -> !note.archived }
+                noteRepository.archiveNotes(changed)
+                undo = inverseOf("unarchive", changed)
+            }
+            "unarchive" -> {
+                changed = idsWhere { note -> note.archived }
+                noteRepository.unarchiveNotes(changed)
+                undo = inverseOf("archive", changed)
+            }
+            "trash" -> {
+                changed = idsWhere { note -> !note.trashed }
+                noteRepository.moveToTrash(changed)
+                undo = inverseOf("restore", changed)
+            }
+            "restore" -> {
+                changed = idsWhere { note -> note.trashed }
+                noteRepository.restoreFromTrash(changed)
+                undo = inverseOf("trash", changed)
+            }
+            "done" -> {
+                val snapshots = noteRepository.markCompleted(ids)
+                changed = snapshots.keys
+                undo = inverseOf("undone", changed, snapshots.mapValues { (_, snapshot) -> snapshot.toDto() })
+            }
+            "undone" -> {
+                noteRepository.markIncomplete(ids, body.snapshots.mapValues { (_, snapshot) -> snapshot.toSnapshot() })
+                changed = ids
+                undo = null
+            }
+            // Permanent deletion only ever applies to notes already in the trash, and is not undoable.
+            "delete" -> {
+                changed = idsWhere { note -> note.trashed }
+                noteRepository.deleteForever(changed)
+                undo = null
+            }
+            else -> return HttpResponse.error(400, "Unknown action")
+        }
+        return HttpResponse.json(json.encodeToString(WebBatchResponse(ids = changed.toList(), undo = undo)))
+    }
+
+    private fun inverseOf(
+        action: String,
+        ids: Collection<Long>,
+        snapshots: Map<Long, WebCompletionSnapshotDto> = emptyMap(),
+    ): WebBatchRequest? = if (ids.isEmpty()) null else WebBatchRequest(ids = ids.toList(), action = action, snapshots = snapshots)
+
+    /** Empties the trash, but only the notes this browser is allowed to see, never hidden locked ones. */
+    private suspend fun handleEmptyTrash(): HttpResponse {
+        val includeLocked = credentialsProvider().includeLockedNotes
+        val ids =
+            noteRepository
+                .observeTrashed()
+                .first()
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
+                .map { noteWithItems -> noteWithItems.note.id }
+        noteRepository.deleteForever(ids)
+        return HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true)))
+    }
+
     private suspend fun handleNoteSubRoute(
         request: HttpRequest,
         subPath: String,
     ): HttpResponse {
         val segments = subPath.split('/').filter { it.isNotEmpty() }
         val noteId = segments.firstOrNull()?.toLongOrNull() ?: return HttpResponse.error(400, "Invalid note id")
-        val existing = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
-        if (!isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
-            return HttpResponse.error(403, "Locked or secret note is hidden from web companion")
+        val existing = noteRepository.get(noteId)
+        // A hidden (locked/secret) note answers exactly like a missing one, so ids can't be probed.
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+            return HttpResponse.error(404, "Note not found")
         }
 
         if (segments.size == 1) {
@@ -377,43 +615,6 @@ class WebCompanionApi(
         if (request.method != "POST") return HttpResponse.error(405, "Method not allowed")
 
         return when (action) {
-            "pin" -> {
-                val payload = parseFlag(request) ?: return HttpResponse.error(400, "Invalid JSON")
-                noteRepository.setPinned(noteId, payload.value)
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
-            }
-            "star" -> {
-                val payload = parseFlag(request) ?: return HttpResponse.error(400, "Invalid JSON")
-                noteRepository.setStarred(noteId, payload.value)
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
-            }
-            "complete" -> {
-                val payload = parseFlag(request) ?: return HttpResponse.error(400, "Invalid JSON")
-                if (payload.value) {
-                    noteRepository.markCompleted(noteId)
-                } else {
-                    noteRepository.markIncomplete(noteId)
-                }
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
-            }
-            "archive" -> {
-                val payload = parseFlag(request) ?: return HttpResponse.error(400, "Invalid JSON")
-                if (payload.value) {
-                    noteRepository.archiveNote(noteId)
-                } else {
-                    noteRepository.unarchiveNote(noteId)
-                }
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
-            }
-            "trash" -> {
-                val payload = parseFlag(request) ?: return HttpResponse.error(400, "Invalid JSON")
-                if (payload.value) {
-                    noteRepository.moveToTrash(noteId)
-                } else {
-                    noteRepository.restoreFromTrash(noteId)
-                }
-                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
-            }
             "snooze" -> {
                 val payload =
                     runCatching { json.decodeFromString<WebSnoozeRequest>(request.bodyText()) }.getOrNull()
@@ -431,14 +632,35 @@ class WebCompanionApi(
                 if (itemId == null || verb != "toggle") {
                     return HttpResponse.error(404, "Endpoint not found")
                 }
-                val item =
-                    existing.items.firstOrNull { candidate -> candidate.id == itemId }
-                        ?: return HttpResponse.error(404, "Checklist item not found")
-                noteRepository.toggleItemChecked(item)
+                if (existing.items.none { candidate -> candidate.id == itemId }) {
+                    return HttpResponse.error(404, "Checklist item not found")
+                }
+                toggleChecklistItem(existing, itemId)
                 HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
             }
             else -> HttpResponse.error(404, "Unknown action")
         }
+    }
+
+    /**
+     * Same parent/child rules as the phone's list editor (checking a parent checks its children,
+     * the last child checks the parent), by running the phone's own [ChecklistEditor] and then
+     * flipping only the rows whose state it changed.
+     */
+    private suspend fun toggleChecklistItem(
+        note: NoteWithItems,
+        itemId: Long,
+    ) {
+        val before = note.items.map { item -> item.toEditable() }
+        val after = ChecklistEditor.toggleChecked(before, itemId).items
+        val changedIds =
+            after
+                .filterIndexed { index, item -> item.checked != before[index].checked }
+                .map { item -> item.localId }
+                .toSet()
+        note.items
+            .filter { item -> item.id in changedIds }
+            .forEach { item -> noteRepository.toggleItemChecked(item) }
     }
 
     private suspend fun handleUpdateNote(
@@ -448,24 +670,44 @@ class WebCompanionApi(
         val body =
             runCatching { json.decodeFromString<WebSaveNoteRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
+        if (body.baseUpdatedAt != null && body.baseUpdatedAt != existing.note.updatedAt) {
+            return HttpResponse.error(409, "This note was changed on the phone. Reload it before saving.")
+        }
         val targetKind = parseNoteKind(body.kind)
         val options = buildNoteOptions(body, existing = existing.note)
         val noteId = existing.note.id
 
         when {
             existing.note.kind == NoteKind.NOTE && targetKind == NoteKind.LIST -> {
+                // Carry the body over as list items (the phone only offers this when it converts
+                // cleanly) instead of silently discarding it.
+                val items =
+                    toPersistableItems(body.items).ifEmpty {
+                        val source = body.body.ifBlank { existing.note.body }
+                        if (source.isNotBlank() && !canConvertMarkdownNoteToChecklist(source)) {
+                            return HttpResponse.error(400, "This note has formatting that can't become a checklist")
+                        }
+                        markdownToPersistableChecklistItems(source)
+                    }
                 noteRepository.convertNoteToList(
                     id = noteId,
                     title = body.title,
-                    items = toPersistableItems(body.items),
+                    items = items,
                     options = options,
                 )
             }
             existing.note.kind == NoteKind.LIST && targetKind == NoteKind.NOTE -> {
+                // Same as the phone: a checklist becomes `- [ ]` Markdown rather than losing its items.
+                val editable =
+                    if (body.items.isNotEmpty()) {
+                        body.items.map { item -> item.toEditable() }
+                    } else {
+                        existing.items.map { item -> item.toEditable() }
+                    }
                 noteRepository.convertListToNote(
                     id = noteId,
                     title = body.title,
-                    body = body.body,
+                    body = body.body.ifBlank { checklistToMarkdown(editable.sortedBy { item -> item.sortOrder }) },
                     options = options,
                 )
             }
@@ -493,29 +735,52 @@ class WebCompanionApi(
     }
 
     private suspend fun handleHeroMedia(noteId: Long): HttpResponse {
-        val existing = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
-        if (!isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
-            return HttpResponse.error(403, "Forbidden")
+        val existing = noteRepository.get(noteId)
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+            return HttpResponse.error(404, "Note not found")
         }
         val uriString = existing.note.pictureUri ?: return HttpResponse.error(404, "No hero image")
         val media = mediaReader(uriString) ?: return HttpResponse.error(404, "Media unavailable")
-        return HttpResponse.bytes(media.first, media.second, cacheControl = "private, max-age=300")
+        return mediaResponse(media.first, media.second, downloadName = null)
     }
 
     private suspend fun handleAttachmentMedia(
         noteId: Long,
         attachmentId: Long,
     ): HttpResponse {
-        val existing = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
-        if (!isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
-            return HttpResponse.error(403, "Forbidden")
+        val existing = noteRepository.get(noteId)
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+            return HttpResponse.error(404, "Note not found")
         }
         val attachment =
             existing.attachments.firstOrNull { candidate -> candidate.id == attachmentId }
                 ?: return HttpResponse.error(404, "Attachment not found")
         val media = mediaReader(attachment.uri) ?: return HttpResponse.error(404, "Attachment unavailable")
         val contentType = attachment.mimeType ?: media.second
-        return HttpResponse.bytes(media.first, contentType, cacheControl = "private, max-age=300")
+        return mediaResponse(media.first, contentType, downloadName = attachment.displayName)
+    }
+
+    /**
+     * Media is served from the same origin as the app (and its stored token), so it must never be
+     * able to run script: the `sandbox` CSP neutralises HTML/SVG, and anything that is not an image
+     * is forced to download instead of rendering inline.
+     */
+    private fun mediaResponse(
+        bytes: ByteArray,
+        contentType: String,
+        downloadName: String?,
+    ): HttpResponse {
+        val headers = mutableMapOf("Content-Security-Policy" to "sandbox")
+        if (!contentType.startsWith("image/")) {
+            headers["Content-Disposition"] = "attachment; filename=\"${safeDownloadName(downloadName)}\""
+        }
+        return HttpResponse.bytes(bytes, contentType, cacheControl = "private, max-age=300", extraHeaders = headers)
+    }
+
+    private fun safeDownloadName(raw: String?): String {
+        val cleaned =
+            raw.orEmpty().map { ch -> if (ch.code in 0x20..0x7E && ch != '"' && ch != '\\') ch else '_' }.joinToString("")
+        return cleaned.ifBlank { "attachment" }
     }
 
     private fun serveStaticAsset(rawPath: String): HttpResponse {
@@ -532,8 +797,6 @@ class WebCompanionApi(
         return HttpResponse.bytes(bytes, mimeTypeForPath(normalized), cacheControl = "no-cache")
     }
 
-    private fun parseFlag(request: HttpRequest): WebToggleFlagRequest? = runCatching { json.decodeFromString<WebToggleFlagRequest>(request.bodyText()) }.getOrNull()
-
     private fun parseNoteKind(raw: String): NoteKind = runCatching { NoteKind.valueOf(raw.uppercase(Locale.ROOT)) }.getOrDefault(NoteKind.NOTE)
 
     private fun parseImportance(raw: String): Importance = runCatching { Importance.valueOf(raw.uppercase(Locale.ROOT)) }.getOrDefault(Importance.DEFAULT)
@@ -542,26 +805,23 @@ class WebCompanionApi(
         request: WebSaveNoteRequest,
         existing: NoteEntity?,
     ): NoteOptions {
+        // null = the browser didn't touch reminders: keep whatever the phone has (recurrence,
+        // 2nd/3rd reminders, snooze origin) exactly as is.
         val reminderList =
-            when {
-                request.reminders != null ->
-                    request.reminders.map { reminder ->
-                        NoteReminder(
-                            reminderAt = reminder.reminderAt,
-                            recurrence = reminder.recurrence,
-                            originalReminderAt = reminder.originalReminderAt,
-                        )
-                    }
-                request.reminderAt != null ->
-                    listOf(
-                        NoteReminder(
-                            reminderAt = request.reminderAt,
-                            recurrence = request.recurrence,
-                        ),
-                    )
-                else -> emptyList()
-            }
+            request.reminders?.map { reminder -> reminder.toReminder() }
+                ?: existing?.getActiveReminders().orEmpty()
         val primaryReminder = reminderList.minByOrNull { reminder -> reminder.reminderAt }
+        val cleanedTags =
+            request.tags
+                .map { tag -> tag.trim() }
+                .filter { tag -> tag.isNotEmpty() && tag != RememberReservedTags.STARRED }
+                .distinct()
+        val finalTags =
+            if (existing?.starred == true) {
+                (cleanedTags + RememberReservedTags.STARRED).distinct()
+            } else {
+                cleanedTags
+            }
         return NoteOptions(
             reminderAt = primaryReminder?.reminderAt,
             importance = parseImportance(request.importance),
@@ -571,11 +831,7 @@ class WebCompanionApi(
             locked = existing?.locked ?: false,
             iconKey = existing?.iconKey,
             actions = existing?.actions ?: emptyList(),
-            tags =
-                request.tags
-                    .map { tag -> tag.trim() }
-                    .filter { tag -> tag.isNotEmpty() }
-                    .distinct(),
+            tags = finalTags,
             recurrence = primaryReminder?.recurrence,
             reminders = reminderList,
         )
@@ -598,6 +854,11 @@ class WebCompanionApi(
     }
 
     companion object {
+        private const val FREE_PIN_ATTEMPTS = 5
+        private const val BASE_PIN_LOCK_MS = 30_000L
+        private const val MAX_PIN_LOCK_MS = 5 * 60_000L
+        private const val MAX_PIN_LOCK_DOUBLINGS = 4
+
         internal fun isNoteAccessible(
             note: NoteEntity,
             includeLocked: Boolean,
@@ -621,6 +882,38 @@ class WebCompanionApi(
     }
 }
 
+private fun NoteReminder.toDto(): WebReminderDto = WebReminderDto(reminderAt = reminderAt, recurrence = recurrence, originalReminderAt = originalReminderAt)
+
+private fun WebReminderDto.toReminder(): NoteReminder = NoteReminder(reminderAt = reminderAt, recurrence = recurrence, originalReminderAt = originalReminderAt)
+
+private fun NoteCompletionSnapshot.toDto(): WebCompletionSnapshotDto =
+    WebCompletionSnapshotDto(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toDto() })
+
+private fun WebCompletionSnapshotDto.toSnapshot(): NoteCompletionSnapshot =
+    NoteCompletionSnapshot(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toReminder() })
+
+private fun ChecklistItemEntity.toEditable(): EditableItem =
+    EditableItem(
+        localId = id,
+        text = text,
+        checked = checked,
+        sortOrder = sortOrder,
+        parentLocalId = parentId,
+        depth = depth,
+        details = details,
+    )
+
+private fun WebChecklistItemDto.toEditable(): EditableItem =
+    EditableItem(
+        localId = id,
+        text = text,
+        checked = checked,
+        sortOrder = sortOrder,
+        parentLocalId = parentId,
+        depth = depth,
+        details = details,
+    )
+
 private fun NoteWithItems.toDto(): WebNoteDto {
     val activeReminders = note.getActiveReminders()
     return WebNoteDto(
@@ -643,15 +936,8 @@ private fun NoteWithItems.toDto(): WebNoteDto {
         visibility = note.visibility.name,
         hasPicture = !note.pictureUri.isNullOrBlank(),
         locked = note.locked,
-        tags = note.tags,
-        reminders =
-            activeReminders.map { reminder ->
-                WebReminderDto(
-                    reminderAt = reminder.reminderAt,
-                    recurrence = reminder.recurrence,
-                    originalReminderAt = reminder.originalReminderAt,
-                )
-            },
+        tags = RememberReservedTags.userVisibleTags(note.tags),
+        reminders = activeReminders.map { reminder -> reminder.toDto() },
         items =
             items
                 .sortedBy { item -> item.sortOrder }
