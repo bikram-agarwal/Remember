@@ -107,6 +107,83 @@ class LocalHttpServerTest {
     }
 
     @Test
+    fun peersOutsideTheLocalNetworkAreDroppedWithoutAnAnswer() {
+        var handled = 0
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = {
+                    handled++
+                    HttpResponse.json("""{"ok":true}""")
+                },
+                authorizeWebSocket = { false },
+                acceptsPeer = { false },
+            )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.boundPort).use { socket ->
+                socket.soTimeout = 5_000
+                socket.getOutputStream().apply {
+                    write("GET /api/health HTTP/1.1\r\nHost: x\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+                    flush()
+                }
+                // The connection is closed on us: no status line, no headers, nothing to read.
+                val first =
+                    try {
+                        socket.getInputStream().read()
+                    } catch (_: java.net.SocketException) {
+                        -1
+                    }
+                assertEquals(-1, first)
+            }
+            assertEquals(0, handled)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun closingAllWebSocketsHangsUpEveryLiveConnection() {
+        val connectedLatch = CountDownLatch(1)
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { HttpResponse.error(404, "Not found") },
+                authorizeWebSocket = { true },
+                onClientCountChanged = { count -> if (count == 1) connectedLatch.countDown() },
+            )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.boundPort).use { socket ->
+                socket.soTimeout = 5_000
+                val output = BufferedOutputStream(socket.getOutputStream())
+                val input = BufferedInputStream(socket.getInputStream())
+                output.write(
+                    (
+                        "GET /ws HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                            "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                    ).toByteArray(StandardCharsets.US_ASCII),
+                )
+                output.flush()
+                assertTrue(readHeaders(input).contains("101 Switching Protocols"))
+                assertTrue(connectedLatch.await(3, TimeUnit.SECONDS))
+
+                server.closeAllWebSockets()
+
+                val next =
+                    try {
+                        input.read()
+                    } catch (_: java.net.SocketException) {
+                        -1
+                    }
+                assertEquals(-1, next)
+            }
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
     fun parseQueryStringDecodesValues() {
         val parsed = LocalHttpServer.parseQueryString("shelf=active&q=buy+milk&tag=home%2Fwork")
         assertEquals("active", parsed["shelf"])

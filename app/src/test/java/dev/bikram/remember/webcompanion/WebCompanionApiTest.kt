@@ -36,7 +36,7 @@ class WebCompanionApiTest {
     @Test
     fun pinAndSessionTokenGeneratorsProduceValidFormats() {
         val pin = WebCompanionPrefs.generatePin()
-        val token = WebCompanionPrefs.generateSessionToken()
+        val token = WebSessions.newToken()
         assertEquals(6, pin.length)
         assertTrue(pin.all { ch -> ch.isDigit() })
         assertEquals(48, token.length)

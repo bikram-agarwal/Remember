@@ -94,6 +94,7 @@
     wsReconnectTimer: null,
     wsEverOpened: false,
     wsFailures: 0,
+    wsAttempt: 0, // bumped by every connect / close, so a ticket request that finishes late can tell it is stale
     searchTimer: null,
     toastTimer: null,
     editingNote: null,
@@ -229,10 +230,6 @@
     const date = new Date(epochMs);
     const pad = (num) => String(num).padStart(2, "0");
     return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
-
-  function mediaUrl(path) {
-    return `${path}?token=${encodeURIComponent(appState.token)}`;
   }
 
   function findNote(id) {
@@ -433,8 +430,17 @@
     elements.pinInput.focus();
   }
 
+  // Ends this browser's session on the phone, so its token stops working everywhere, then returns to the PIN screen.
+  async function signOut() {
+    try {
+      await apiFetch("/api/logout", { method: "POST", body: "{}" });
+    } catch (_) {}
+    handleUnauthorized();
+  }
+
   function closeWebSocket() {
     clearTimeout(appState.wsReconnectTimer);
+    appState.wsAttempt++;
     if (appState.ws) {
       try {
         appState.ws.onclose = null;
@@ -448,11 +454,40 @@
     if (!appState.token) return;
     closeWebSocket();
     setConnectionStatus("connecting", "Connecting…");
-    const proto = location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${proto}//${location.host}/ws?token=${encodeURIComponent(appState.token)}`;
-    const socket = new WebSocket(wsUrl);
-    appState.ws = socket;
+    openSocket(++appState.wsAttempt);
+  }
+
+  // A browser can't put an Authorization header on a WebSocket, and the token must not sit in a URL. So the page
+  // first asks for a one-time ticket (token in a header, as for every other call) and the socket's URL carries
+  // that ticket, which works once and only for a few seconds.
+  async function openSocket(attempt) {
     let opened = false;
+    const onDown = () => {
+      if (attempt !== appState.wsAttempt) return; // closed on purpose, or a newer connect took over
+      setConnectionStatus("offline", "Reconnecting…");
+      // A socket that never opens usually means this browser was signed out; one REST call finds out (401).
+      if (!opened && ++appState.wsFailures >= 3) {
+        appState.wsFailures = 0;
+        loadNotes();
+      }
+      appState.wsReconnectTimer = setTimeout(() => {
+        appState.wsReconnectDelay = Math.min(appState.wsReconnectDelay * 1.6, 10000);
+        connectWebSocket();
+      }, appState.wsReconnectDelay);
+    };
+
+    let socket;
+    try {
+      const { ticket } = await apiFetch("/api/ws-ticket", { method: "POST", body: "{}" });
+      if (attempt !== appState.wsAttempt) return;
+      const proto = location.protocol === "https:" ? "wss:" : "ws:";
+      socket = new WebSocket(`${proto}//${location.host}/ws?ticket=${encodeURIComponent(ticket)}`);
+    } catch (err) {
+      // "Unauthorized": apiFetch has already sent the page back to the PIN screen.
+      if (err.message !== "Unauthorized") onDown();
+      return;
+    }
+    appState.ws = socket;
 
     socket.onopen = () => {
       opened = true;
@@ -471,18 +506,7 @@
       } catch (_) {}
     };
 
-    socket.onclose = () => {
-      setConnectionStatus("offline", "Reconnecting…");
-      // A socket that never opens usually means the token was rotated; one REST call finds out (401).
-      if (!opened && ++appState.wsFailures >= 3) {
-        appState.wsFailures = 0;
-        loadNotes();
-      }
-      appState.wsReconnectTimer = setTimeout(() => {
-        appState.wsReconnectDelay = Math.min(appState.wsReconnectDelay * 1.6, 10000);
-        connectWebSocket();
-      }, appState.wsReconnectDelay);
-    };
+    socket.onclose = onDown;
   }
 
   function onNotesChanged() {
@@ -838,7 +862,7 @@
     container.innerHTML = "";
     (note.attachments || []).forEach((attachment) => {
       const link = node("a", "attachment-link", `📎 ${attachment.displayName}`);
-      link.href = mediaUrl(`/api/media/attachment/${note.id}/${attachment.id}`);
+      link.href = attachment.url;
       link.target = "_blank";
       link.rel = "noopener";
       container.appendChild(link);
@@ -916,7 +940,7 @@
       const img = node("img", "note-hero");
       img.alt = "";
       img.loading = "lazy";
-      img.src = mediaUrl(`/api/media/hero/${note.id}`);
+      img.src = note.heroUrl;
       card.appendChild(img);
     }
 
@@ -1082,7 +1106,7 @@
     elements.viewerTitle.appendChild(node("span", "", note.title || "(Untitled)"));
 
     if (note.hasPicture) {
-      elements.viewerHero.src = mediaUrl(`/api/media/hero/${note.id}`);
+      elements.viewerHero.src = note.heroUrl;
       elements.viewerHero.classList.remove("hidden");
     } else {
       elements.viewerHero.classList.add("hidden");
@@ -2145,7 +2169,7 @@
       window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySavedTheme);
     }
 
-    elements.signOutBtn.addEventListener("click", handleUnauthorized);
+    elements.signOutBtn.addEventListener("click", signOut);
 
     // Editor
     elements.kindNoteBtn.addEventListener("click", () => {

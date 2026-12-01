@@ -16,6 +16,7 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
@@ -118,7 +119,7 @@ data class HttpResponse(
 }
 
 /**
- * Lightweight, zero-dependency HTTP/1.1 + RFC 6455 WebSocket server bound to local Wi-Fi.
+ * Lightweight, zero-dependency HTTP/1.1 + RFC 6455 WebSocket server for the local network (see [isLocalNetworkAddress]).
  * Runs entirely on coroutines over [ServerSocket] so it works across all app flavors with
  * no external server dependencies or R8 keep-rule overhead.
  */
@@ -127,6 +128,8 @@ class LocalHttpServer(
     private val handleHttp: suspend (HttpRequest) -> HttpResponse,
     private val authorizeWebSocket: (HttpRequest) -> Boolean,
     private val onClientCountChanged: (Int) -> Unit = {},
+    /** Who may connect at all. Anyone else is dropped without a word, before a byte of their request is read. */
+    private val acceptsPeer: (InetAddress?) -> Boolean = ::isLocalNetworkAddress,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val running = AtomicBoolean(false)
@@ -163,6 +166,10 @@ class LocalHttpServer(
                             if (!running.get()) break
                             continue
                         }
+                    if (!acceptsPeer(clientSocket.inetAddress)) {
+                        runCatching { clientSocket.close() }
+                        continue
+                    }
                     serverScope.launch {
                         handleClientSocket(clientSocket)
                     }
@@ -182,6 +189,14 @@ class LocalHttpServer(
         acceptJob = null
         scope?.cancel()
         scope = null
+    }
+
+    /**
+     * Hangs up every live-update connection. Used when a browser is signed out: each open page reconnects with a
+     * fresh ticket, and the one that was signed out can't get one.
+     */
+    fun closeAllWebSockets() {
+        webSocketClients.toList().forEach { client -> client.closeQuietly() }
     }
 
     fun broadcastWebSocket(message: String) {

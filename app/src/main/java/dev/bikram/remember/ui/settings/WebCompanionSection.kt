@@ -5,6 +5,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.pm.PackageManager
 import android.os.Build
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
@@ -192,6 +193,16 @@ internal fun WebCompanionSection(
             )
         }
 
+        // The page and the phone talk plain HTTP on the local network, so say so where the address is.
+        GroupedListItem(position = GroupPosition.MIDDLE) {
+            WebCompanionInfoRow(
+                symbolName = "warning",
+                title = stringResource(R.string.web_companion_unencrypted_title),
+                value = stringResource(R.string.web_companion_unencrypted_body),
+                maxValueLines = 4,
+            )
+        }
+
         GroupedListItem(position = GroupPosition.MIDDLE) {
             val pinDisplay =
                 if (prefsState.pin.isNotBlank()) {
@@ -228,7 +239,7 @@ internal fun WebCompanionSection(
                         RememberFilledTonalIconButton(
                             onClick = {
                                 scope.launch {
-                                    webCompanionPrefs.regenerateCredentials()
+                                    webCompanionPrefs.newPin()
                                     snackbarHostState.showSnackbar(
                                         message = resources.getString(R.string.web_companion_pin_regenerated),
                                         duration = SnackbarDuration.Short,
@@ -245,6 +256,64 @@ internal fun WebCompanionSection(
                     }
                 },
             )
+        }
+
+        // Every paired browser, newest use first, each one signed out on its own.
+        prefsState.sessions.forEach { session ->
+            GroupedListItem(position = GroupPosition.MIDDLE) {
+                WebCompanionInfoRow(
+                    symbolName = "devices",
+                    title = session.label,
+                    value = lastUsedText(resources, session.lastSeenAt),
+                    trailingContent = {
+                        RememberFilledTonalIconButton(
+                            onClick = {
+                                scope.launch {
+                                    webCompanionPrefs.revokeSession(session.id)
+                                    snackbarHostState.showSnackbar(
+                                        message = resources.getString(R.string.web_companion_signed_out, session.label),
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                            },
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = "logout",
+                                contentDescription = stringResource(R.string.web_companion_sign_out_cd, session.label),
+                                size = 20.dp,
+                            )
+                        }
+                    },
+                )
+            }
+        }
+        if (prefsState.sessions.size > 1) {
+            GroupedListItem(position = GroupPosition.MIDDLE) {
+                WebCompanionInfoRow(
+                    symbolName = "devices",
+                    title = stringResource(R.string.web_companion_sign_out_all_title),
+                    value = stringResource(R.string.web_companion_sign_out_all_subtitle),
+                    trailingContent = {
+                        RememberFilledTonalIconButton(
+                            onClick = {
+                                scope.launch {
+                                    webCompanionPrefs.signOutAllBrowsers()
+                                    snackbarHostState.showSnackbar(
+                                        message = resources.getString(R.string.web_companion_signed_out_all),
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                            },
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = "logout",
+                                contentDescription = stringResource(R.string.web_companion_sign_out_all_title),
+                                size = 20.dp,
+                            )
+                        }
+                    },
+                )
+            }
         }
 
         GroupedListItem(position = GroupPosition.LAST) {
@@ -323,6 +392,7 @@ private fun WebCompanionInfoRow(
     title: String,
     value: String,
     monospace: Boolean = false,
+    maxValueLines: Int = 2,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -361,7 +431,7 @@ private fun WebCompanionInfoRow(
                         MaterialTheme.typography.bodyMedium
                     },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
+                maxLines = maxValueLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -421,6 +491,19 @@ private fun WebCompanionPortDialog(
         },
     )
 }
+
+/** "Active just now" for a browser in use, otherwise "Last used 3 days ago". */
+private fun lastUsedText(
+    resources: android.content.res.Resources,
+    lastSeenAt: Long,
+): String {
+    val now = System.currentTimeMillis()
+    if (now - lastSeenAt < ACTIVE_NOW_MS) return resources.getString(R.string.web_companion_session_active_now)
+    val ago = DateUtils.getRelativeTimeSpanString(lastSeenAt, now, DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE)
+    return resources.getString(R.string.web_companion_session_last_used, ago)
+}
+
+private const val ACTIVE_NOW_MS = 90_000L
 
 private fun copyToClipboard(
     context: android.content.Context,

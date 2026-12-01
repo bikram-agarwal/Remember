@@ -99,22 +99,51 @@ class WebCompanionService : Service() {
     }
 
     @OptIn(FlowPreview::class)
+    /**
+     * Takes a newer snapshot of the PIN / paired browsers, and ignores an older one that arrives late (a pairing
+     * must not be undone by the previous write's echo). When a browser has just been signed out, the live
+     * connections are all dropped: the others reconnect straight away, the signed-out one can't.
+     */
+    private fun publish(next: WebCompanionPrefsState) {
+        val previous = latestPrefs.getAndUpdate { current -> if (next.revision >= current.revision) next else current }
+        val signedOut = previous.sessions.any { old -> next.sessions.none { it.id == old.id } }
+        if (signedOut && next.revision >= previous.revision) httpServer?.closeAllWebSockets()
+    }
+
+    /** Keeps paired browsers in the app's preferences, and the server's view of them in step. */
+    private inner class PrefsSessionStore : WebSessionStore {
+        override suspend fun pair(
+            label: String,
+            now: Long,
+        ): String {
+            val paired = webCompanionPrefs.pairBrowser(label, now)
+            publish(paired.state)
+            return paired.token
+        }
+
+        override suspend fun touch(
+            sessionId: String,
+            now: Long,
+        ) = publish(webCompanionPrefs.touchSession(sessionId, now))
+
+        override suspend fun revoke(sessionId: String) = publish(webCompanionPrefs.revokeSession(sessionId))
+    }
+
     private suspend fun startEmbeddedServer() {
-        val creds = webCompanionPrefs.ensureCredentials()
-        latestPrefs.set(creds)
+        publish(webCompanionPrefs.ensureCredentials())
 
         prefsObserverJob?.cancel()
         prefsObserverJob =
             serviceScope.launch {
-                webCompanionPrefs.state.collect { updated ->
-                    latestPrefs.set(updated)
-                }
+                webCompanionPrefs.state.collect { updated -> publish(updated) }
             }
 
+        val creds = latestPrefs.get()
         val api =
             WebCompanionApi(
                 noteRepository = noteRepository,
                 credentialsProvider = { latestPrefs.get() },
+                sessionStore = PrefsSessionStore(),
                 assetReader = ::readWebAsset,
                 mediaReader = ::readMediaUri,
                 viewOptionsProvider = { viewOptionsPrefs.state.first() },

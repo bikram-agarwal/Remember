@@ -252,7 +252,132 @@ class WebCompanionApiRoutesTest {
             now += 31_000L
             val ok = harness.auth("123456")
             assertEquals(200, ok.statusCode)
-            assertTrue(ok.text().contains(TOKEN))
+            assertEquals(200, harness.getWithToken("/api/notes", harness.tokenFrom(ok)).statusCode)
+        }
+
+    @Test
+    fun `pairing gives each browser a token of its own and spends the PIN`() =
+        runBlocking {
+            val harness = Harness()
+            val firefox = "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0"
+
+            val first = harness.auth("123456", userAgent = firefox)
+            assertEquals(200, first.statusCode)
+            val token = harness.tokenFrom(first)
+            assertTrue(token != TOKEN)
+            assertEquals(200, harness.getWithToken("/api/notes", token).statusCode)
+            assertEquals("Firefox on Windows", harness.sessions.list.first { it.tokenHash == WebSessions.hashToken(token) }.label)
+
+            // The PIN just got used up: the same one is refused, the new one works.
+            assertEquals(401, harness.auth("123456").statusCode)
+            assertEquals(200, harness.auth(harness.sessions.pin).statusCode)
+            assertEquals(3, harness.sessions.list.size)
+            // Nothing readable is stored: only hashes.
+            assertTrue(harness.sessions.list.none { it.tokenHash == token })
+        }
+
+    @Test
+    fun `the token is only accepted in the Authorization header, never in the URL`() =
+        runBlocking {
+            val harness = Harness()
+
+            assertEquals(200, harness.getWithToken("/api/notes", TOKEN).statusCode)
+            assertEquals(401, harness.getWithToken("/api/notes", null, query = mapOf("token" to TOKEN)).statusCode)
+            assertEquals(401, harness.getWithToken("/api/notes", "not-a-token").statusCode)
+        }
+
+    @Test
+    fun `signing a browser out ends that one and leaves the others`() =
+        runBlocking {
+            val harness = Harness()
+            val other = harness.tokenFrom(harness.auth("123456"))
+
+            assertEquals(200, harness.getWithToken("/api/logout", other, method = "POST").statusCode)
+
+            assertEquals(401, harness.getWithToken("/api/notes", other).statusCode)
+            assertEquals(200, harness.getWithToken("/api/notes", TOKEN).statusCode)
+        }
+
+    @Test
+    fun `a browser unused for a month has to pair again, and using it keeps it paired`() =
+        runBlocking {
+            val day = 24 * 60 * 60 * 1000L
+            var now = 10_000L
+            val harness = Harness(clock = { now })
+
+            now += 20 * day
+            assertEquals(200, harness.getWithToken("/api/notes", TOKEN).statusCode)
+            now += 20 * day // 40 days after pairing, but only 20 since it was last used
+            assertEquals(200, harness.getWithToken("/api/notes", TOKEN).statusCode)
+
+            now += 31 * day
+            assertEquals(401, harness.getWithToken("/api/notes", TOKEN).statusCode)
+        }
+
+    @Test
+    fun `last used is only written about once a minute`() =
+        runBlocking {
+            var now = 10_000L
+            val harness = Harness(clock = { now })
+
+            repeat(5) { harness.getWithToken("/api/notes", TOKEN) }
+            assertEquals(0, harness.sessions.touches)
+
+            now += 61_000L
+            repeat(5) { harness.getWithToken("/api/notes", TOKEN) }
+            assertEquals(1, harness.sessions.touches)
+        }
+
+    @Test
+    fun `a picture opens with its signed link alone, and only that picture`() =
+        runBlocking {
+            var now = 10_000L
+            val harness = Harness(clock = { now }, mediaReader = { byteArrayOf(1, 2, 3) to "image/png" })
+            harness.store.put(note(1, pictureUri = "file:///a.png"))
+            harness.store.put(note(2, pictureUri = "file:///b.png"))
+
+            val listed = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text())
+            val link = listed.notes.first { it.id == 1L }.heroUrl!!
+            assertTrue(link.startsWith("/api/media/hero/1?exp="))
+            val (path, query) = link.split('?')
+            val params = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+
+            // No Authorization header at all: the signature is the only credential.
+            assertEquals(200, harness.getWithToken(path, null, query = params).statusCode)
+            // Tampered, wrong picture, a link on another route, and an expired one are all refused.
+            assertEquals(401, harness.getWithToken(path, null, query = params + ("sig" to "x" + params.getValue("sig"))).statusCode)
+            assertEquals(401, harness.getWithToken("/api/media/hero/2", null, query = params).statusCode)
+            assertEquals(401, harness.getWithToken("/api/notes", null, query = params).statusCode)
+
+            // Listing again within the hour gives the very same link, so the browser can keep the picture cached.
+            now += 30 * 60 * 1000L
+            val relisted = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text())
+            assertEquals(link, relisted.notes.first { it.id == 1L }.heroUrl)
+            assertEquals(200, harness.getWithToken(path, null, query = params).statusCode)
+
+            now += 3 * 60 * 60 * 1000L
+            assertEquals(401, harness.getWithToken(path, null, query = params).statusCode)
+        }
+
+    @Test
+    fun `a socket ticket opens one connection, briefly`() =
+        runBlocking {
+            var now = 10_000L
+            val harness = Harness(clock = { now })
+
+            fun ticket() = json.decodeFromString<WebTicketResponse>(harness.getWithToken("/api/ws-ticket", TOKEN, method = "POST").text()).ticket
+
+            val first = ticket()
+            assertTrue(harness.socketAllowed(query = mapOf("ticket" to first)))
+            assertFalse(harness.socketAllowed(query = mapOf("ticket" to first))) // already used
+
+            val stale = ticket()
+            now += WebSocketTickets.TTL_MS + 1
+            assertFalse(harness.socketAllowed(query = mapOf("ticket" to stale)))
+
+            assertFalse(harness.socketAllowed(query = mapOf("token" to TOKEN))) // the token in a URL is no credential
+            assertTrue(harness.socketAllowed(headers = mapOf("authorization" to "Bearer $TOKEN")))
+            assertEquals(401, harness.getWithToken("/api/ws-ticket", null, method = "POST").statusCode)
         }
 
     @Test
@@ -347,8 +472,12 @@ class WebCompanionApiRoutesTest {
     private inner class Harness(
         clock: () -> Long = { 10_000L },
         accent: String? = null,
+        mediaReader: (String) -> Pair<ByteArray, String>? = { null },
     ) {
         val store = InMemoryStore()
+
+        /** The paired browsers: starts with one whose token is [TOKEN], and the PIN is 123456. */
+        val sessions = FakeSessions(clock)
         private val repository =
             NoteRepository(
                 noteDao = FakeNoteDao(store),
@@ -359,12 +488,28 @@ class WebCompanionApiRoutesTest {
         private val api =
             WebCompanionApi(
                 noteRepository = repository,
-                credentialsProvider = { WebCompanionPrefsState(pin = "123456", sessionToken = TOKEN, includeSecretNotes = false) },
+                credentialsProvider = { sessions.state },
+                sessionStore = sessions,
                 assetReader = { null },
-                mediaReader = { null },
+                mediaReader = mediaReader,
                 accentProvider = { accent },
                 clock = clock,
             )
+
+        fun tokenFrom(response: HttpResponse): String = json.decodeFromString<WebAuthResponse>(response.text()).token
+
+        /** A request with exactly this token (or none) and these query parameters. */
+        fun getWithToken(
+            path: String,
+            token: String?,
+            method: String = "GET",
+            query: Map<String, String> = emptyMap(),
+        ): HttpResponse = call(method, path, "", token = token, query = query)
+
+        fun socketAllowed(
+            query: Map<String, String> = emptyMap(),
+            headers: Map<String, String> = emptyMap(),
+        ): Boolean = api.authorizeWebSocketRequest(HttpRequest("GET", "/ws", query, headers, ByteArray(0)))
 
         fun get(path: String): HttpResponse = call("GET", path, "")
 
@@ -378,25 +523,71 @@ class WebCompanionApiRoutesTest {
             body: String,
         ): HttpResponse = call("PUT", "/api/notes/$id", body)
 
-        fun auth(pin: String): HttpResponse = call("POST", "/api/auth", """{"pin":"$pin"}""", authorized = false)
+        fun auth(
+            pin: String,
+            userAgent: String? = null,
+        ): HttpResponse =
+            call(
+                "POST",
+                "/api/auth",
+                """{"pin":"$pin"}""",
+                token = null,
+                headers = if (userAgent != null) mapOf("user-agent" to userAgent) else emptyMap(),
+            )
 
         private fun call(
             method: String,
             path: String,
             body: String,
-            authorized: Boolean = true,
+            token: String? = TOKEN,
+            query: Map<String, String> = emptyMap(),
+            headers: Map<String, String> = emptyMap(),
         ): HttpResponse =
             runBlocking {
                 api.handle(
                     HttpRequest(
                         method = method,
                         path = path,
-                        queryParams = emptyMap(),
-                        headers = if (authorized) mapOf("authorization" to "Bearer $TOKEN") else emptyMap(),
+                        queryParams = query,
+                        headers = if (token != null) headers + ("authorization" to "Bearer $token") else headers,
                         body = body.toByteArray(),
                     ),
                 )
             }
+    }
+
+    /** Stands in for the phone's saved paired browsers, in memory. */
+    private class FakeSessions(
+        private val clock: () -> Long,
+    ) : WebSessionStore {
+        var pin = "123456"
+        var list: List<WebSession> = listOf(WebSessions.create(TOKEN, "Test browser", clock()))
+        var touches = 0
+        private val nextPins = ArrayDeque(listOf("222222", "333333", "444444", "555555"))
+
+        val state: WebCompanionPrefsState get() = WebCompanionPrefsState(pin = pin, sessions = list)
+
+        override suspend fun pair(
+            label: String,
+            now: Long,
+        ): String {
+            val token = WebSessions.newToken()
+            list = WebSessions.paired(list, WebSessions.create(token, label, now), now)
+            pin = nextPins.removeFirst()
+            return token
+        }
+
+        override suspend fun touch(
+            sessionId: String,
+            now: Long,
+        ) {
+            touches++
+            list = WebSessions.touched(list, sessionId, now)
+        }
+
+        override suspend fun revoke(sessionId: String) {
+            list = WebSessions.revoked(list, sessionId)
+        }
     }
 
     private fun HttpResponse.text(): String = body.toString(Charsets.UTF_8)
@@ -414,6 +605,7 @@ class WebCompanionApiRoutesTest {
         tags: List<String> = emptyList(),
         reminders: List<NoteReminder> = emptyList(),
         iconKey: String? = null,
+        pictureUri: String? = null,
     ): NoteEntity {
         val soonest = reminders.minByOrNull { it.reminderAt }
         return NoteEntity(
@@ -431,6 +623,7 @@ class WebCompanionApiRoutesTest {
             visibility = visibility,
             completedAt = completedAt,
             iconKey = iconKey,
+            pictureUri = pictureUri,
             tags = tags,
             reminders = reminders,
             reminderAt = soonest?.reminderAt,

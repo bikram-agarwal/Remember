@@ -37,11 +37,14 @@ import dev.bikram.remember.ui.home.HomeListItem
 import dev.bikram.remember.ui.home.arrangeItems
 import dev.bikram.remember.ui.home.sortNotes
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.security.MessageDigest
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 @Serializable
 data class WebAuthRequest(
@@ -66,10 +69,17 @@ data class WebChecklistItemDto(
 )
 
 @Serializable
+data class WebTicketResponse(
+    val ticket: String,
+)
+
+@Serializable
 data class WebAttachmentDto(
     val id: Long,
     val displayName: String,
     val mimeType: String? = null,
+    /** Signed, expiring link to the file (see [MediaUrlSigner]); the page uses it as is. */
+    val url: String = "",
 )
 
 @Serializable
@@ -112,6 +122,8 @@ data class WebNoteDto(
     val importance: String,
     val visibility: String,
     val hasPicture: Boolean,
+    /** Signed, expiring link to the note's picture, when it has one. */
+    val heroUrl: String? = null,
     val locked: Boolean,
     val icon: WebIconDto? = null,
     val tags: List<String>,
@@ -221,12 +233,14 @@ data class WebStatusResponse(
 class WebCompanionApi(
     private val noteRepository: NoteRepository,
     private val credentialsProvider: () -> WebCompanionPrefsState,
+    private val sessionStore: WebSessionStore,
     private val assetReader: (String) -> ByteArray?,
     private val mediaReader: (String) -> Pair<ByteArray, String>?,
     private val viewOptionsProvider: suspend () -> ViewOptions = { ViewOptions() },
     private val accentProvider: suspend () -> String? = { null },
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
+    private val mediaSigner: MediaUrlSigner = MediaUrlSigner(clock = clock),
 ) {
     private val json =
         Json {
@@ -239,19 +253,41 @@ class WebCompanionApi(
     private var consecutiveWrongPins = 0
     private var pinLockedUntilMs = 0L
 
-    fun isAuthorizedToken(token: String?): Boolean {
-        val expected = credentialsProvider().sessionToken
-        if (expected.isBlank() || token.isNullOrBlank()) return false
-        return MessageDigest.isEqual(
-            expected.toByteArray(Charsets.UTF_8),
-            token.toByteArray(Charsets.UTF_8),
-        )
-    }
+    /** Held while a PIN is checked and spent, so two browsers can't both pair with the same single-use PIN. */
+    private val pairingLock = Mutex()
+    private val webSocketTickets = WebSocketTickets(clock)
+    private val lastActivityWrite = ConcurrentHashMap<String, Long>()
 
+    /** The paired browser a token belongs to, or null when it is unknown, signed out or unused for too long. */
+    private fun sessionFor(token: String?): WebSession? = WebSessions.find(credentialsProvider().sessions, token, clock())
+
+    /**
+     * Opens the live-update socket. The page asks for a one-time ticket first ([WebSocketTickets]) so its token
+     * never appears in a URL; a plain Authorization header is accepted too, for clients that can send one.
+     */
     fun authorizeWebSocketRequest(request: HttpRequest): Boolean {
         if (request.path != "/ws") return false
-        val token = request.queryParams["token"] ?: request.bearerToken()
-        return isAuthorizedToken(token)
+        val now = clock()
+        val sessions = credentialsProvider().sessions
+        request.bearerToken()?.let { token -> return WebSessions.find(sessions, token, now) != null }
+        val sessionId = webSocketTickets.redeem(request.queryParams["ticket"]) ?: return false
+        return sessions.any { session -> session.id == sessionId && !WebSessions.isExpired(session, now) }
+    }
+
+    /** Remembers that this browser is in use, at most once a minute (it is what the paired-browsers list shows). */
+    private suspend fun recordActivity(session: WebSession) {
+        val now = clock()
+        var due = false
+        lastActivityWrite.compute(session.id) { _, previous ->
+            val last = previous ?: session.lastSeenAt
+            if (now - last >= WebSessions.TOUCH_INTERVAL_MS) {
+                due = true
+                now
+            } else {
+                last
+            }
+        }
+        if (due) runCatching { sessionStore.touch(session.id, now) }
     }
 
     suspend fun handle(request: HttpRequest): HttpResponse {
@@ -266,12 +302,28 @@ class WebCompanionApi(
             return handleAuth(request)
         }
 
-        val token = request.bearerToken() ?: request.queryParams["token"]
-        if (!isAuthorizedToken(token)) {
+        // Only an Authorization header counts. The one exception is a media file fetched with a signed link
+        // (`exp` + `sig` for that exact path), which is how <img> and download links work without a header.
+        val session = sessionFor(request.bearerToken())
+        val signedMedia =
+            request.method == "GET" &&
+                path.startsWith("/api/media/") &&
+                mediaSigner.isValid(path, request.queryParams["exp"], request.queryParams["sig"])
+        if (session == null && !signedMedia) {
             return HttpResponse.error(401, "Unauthorized")
         }
+        if (session != null) recordActivity(session)
 
         return when {
+            path == "/api/logout" && request.method == "POST" -> {
+                val signedOut = session ?: return HttpResponse.error(401, "Unauthorized")
+                sessionStore.revoke(signedOut.id)
+                HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true)))
+            }
+            path == "/api/ws-ticket" && request.method == "POST" -> {
+                val owner = session ?: return HttpResponse.error(401, "Unauthorized")
+                HttpResponse.json(json.encodeToString(WebTicketResponse(ticket = webSocketTickets.issue(owner.id))))
+            }
             path == "/api/notes" && request.method == "GET" -> handleListNotes(request)
             path == "/api/notes" && request.method == "POST" -> handleCreateNote(request)
             path == "/api/notes/batch" && request.method == "POST" -> handleBatch(request)
@@ -297,33 +349,44 @@ class WebCompanionApi(
         }
     }
 
-    private fun handleAuth(request: HttpRequest): HttpResponse {
+    /**
+     * Pairs a browser: the right PIN gets a token of its own, and the PIN is replaced on the spot. The check and the
+     * replacement happen under one lock, so two browsers racing with the same PIN can't both get in, and anyone who
+     * overheard the PIN finds it already dead.
+     */
+    private suspend fun handleAuth(request: HttpRequest): HttpResponse {
         pinLockRemainingMs().takeIf { remaining -> remaining > 0 }?.let { remaining ->
             return tooManyPinAttempts(remaining)
         }
         val authRequest =
             runCatching { json.decodeFromString<WebAuthRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
-        val creds = credentialsProvider()
         val submittedPin = authRequest.pin.trim()
-        if (creds.pin.isBlank() || creds.sessionToken.isBlank()) {
-            return HttpResponse.error(500, "Server credentials not initialized")
+        return pairingLock.withLock {
+            val currentPin = credentialsProvider().pin
+            val matches =
+                currentPin.isNotBlank() &&
+                    MessageDigest.isEqual(
+                        currentPin.toByteArray(Charsets.UTF_8),
+                        submittedPin.toByteArray(Charsets.UTF_8),
+                    )
+            when {
+                currentPin.isBlank() -> HttpResponse.error(500, "Server credentials not initialized")
+                !matches -> {
+                    registerWrongPin()
+                    val remaining = pinLockRemainingMs()
+                    if (remaining > 0) tooManyPinAttempts(remaining) else HttpResponse.error(401, "Invalid pairing PIN")
+                }
+                else -> {
+                    synchronized(pinAttemptLock) {
+                        consecutiveWrongPins = 0
+                        pinLockedUntilMs = 0L
+                    }
+                    val token = sessionStore.pair(WebSessions.describeBrowser(request.header("user-agent")), clock())
+                    HttpResponse.json(json.encodeToString(WebAuthResponse(token = token)))
+                }
+            }
         }
-        val matches =
-            MessageDigest.isEqual(
-                creds.pin.toByteArray(Charsets.UTF_8),
-                submittedPin.toByteArray(Charsets.UTF_8),
-            )
-        if (!matches) {
-            registerWrongPin()
-            val remaining = pinLockRemainingMs()
-            return if (remaining > 0) tooManyPinAttempts(remaining) else HttpResponse.error(401, "Invalid pairing PIN")
-        }
-        synchronized(pinAttemptLock) {
-            consecutiveWrongPins = 0
-            pinLockedUntilMs = 0L
-        }
-        return HttpResponse.json(json.encodeToString(WebAuthResponse(token = creds.sessionToken)))
     }
 
     /**
@@ -406,7 +469,7 @@ class WebCompanionApi(
             } else {
                 emptyList()
             }
-        val visibleNotes = sortedNotes.map { noteWithItems -> noteWithItems.toDto() }
+        val visibleNotes = sortedNotes.map { noteWithItems -> noteWithItems.toDto(mediaSigner::sign) }
 
         val tags =
             visibleTagSuggestions(
@@ -538,7 +601,7 @@ class WebCompanionApi(
             }
         val created = noteRepository.get(newId)
         return if (created != null) {
-            HttpResponse.json(json.encodeToString(created.toDto()), statusCode = 201)
+            HttpResponse.json(json.encodeToString(created.toDto(mediaSigner::sign)), statusCode = 201)
         } else {
             HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = newId)), statusCode = 201)
         }
@@ -651,7 +714,7 @@ class WebCompanionApi(
 
         if (segments.size == 1) {
             return when (request.method) {
-                "GET" -> HttpResponse.json(json.encodeToString(existing.toDto()))
+                "GET" -> HttpResponse.json(json.encodeToString(existing.toDto(mediaSigner::sign)))
                 "PUT" -> readOnlyRefusal(existing) ?: handleUpdateNote(request, existing)
                 "DELETE" -> {
                     noteRepository.deleteForever(noteId)
@@ -795,7 +858,7 @@ class WebCompanionApi(
             }
         }
         val updated = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
-        return HttpResponse.json(json.encodeToString(updated.toDto()))
+        return HttpResponse.json(json.encodeToString(updated.toDto(mediaSigner::sign)))
     }
 
     private suspend fun handleHeroMedia(noteId: Long): HttpResponse {
@@ -991,7 +1054,8 @@ private fun WebChecklistItemDto.toEditable(): EditableItem =
         details = details,
     )
 
-private fun NoteWithItems.toDto(): WebNoteDto {
+/** [signUrl] turns a media path into a signed, expiring link, so the page never has to put its token in a URL. */
+private fun NoteWithItems.toDto(signUrl: (String) -> String): WebNoteDto {
     val activeReminders = note.getActiveReminders()
     return WebNoteDto(
         id = note.id,
@@ -1012,6 +1076,7 @@ private fun NoteWithItems.toDto(): WebNoteDto {
         importance = note.importance.name,
         visibility = note.visibility.name,
         hasPicture = !note.pictureUri.isNullOrBlank(),
+        heroUrl = if (note.pictureUri.isNullOrBlank()) null else signUrl("/api/media/hero/${note.id}"),
         locked = note.locked,
         icon = note.toIconDto(),
         tags = RememberReservedTags.userVisibleTags(note.tags),
@@ -1026,6 +1091,7 @@ private fun NoteWithItems.toDto(): WebNoteDto {
                     id = attachment.id,
                     displayName = attachment.displayName,
                     mimeType = attachment.mimeType,
+                    url = signUrl("/api/media/attachment/${note.id}/${attachment.id}"),
                 )
             },
     )

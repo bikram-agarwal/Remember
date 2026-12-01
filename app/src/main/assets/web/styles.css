@@ -309,6 +309,13 @@ body {
   border-color: var(--primary);
 }
 
+.auth-note {
+  margin: 18px 0 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
 .auth-error {
   margin-top: 14px;
   color: var(--danger);
