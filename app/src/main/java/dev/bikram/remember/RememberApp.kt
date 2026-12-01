@@ -31,6 +31,7 @@ import dev.bikram.remember.update.RememberUpdateChecker
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.update.UpdateAvailableNotifier
 import dev.bikram.remember.update.UpdateCheckWorkScheduler
+import dev.bikram.remember.webcompanion.WebCompanionController
 import dev.bikram.remember.widget.NotesWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -77,6 +78,8 @@ class RememberApp :
 
     @Inject lateinit var appLockSession: AppLockSession
 
+    @Inject lateinit var webCompanionController: WebCompanionController
+
     @ApplicationScope @Inject
     lateinit var applicationScope: CoroutineScope
 
@@ -116,6 +119,8 @@ class RememberApp :
             }
         }
         RememberTrashSweepWork.ensureScheduled(this)
+        // Bring the PC web access server back if the user had it on (see WebCompanionController).
+        webCompanionController.restoreIfEnabled()
     }
 
     private suspend fun runStartupUpdateCheck() {

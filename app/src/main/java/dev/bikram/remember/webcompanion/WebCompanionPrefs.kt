@@ -20,6 +20,8 @@ data class WebCompanionPrefsState(
     val pin: String = "",
     val sessionToken: String = "",
     val includeLockedNotes: Boolean = false,
+    /** True from the moment the user turns the server on until they turn it off; drives auto-start at launch. */
+    val shouldRun: Boolean = false,
 )
 
 private val Context.webCompanionDataStore by preferencesDataStore(name = "web_companion_prefs")
@@ -32,6 +34,7 @@ class WebCompanionPrefs(
         val PIN = stringPreferencesKey("web_companion_pin")
         val SESSION_TOKEN = stringPreferencesKey("web_companion_session_token")
         val INCLUDE_LOCKED = booleanPreferencesKey("web_companion_include_locked")
+        val SHOULD_RUN = booleanPreferencesKey("web_companion_should_run")
     }
 
     val state: Flow<WebCompanionPrefsState> =
@@ -41,6 +44,7 @@ class WebCompanionPrefs(
                 pin = prefs[Keys.PIN].orEmpty(),
                 sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
                 includeLockedNotes = prefs[Keys.INCLUDE_LOCKED] ?: false,
+                shouldRun = prefs[Keys.SHOULD_RUN] ?: false,
             )
         }
 
@@ -81,6 +85,12 @@ class WebCompanionPrefs(
         val clamped = port.coerceIn(MIN_WEB_COMPANION_PORT, MAX_WEB_COMPANION_PORT)
         context.webCompanionDataStore.edit { mutable ->
             mutable[Keys.PORT] = clamped
+        }
+    }
+
+    suspend fun setShouldRun(shouldRun: Boolean) {
+        context.webCompanionDataStore.edit { mutable ->
+            mutable[Keys.SHOULD_RUN] = shouldRun
         }
     }
 

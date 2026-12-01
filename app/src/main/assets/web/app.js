@@ -8,6 +8,7 @@
   const VIEW_PREFS_KEY = "remember_companion_view_prefs";
   const COLLAPSED_SECTIONS_KEY = "remember_companion_collapsed_sections";
   const FIRED_ALERTS_KEY = "remember_companion_fired_alerts";
+  const ACCENT_KEY = "remember_companion_accent";
 
   const BASE_TITLE = document.title;
   const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
@@ -215,21 +216,24 @@
     return appState.notes.find((candidate) => candidate.id === id) || null;
   }
 
+  // data-theme is always "light" or "dark": your saved choice, else whatever the OS prefers.
   function applySavedTheme() {
     const saved = localStorage.getItem(THEME_KEY);
-    if (saved === "dark" || saved === "light") {
-      document.documentElement.setAttribute("data-theme", saved);
-    } else {
-      document.documentElement.removeAttribute("data-theme");
-    }
+    const osDark = Boolean(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const theme = saved === "dark" || saved === "light" ? saved : osDark ? "dark" : "light";
+    document.documentElement.setAttribute("data-theme", theme);
     syncThemeSwitch();
   }
 
   function isDarkMode() {
-    const explicit = document.documentElement.getAttribute("data-theme");
-    if (explicit === "dark") return true;
-    if (explicit === "light") return false;
-    return window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+    return document.documentElement.getAttribute("data-theme") === "dark";
+  }
+
+  // The whole palette is derived in CSS from --accent, so following the phone is one property.
+  function applyAccent(hex) {
+    if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return;
+    document.documentElement.style.setProperty("--accent", hex);
+    localStorage.setItem(ACCENT_KEY, hex);
   }
 
   // The sun | moon switch always shows the theme actually in effect (the OS choice until you pick one).
@@ -258,6 +262,16 @@
     const badge = node("span", "badge tag-badge");
     badge.append(makeTagDot(tag), node("span", "", tag));
     return badge;
+  }
+
+  // The note's icon before its title, drawn from the phone's own symbol fonts (served at /fonts/)
+  // or as an emoji. `placeholder` is the dimmer default shown for notes with no icon of their own.
+  function makeNoteIcon(icon) {
+    if (!icon) return null;
+    const outlined = icon.type === "symbol" && icon.filled === false;
+    const el = node("span", `note-icon ${icon.type}${outlined ? " outlined" : ""}${icon.placeholder ? " placeholder" : ""}`, icon.value);
+    el.setAttribute("aria-hidden", "true");
+    return el;
   }
 
   // Left strip on cards without a picture: one tag = solid, several = gradient (max 4), like the phone.
@@ -522,6 +536,7 @@
       appState.sections = data.sections || [];
       appState.tags = data.tags || [];
       appState.tagColors = data.tagColors || {};
+      applyAccent(data.accent);
       if (data.viewOptions) {
         if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
         if (!appState.sortKey) appState.sortKey = data.viewOptions.sortKey;
@@ -802,11 +817,23 @@
     }
 
     const content = node("div", "note-card-content");
-    if (note.title) content.appendChild(node("div", "note-title", note.title));
+    const header = node("div", "note-header");
+    const icon = makeNoteIcon(note.icon);
+    if (icon) header.appendChild(icon);
+    if (note.title) header.appendChild(node("div", "note-title", note.title));
+    // The action buttons only appear on hover, so pinned / starred need a permanent marker.
+    if (note.pinned || note.starred) {
+      const flags = node("div", "note-flags");
+      if (note.pinned) flags.appendChild(node("span", "note-flag pin", "📌"));
+      if (note.starred) flags.appendChild(node("span", "note-flag star", "★"));
+      header.appendChild(flags);
+    }
+    if (header.childElementCount > 0) content.appendChild(header);
 
     if (note.kind === "LIST") {
       const listEl = node("div", "card-checklist");
-      const items = note.items || [];
+      const checklist = orderChecklist(note.items || []);
+      const items = checklist.active.concat(checklist.done);
       items.slice(0, 8).forEach((item) => {
         const row = node("label", `card-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`);
         const checkbox = node("input");
@@ -838,7 +865,7 @@
     if (note.trashed) {
       actions.append(makeIconAction("↩", "Restore", "restore"), makeIconAction("🗑", "Delete forever", "delete"));
     } else if (note.archived) {
-      actions.appendChild(makeIconAction("↩", "Unarchive", "toggle-archive"));
+      actions.append(makeIconAction("↩", "Unarchive", "toggle-archive"), makeIconAction("🗑", "Move to trash", "trash"));
     } else {
       actions.appendChild(makeIconAction(note.completedAt ? "↩" : "✓", note.completedAt ? "Mark active" : "Mark done", "toggle-done"));
       if (isDue(note)) {
@@ -848,6 +875,7 @@
         makeIconAction("📌", note.pinned ? "Unpin" : "Pin", "toggle-pin", note.pinned),
         makeIconAction(note.starred ? "★" : "☆", note.starred ? "Unstar" : "Star", "toggle-star", note.starred),
         makeIconAction("📦", "Archive", "toggle-archive"),
+        makeIconAction("🗑", "Move to trash", "trash"),
       );
     }
     card.appendChild(actions);
@@ -937,7 +965,10 @@
   function renderViewer(note) {
     elements.viewerModal.dataset.noteId = note.id;
     elements.viewerKindBadge.textContent = note.kind === "LIST" ? "Checklist" : "Note";
-    elements.viewerTitle.textContent = note.title || "(Untitled)";
+    elements.viewerTitle.textContent = "";
+    const viewerIcon = makeNoteIcon(note.icon);
+    if (viewerIcon) elements.viewerTitle.appendChild(viewerIcon);
+    elements.viewerTitle.appendChild(node("span", "", note.title || "(Untitled)"));
 
     if (note.hasPicture) {
       elements.viewerHero.src = mediaUrl(`/api/media/hero/${note.id}`);
@@ -994,7 +1025,11 @@
   function renderViewerChecklist(note) {
     const container = elements.viewerChecklist;
     container.innerHTML = "";
-    (note.items || []).forEach((item) => {
+    const { active, done } = orderChecklist(note.items || []);
+    active.concat(done).forEach((item, position) => {
+      if (done.length > 0 && position === active.length) {
+        container.appendChild(node("div", "check-divider", `Completed · ${done.length}`));
+      }
       const row = node("div", `viewer-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`);
       const main = node("label", "check-main");
       const checkbox = node("input");
@@ -1130,6 +1165,7 @@
     appState.editorPinned = note ? Boolean(note.pinned) : false;
     appState.editorStarred = note ? Boolean(note.starred) : false;
     appState.editorItems = note && note.items && note.items.length ? note.items.map((item) => Object.assign({}, item)) : [blankItem()];
+    reorderEditorItems(); // ticked items sit below the to-do ones, as on the phone
     appState.editorReminders = note ? remindersOf(note).map((reminder) => Object.assign({}, reminder)) : [];
 
     if (note) {
@@ -1277,6 +1313,56 @@
       if (target < 0 || target >= items.length || isTopLevel(items[target])) return;
       [items[index], items[target]] = [items[target], items[index]];
     }
+    reorderEditorItems(); // a move can't carry an item across the to-do / completed boundary
+    renderEditorChecklist();
+  }
+
+  // The split the phone makes in a checklist: what's still to do first, ticked items after it. A
+  // parent travels with its children; inside a parent the unticked children come first.
+  function orderChecklist(items) {
+    const blocks = [];
+    items.forEach((item) => {
+      if ((item.depth || 0) === 0 || blocks.length === 0) {
+        blocks.push({ parent: item, children: [] });
+      } else {
+        blocks[blocks.length - 1].children.push(item);
+      }
+    });
+    const active = [];
+    const done = [];
+    blocks.forEach(({ parent, children }) => {
+      const kids = children.filter((child) => !child.checked).concat(children.filter((child) => child.checked));
+      (parent.checked ? done : active).push(parent, ...kids);
+    });
+    return { active, done };
+  }
+
+  function reorderEditorItems() {
+    const { active, done } = orderChecklist(appState.editorItems);
+    appState.editorItems = active.concat(done);
+  }
+
+  // Ticking follows the phone's rules (ChecklistEditor.toggleChecked): a parent ticks all its
+  // children, the last child ticked ticks the parent, unticking a child unticks its parent.
+  function toggleEditorItem(item, checked) {
+    const items = appState.editorItems;
+    const index = items.indexOf(item);
+    item.checked = checked;
+    if ((item.depth || 0) === 0) {
+      for (let cursor = index + 1; cursor < items.length && (items[cursor].depth || 0) > 0; cursor += 1) {
+        items[cursor].checked = checked;
+      }
+    } else {
+      const parent = findNearestParent(index);
+      if (parent) {
+        const siblings = [];
+        for (let cursor = items.indexOf(parent) + 1; cursor < items.length && (items[cursor].depth || 0) > 0; cursor += 1) {
+          siblings.push(items[cursor]);
+        }
+        parent.checked = checked ? siblings.every((sibling) => sibling.checked) : false;
+      }
+    }
+    reorderEditorItems();
     renderEditorChecklist();
   }
 
@@ -1296,16 +1382,19 @@
 
   function renderEditorChecklist() {
     elements.editorChecklist.innerHTML = "";
+    reorderEditorItems(); // whatever changed (indent, remove, add), the to-do / completed split holds
+    const todoCount = orderChecklist(appState.editorItems).active.length;
     appState.editorItems.forEach((item, index) => {
+      if (index === todoCount && todoCount < appState.editorItems.length) {
+        elements.editorChecklist.appendChild(node("div", "check-divider", "Completed"));
+      }
       const block = node("div", `editor-check-block${item.depth > 0 ? " nested" : ""}`);
       const row = node("div", "editor-check-item");
 
       const checkbox = node("input");
       checkbox.type = "checkbox";
       checkbox.checked = Boolean(item.checked);
-      checkbox.addEventListener("change", () => {
-        item.checked = checkbox.checked;
-      });
+      checkbox.addEventListener("change", () => toggleEditorItem(item, checkbox.checked));
 
       const input = node("input");
       input.type = "text";
@@ -1317,9 +1406,14 @@
       input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
-        appState.editorItems.splice(index + 1, 0, Object.assign(blankItem(), { depth: item.depth, parentId: item.parentId }));
+        // New items start unchecked, so they belong in the to-do part: right below this one, or at
+        // the end of it when this one is already ticked.
+        const todoCount = orderChecklist(appState.editorItems).active.length;
+        const insertAt = item.checked ? todoCount : index + 1;
+        const sibling = item.checked ? {} : { depth: item.depth, parentId: item.parentId };
+        appState.editorItems.splice(insertAt, 0, Object.assign(blankItem(), sibling));
         renderEditorChecklist();
-        focusChecklistInput(index + 1);
+        focusChecklistInput(insertAt);
       });
 
       const tools = [
@@ -1373,6 +1467,7 @@
     appState.editorItems.forEach((item) => {
       item.checked = checked;
     });
+    reorderEditorItems();
     renderEditorChecklist();
   }
 
@@ -1573,6 +1668,65 @@
   }
 
   // ---------------------------------------------------------------------------------------------
+  // Segmented controls: a thumb that slides to the active button (All | Notes | Lists, sun | moon)
+  // ---------------------------------------------------------------------------------------------
+
+  function initSlidingSegments() {
+    document.querySelectorAll(".segmented-group").forEach((group) => {
+      group.prepend(node("span", "seg-thumb"));
+      const place = () => {
+        const active = group.querySelector(".seg-btn.active");
+        if (!active || !active.offsetWidth) return; // not laid out yet (signed-out page); the resize observer retries
+        group.style.setProperty("--thumb-x", `${active.offsetLeft}px`);
+        group.style.setProperty("--thumb-w", `${active.offsetWidth}px`);
+        // Animate only from the second placement on, so the thumb doesn't fly in from the corner at load.
+        if (!group.classList.contains("ready")) requestAnimationFrame(() => group.classList.add("ready"));
+      };
+      new MutationObserver(place).observe(group, { attributes: true, subtree: true, attributeFilter: ["class"] });
+      new ResizeObserver(place).observe(group);
+      place();
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Rich paste: formatted text from a browser / docs / GitHub arrives as Markdown, like on the phone
+  // ---------------------------------------------------------------------------------------------
+
+  // Inside a ``` block or `inline code` pasted text stays as typed, same rule as the phone's editor.
+  function isInsideCode(text, position) {
+    const before = text.slice(0, position);
+    const fenceCount = before.split("\n").filter((line) => /^\s*```\s*$/.test(line)).length;
+    if (fenceCount % 2 === 1) return true;
+    const lineSoFar = before.slice(before.lastIndexOf("\n") + 1);
+    return (lineSoFar.match(/`/g) || []).length % 2 === 1;
+  }
+
+  function insertIntoEditorBody(text, start, end) {
+    const field = elements.editorBody;
+    field.focus();
+    field.setSelectionRange(start, end);
+    // execCommand keeps the browser's own Ctrl+Z history; setRangeText is the fallback.
+    if (!document.execCommand || !document.execCommand("insertText", false, text)) {
+      field.setRangeText(text, start, end, "end");
+    }
+  }
+
+  function handleEditorPaste(event) {
+    const clipboard = event.clipboardData;
+    const html = clipboard ? clipboard.getData("text/html") : "";
+    const field = elements.editorBody;
+    const { selectionStart: start, selectionEnd: end, value } = field;
+    if (!html || isInsideCode(value, start)) return; // nothing rich to convert: normal paste
+    // The clipboard is only readable during this event, so take everything we need before awaiting.
+    const plain = clipboard.getData("text/plain");
+    event.preventDefault();
+    apiFetch("/api/convert/html", { method: "POST", body: JSON.stringify({ html }) })
+      .then((result) => (result && result.markdown && result.markdown.trim() ? result.markdown : plain))
+      .catch(() => plain) // any failure still pastes what the browser would have
+      .then((text) => insertIntoEditorBody(text, start, end));
+  }
+
+  // ---------------------------------------------------------------------------------------------
   // Wiring
   // ---------------------------------------------------------------------------------------------
 
@@ -1691,7 +1845,7 @@
     });
     // Until you pick explicitly, the page follows the OS and the switch should follow along.
     if (window.matchMedia) {
-      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeSwitch);
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applySavedTheme);
     }
 
     elements.signOutBtn.addEventListener("click", handleUnauthorized);
@@ -1715,12 +1869,15 @@
       appState.editorStarred = !appState.editorStarred;
       syncEditorHeaderButtons();
     });
+    elements.editorBody.addEventListener("paste", handleEditorPaste);
     elements.mdWriteTab.addEventListener("click", () => setMarkdownTab("write"));
     elements.mdPreviewTab.addEventListener("click", () => setMarkdownTab("preview"));
     elements.addChecklistItemBtn.addEventListener("click", () => {
-      appState.editorItems.push(Object.assign(blankItem(), { sortOrder: appState.editorItems.length + 1 }));
+      // A new item is unticked, so it goes at the end of the to-do part (above the completed ones).
+      const insertAt = orderChecklist(appState.editorItems).active.length;
+      appState.editorItems.splice(insertAt, 0, blankItem());
       renderEditorChecklist();
-      focusChecklistInput(appState.editorItems.length - 1);
+      focusChecklistInput(insertAt);
     });
     elements.checkAllBtn.addEventListener("click", () => setAllEditorItemsChecked(true));
     elements.uncheckAllBtn.addEventListener("click", () => setAllEditorItemsChecked(false));
@@ -1804,6 +1961,7 @@
 
   applySavedTheme();
   wireEvents();
+  initSlidingSegments();
   if (appState.token) {
     enterApp();
   } else {

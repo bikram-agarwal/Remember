@@ -30,6 +30,7 @@ class WebCompanionApiTest {
         assertEquals("application/javascript; charset=utf-8", WebCompanionApi.mimeTypeForPath("app.js"))
         assertEquals("application/manifest+json; charset=utf-8", WebCompanionApi.mimeTypeForPath("manifest.webmanifest"))
         assertEquals("image/svg+xml", WebCompanionApi.mimeTypeForPath("icon.svg"))
+        assertEquals("font/ttf", WebCompanionApi.mimeTypeForPath("fonts/material_symbols_rounded.ttf"))
     }
 
     @Test

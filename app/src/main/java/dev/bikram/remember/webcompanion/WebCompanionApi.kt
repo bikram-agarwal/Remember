@@ -25,9 +25,14 @@ import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.domain.checklist.ChecklistEditor
 import dev.bikram.remember.domain.checklist.EditableItem
+import dev.bikram.remember.ui.edit.DEFAULT_LIST_HEADER_SYMBOL
+import dev.bikram.remember.ui.edit.DEFAULT_NOTE_HEADER_SYMBOL
+import dev.bikram.remember.ui.edit.NoteIcon
 import dev.bikram.remember.ui.edit.canConvertMarkdownNoteToChecklist
 import dev.bikram.remember.ui.edit.checklistToMarkdown
+import dev.bikram.remember.ui.edit.htmlToMarkdown
 import dev.bikram.remember.ui.edit.markdownToPersistableChecklistItems
+import dev.bikram.remember.ui.edit.resolveNoteIcon
 import dev.bikram.remember.ui.home.HomeListItem
 import dev.bikram.remember.ui.home.arrangeItems
 import dev.bikram.remember.ui.home.sortNotes
@@ -74,6 +79,19 @@ data class WebReminderDto(
     val originalReminderAt: Long? = null,
 )
 
+/**
+ * The icon shown before a note's title: a Material Symbols ligature (from the filled or outlined
+ * font file, like the phone) or one emoji. [placeholder] marks the dimmer default for notes
+ * with no icon of their own (or one the browser can't draw, such as a bundled brand image).
+ */
+@Serializable
+data class WebIconDto(
+    val type: String,
+    val value: String,
+    val filled: Boolean = true,
+    val placeholder: Boolean = false,
+)
+
 @Serializable
 data class WebNoteDto(
     val id: Long,
@@ -95,6 +113,7 @@ data class WebNoteDto(
     val visibility: String,
     val hasPicture: Boolean,
     val locked: Boolean,
+    val icon: WebIconDto? = null,
     val tags: List<String>,
     val reminders: List<WebReminderDto>,
     val items: List<WebChecklistItemDto>,
@@ -123,7 +142,19 @@ data class WebNotesResponse(
     val tags: List<String>,
     /** Tag name (as spelled on the notes) -> "#RRGGBB": the phone's stored colour, else its hash default. */
     val tagColors: Map<String, String> = emptyMap(),
+    /** The phone's accent colour ("#RRGGBB"); the page derives its whole palette from it. */
+    val accent: String? = null,
     val serverTime: Long,
+)
+
+@Serializable
+data class WebHtmlRequest(
+    val html: String = "",
+)
+
+@Serializable
+data class WebMarkdownResponse(
+    val markdown: String,
 )
 
 /**
@@ -191,6 +222,7 @@ class WebCompanionApi(
     private val assetReader: (String) -> ByteArray?,
     private val mediaReader: (String) -> Pair<ByteArray, String>?,
     private val viewOptionsProvider: suspend () -> ViewOptions = { ViewOptions() },
+    private val accentProvider: suspend () -> String? = { null },
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
@@ -242,6 +274,7 @@ class WebCompanionApi(
             path == "/api/notes" && request.method == "POST" -> handleCreateNote(request)
             path == "/api/notes/batch" && request.method == "POST" -> handleBatch(request)
             path == "/api/trash/empty" && request.method == "POST" -> handleEmptyTrash()
+            path == "/api/convert/html" && request.method == "POST" -> handleConvertHtml(request)
             path.startsWith("/api/media/hero/") && request.method == "GET" -> {
                 val noteId =
                     path.removePrefix("/api/media/hero/").toLongOrNull()
@@ -391,9 +424,24 @@ class WebCompanionApi(
                     ),
                 tags = tags,
                 tagColors = resolveTagColors(visibleNotes.flatMap { note -> note.tags } + tags),
+                accent = accentProvider(),
                 serverTime = clock(),
             )
         return HttpResponse.json(json.encodeToString(payload))
+    }
+
+    /**
+     * Pasting formatted text into a note: the browser hands over the clipboard's HTML and gets the
+     * phone's own conversion back ([htmlToMarkdown], the same one the phone's editor uses), so a
+     * paste turns out identical on both. Oversized clips are refused; the browser then pastes plain text.
+     */
+    private fun handleConvertHtml(request: HttpRequest): HttpResponse {
+        val body =
+            runCatching { json.decodeFromString<WebHtmlRequest>(request.bodyText()) }.getOrNull()
+                ?: return HttpResponse.error(400, "Invalid JSON")
+        if (body.html.length > MAX_PASTED_HTML_CHARS) return HttpResponse.error(413, "Clipboard too large to convert")
+        val markdown = runCatching { htmlToMarkdown(body.html) }.getOrDefault("")
+        return HttpResponse.json(json.encodeToString(WebMarkdownResponse(markdown = markdown)))
     }
 
     /**
@@ -794,7 +842,9 @@ class WebCompanionApi(
             return HttpResponse.error(403, "Forbidden")
         }
         val bytes = assetReader(normalized) ?: return HttpResponse.error(404, "Not found")
-        return HttpResponse.bytes(bytes, mimeTypeForPath(normalized), cacheControl = "no-cache")
+        // The icon fonts never change within an app version; everything else is revalidated on load.
+        val cacheControl = if (normalized.endsWith(".ttf")) "public, max-age=86400" else "no-cache"
+        return HttpResponse.bytes(bytes, mimeTypeForPath(normalized), cacheControl = cacheControl)
     }
 
     private fun parseNoteKind(raw: String): NoteKind = runCatching { NoteKind.valueOf(raw.uppercase(Locale.ROOT)) }.getOrDefault(NoteKind.NOTE)
@@ -859,6 +909,9 @@ class WebCompanionApi(
         private const val MAX_PIN_LOCK_MS = 5 * 60_000L
         private const val MAX_PIN_LOCK_DOUBLINGS = 4
 
+        /** Same ceiling the phone's own rich-text paste uses (MarkdownPasteClipboard). */
+        private const val MAX_PASTED_HTML_CHARS = 2_000_000
+
         internal fun isNoteAccessible(
             note: NoteEntity,
             includeLocked: Boolean,
@@ -877,6 +930,7 @@ class WebCompanionApi(
                 path.endsWith(".png") -> "image/png"
                 path.endsWith(".webp") -> "image/webp"
                 path.endsWith(".ico") -> "image/x-icon"
+                path.endsWith(".ttf") -> "font/ttf"
                 else -> "application/octet-stream"
             }
     }
@@ -936,6 +990,7 @@ private fun NoteWithItems.toDto(): WebNoteDto {
         visibility = note.visibility.name,
         hasPicture = !note.pictureUri.isNullOrBlank(),
         locked = note.locked,
+        icon = note.toIconDto(),
         tags = RememberReservedTags.userVisibleTags(note.tags),
         reminders = activeReminders.map { reminder -> reminder.toDto() },
         items =
@@ -952,6 +1007,20 @@ private fun NoteWithItems.toDto(): WebNoteDto {
             },
     )
 }
+
+/** Same resolution as the phone's note card header; bundled brand images fall back to the default symbol. */
+private fun NoteEntity.toIconDto(): WebIconDto =
+    when (val icon = resolveNoteIcon(iconKey, kind)) {
+        is NoteIcon.Symbol -> WebIconDto(type = "symbol", value = icon.name, filled = icon.filled)
+        is NoteIcon.Emoji -> WebIconDto(type = "emoji", value = icon.text)
+        NoteIcon.ListPlaceholder -> WebIconDto(type = "symbol", value = DEFAULT_LIST_HEADER_SYMBOL, placeholder = true)
+        NoteIcon.NotePlaceholder, is NoteIcon.Drawable ->
+            WebIconDto(
+                type = "symbol",
+                value = if (kind == NoteKind.LIST) DEFAULT_LIST_HEADER_SYMBOL else DEFAULT_NOTE_HEADER_SYMBOL,
+                placeholder = true,
+            )
+    }
 
 private fun ChecklistItemEntity.toDto(): WebChecklistItemDto =
     WebChecklistItemDto(

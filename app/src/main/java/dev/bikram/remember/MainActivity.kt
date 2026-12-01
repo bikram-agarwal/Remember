@@ -113,6 +113,7 @@ import dev.bikram.remember.update.PlayInAppUpdateBannerUiState
 import dev.bikram.remember.update.PlayInAppUpdateProgressController
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.update.notificationDedupeKey
+import dev.bikram.remember.webcompanion.WebCompanionController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -155,6 +156,8 @@ class MainActivity : FragmentActivity() {
     @Inject lateinit var appMediaStorage: AppMediaStorage
 
     @Inject lateinit var appLockSession: AppLockSession
+
+    @Inject lateinit var webCompanionController: WebCompanionController
 
     @ApplicationScope @Inject
     lateinit var applicationScope: CoroutineScope
@@ -245,6 +248,8 @@ class MainActivity : FragmentActivity() {
     override fun onStart() {
         appLockSession.onAppForegrounded()
         super.onStart()
+        // Foreground is the one moment Android always lets the web server's service start.
+        webCompanionController.restoreIfEnabled()
     }
 
     override fun onNewIntent(intent: Intent) {

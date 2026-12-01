@@ -1,16 +1,22 @@
 /*
- * Colour system. Same recipe as the Remember website (bikram-agarwal.github.io): a handful of
- * tonal tokens that follow the light/dark choice, a soft gradient page background, and surfaces
- * mixed from those tokens with color-mix() so the gradient shows through instead of sitting
- * behind flat panels. The accent is Remember's green (the phone app's default seed is #16A34A).
+ * Colour system.
+ *
+ * The page is tinted from ONE colour: --accent, which app.js sets from the phone (Material You /
+ * the chosen theme colour) every time notes load. Every token below is a lightness/chroma "role"
+ * applied to that accent's hue with CSS relative colours, so a new accent on the phone re-colours
+ * the whole page, and light/dark are the same roles at different lightness. Surfaces are mixed
+ * from those tokens with color-mix() so the gradient background shows through (same recipe as
+ * the Remember website's gradient + translucent panels).
+ *
+ * The plain hex palette is the fallback for browsers without relative colour syntax: Remember's
+ * green, the phone app's default seed (#16A34A).
  */
 :root {
+  --accent: #16a34a;
   color-scheme: light;
   --bg: #f3f8ee;
   --surface: #fbfff5;
   --surface-strong: #ddebcf;
-  --surface-container: color-mix(in srgb, var(--surface) 55%, var(--surface-strong));
-  --surface-container-high: var(--surface-strong);
   --outline: #b8c9aa;
   --text: #172114;
   --text-muted: #53644c;
@@ -18,8 +24,14 @@
   --primary-hover: #385a29;
   --primary-soft: #d7eac5;
   --on-primary: #ffffff;
-  --tonal-bg: var(--primary-soft);
   --tonal-text: #2c4a1d;
+  --toast-bg: #22301d;
+  --toast-text: #f0ead9;
+  --toast-action: #b8d99b;
+
+  --surface-container: color-mix(in srgb, var(--surface) 55%, var(--surface-strong));
+  --surface-container-high: var(--surface-strong);
+  --tonal-bg: var(--primary-soft);
   --danger: #b3261e;
   --danger-bg: #f9dedc;
   --ok: #1e8e3e;
@@ -27,29 +39,7 @@
   --radius-lg: 20px;
   --radius-md: 14px;
   --radius-sm: 10px;
-  --shadow: 0 2px 12px rgb(49 74 37 / 11%);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #10170e;
-    --surface: #182116;
-    --surface-strong: #22321d;
-    --outline: #4d6044;
-    --text: #f0ead9;
-    --text-muted: #c5d0b8;
-    --primary: #b8d99b;
-    --primary-hover: #cbe7b2;
-    --primary-soft: #2d441f;
-    --on-primary: #10170e;
-    --tonal-text: #d3ecbc;
-    --danger: #f2b8b5;
-    --danger-bg: #601410;
-    --ok: #81c995;
-    --warn: #fdd663;
-    --shadow: 0 4px 16px rgb(0 0 0 / 35%);
-  }
+  --shadow: 0 2px 12px rgb(0 0 0 / 9%);
 }
 
 :root[data-theme="dark"] {
@@ -65,11 +55,50 @@
   --primary-soft: #2d441f;
   --on-primary: #10170e;
   --tonal-text: #d3ecbc;
+  --toast-bg: #e8f2dc;
+  --toast-text: #10170e;
+  --toast-action: #2f5220;
   --danger: #f2b8b5;
   --danger-bg: #601410;
   --ok: #81c995;
   --warn: #fdd663;
   --shadow: 0 4px 16px rgb(0 0 0 / 35%);
+}
+
+@supports (color: oklch(from red l c h)) {
+  /* Neutral tones borrow a little of the accent's chroma (capped, and zero for a grey accent). */
+  :root {
+    --bg: oklch(from var(--accent) 0.975 min(c * 0.1, 0.02) h);
+    --surface: oklch(from var(--accent) 0.992 min(c * 0.05, 0.01) h);
+    --surface-strong: oklch(from var(--accent) 0.925 min(c * 0.25, 0.045) h);
+    --outline: oklch(from var(--accent) 0.83 min(c * 0.25, 0.045) h);
+    --text: oklch(from var(--accent) 0.23 min(c * 0.15, 0.03) h);
+    --text-muted: oklch(from var(--accent) 0.46 min(c * 0.2, 0.035) h);
+    --primary: oklch(from var(--accent) 0.48 clamp(0.04, c, 0.12) h);
+    --primary-hover: oklch(from var(--accent) 0.4 clamp(0.04, c, 0.12) h);
+    --primary-soft: oklch(from var(--accent) 0.92 clamp(0.02, c * 0.45, 0.07) h);
+    --tonal-text: oklch(from var(--accent) 0.32 clamp(0.03, c * 0.55, 0.09) h);
+    --toast-bg: oklch(from var(--accent) 0.27 min(c * 0.2, 0.04) h);
+    --toast-text: oklch(from var(--accent) 0.95 min(c * 0.08, 0.015) h);
+    --toast-action: oklch(from var(--accent) 0.86 clamp(0.03, c * 0.7, 0.1) h);
+  }
+
+  :root[data-theme="dark"] {
+    --bg: oklch(from var(--accent) 0.19 min(c * 0.12, 0.022) h);
+    --surface: oklch(from var(--accent) 0.23 min(c * 0.14, 0.026) h);
+    --surface-strong: oklch(from var(--accent) 0.3 min(c * 0.25, 0.045) h);
+    --outline: oklch(from var(--accent) 0.44 min(c * 0.25, 0.045) h);
+    --text: oklch(from var(--accent) 0.93 min(c * 0.08, 0.015) h);
+    --text-muted: oklch(from var(--accent) 0.8 min(c * 0.15, 0.03) h);
+    --primary: oklch(from var(--accent) 0.85 clamp(0.04, c * 0.7, 0.11) h);
+    --primary-hover: oklch(from var(--accent) 0.9 clamp(0.04, c * 0.6, 0.1) h);
+    --primary-soft: oklch(from var(--accent) 0.34 clamp(0.02, c * 0.4, 0.07) h);
+    --on-primary: oklch(from var(--accent) 0.2 min(c * 0.15, 0.03) h);
+    --tonal-text: oklch(from var(--accent) 0.9 clamp(0.03, c * 0.4, 0.07) h);
+    --toast-bg: oklch(from var(--accent) 0.94 min(c * 0.15, 0.03) h);
+    --toast-text: oklch(from var(--accent) 0.2 min(c * 0.15, 0.03) h);
+    --toast-action: oklch(from var(--accent) 0.42 clamp(0.04, c * 0.7, 0.11) h);
+  }
 }
 
 * {
@@ -1056,28 +1085,6 @@ body {
   gap: 8px;
 }
 
-/* Toast: centred near the bottom (where the eye is), with its own high-contrast colours so the
-   Undo action reads clearly in both themes. */
-:root {
-  --toast-bg: #22301d;
-  --toast-text: #f0ead9;
-  --toast-action: #b8d99b;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --toast-bg: #e8f2dc;
-    --toast-text: #10170e;
-    --toast-action: #2f5220;
-  }
-}
-
-:root[data-theme="dark"] {
-  --toast-bg: #e8f2dc;
-  --toast-text: #10170e;
-  --toast-action: #2f5220;
-}
-
 /* Tag colours: a left accent strip on cards without a picture (a gradient when there are
    several tags, up to 4), like the phone's note cards. The colours are set per card in JS. */
 .note-card.has-strip::before {
@@ -1089,6 +1096,8 @@ body {
   pointer-events: none;
 }
 
+/* Toast: centred near the bottom (where the eye is), with its own high-contrast colours (the
+   --toast-* tokens at the top) so the Undo action reads clearly in both themes. */
 .toast {
   position: fixed;
   bottom: 32px;
@@ -1381,4 +1390,172 @@ body {
   .editor-meta-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Sliding thumb for segmented controls (All | Notes | Lists, sun | moon). app.js positions it
+   under the active button; the buttons themselves stay transparent so the thumb shows through. */
+.segmented-group {
+  position: relative;
+}
+
+.segmented-group .seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: 0;
+  width: var(--thumb-w, 0);
+  transform: translateX(var(--thumb-x, 0));
+  border-radius: 999px;
+  background: var(--tonal-bg);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.segmented-group.ready .seg-thumb {
+  opacity: 1;
+  transition:
+    transform 0.3s cubic-bezier(0.3, 1.15, 0.4, 1),
+    width 0.3s cubic-bezier(0.3, 1.15, 0.4, 1);
+}
+
+.segmented-group .seg-btn {
+  position: relative;
+  z-index: 1;
+  transition: color 0.2s ease;
+}
+
+.segmented-group .seg-btn.active {
+  background: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .segmented-group.ready .seg-thumb {
+    transition: none;
+  }
+}
+
+/* Note icons: the phone's own Material Symbols subset fonts (filled / outlined), or an emoji. */
+@font-face {
+  font-family: "Remember Symbols";
+  src: url("/fonts/material_symbols_rounded.ttf") format("truetype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Remember Symbols Outlined";
+  src: url("/fonts/material_symbols_rounded_outlined.ttf") format("truetype");
+  font-display: block;
+}
+
+.note-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.note-header .note-title {
+  min-width: 0;
+}
+
+.note-icon {
+  flex: none;
+  line-height: 1;
+  font-size: 18px;
+  opacity: 0.75;
+  user-select: none;
+}
+
+.note-icon.symbol {
+  font-family: "Remember Symbols", sans-serif;
+  font-weight: normal;
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+  font-variant-ligatures: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.note-icon.symbol.outlined {
+  font-family: "Remember Symbols Outlined", sans-serif;
+}
+
+.note-icon.emoji {
+  font-size: 16px;
+  opacity: 0.9;
+}
+
+.note-icon.placeholder {
+  opacity: 0.6;
+}
+
+.viewer-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.viewer-title .note-icon {
+  font-size: 26px;
+}
+
+.viewer-title .note-icon.emoji {
+  font-size: 24px;
+}
+
+/* Card actions appear on hover (like the selection checkbox); pinned / starred keep a permanent marker. */
+.note-card-actions .icon-btn {
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.note-card:hover .note-card-actions .icon-btn,
+.note-card:focus-within .note-card-actions .icon-btn {
+  opacity: 1;
+}
+
+/* In selection mode the cards are only for ticking: no per-note buttons (space is kept, so nothing jumps). */
+.notes-container.selecting .note-card-actions .icon-btn {
+  visibility: hidden;
+}
+
+/* No hover on touch screens, so there the controls stay visible. */
+@media (hover: none) {
+  .note-card-actions .icon-btn,
+  .card-select {
+    opacity: 1;
+  }
+}
+
+.note-header .note-title {
+  flex: 1;
+}
+
+.note-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  margin-left: auto;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.note-flag.star {
+  color: var(--warn);
+}
+
+/* "Completed" separator in checklists (viewer + editor) */
+.check-divider {
+  margin-top: 6px;
+  padding: 8px 2px 0;
+  border-top: 1px dashed var(--outline);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }

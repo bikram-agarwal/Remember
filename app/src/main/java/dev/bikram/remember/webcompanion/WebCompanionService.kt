@@ -10,6 +10,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.graphics.Color
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.net.toUri
@@ -18,6 +20,7 @@ import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.NoteRepository
+import dev.bikram.remember.data.ThemePrefs
 import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.canonicalFileInsideBaseDirectoryOrNull
 import dev.bikram.remember.diagnostics.DiagnosticLog
@@ -42,6 +45,8 @@ class WebCompanionService : Service() {
 
     @Inject lateinit var viewOptionsPrefs: ViewOptionsPrefs
 
+    @Inject lateinit var themePrefs: ThemePrefs
+
     @Inject lateinit var webCompanionPrefs: WebCompanionPrefs
 
     @Inject lateinit var webCompanionController: WebCompanionController
@@ -51,6 +56,7 @@ class WebCompanionService : Service() {
     private var httpServer: LocalHttpServer? = null
     private var prefsObserverJob: Job? = null
     private var notesObserverJob: Job? = null
+    private var startJob: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -60,6 +66,9 @@ class WebCompanionService : Service() {
         startId: Int,
     ): Int {
         if (intent?.action == ACTION_STOP) {
+            // Every stop request comes from the user (settings, tile, notification button), so it also
+            // cancels auto-start; only a stop the user didn't ask for (process killed) leaves it on.
+            webCompanionController.rememberManualStop()
             stopServerAndSelf()
             return START_NOT_STICKY
         }
@@ -67,13 +76,15 @@ class WebCompanionService : Service() {
         val initialNotification = buildNotification(url = null, connectedClients = 0)
         startAsForeground(initialNotification)
 
-        if (httpServer?.isRunning == true) {
+        // Two quick start requests (e.g. app start + foreground) must not race two servers onto one port.
+        if (httpServer?.isRunning == true || startJob?.isActive == true) {
             return START_STICKY
         }
 
-        serviceScope.launch {
-            startEmbeddedServer()
-        }
+        startJob =
+            serviceScope.launch {
+                startEmbeddedServer()
+            }
         return START_STICKY
     }
 
@@ -103,6 +114,7 @@ class WebCompanionService : Service() {
                 assetReader = ::readWebAsset,
                 mediaReader = ::readMediaUri,
                 viewOptionsProvider = { viewOptionsPrefs.state.first() },
+                accentProvider = { webAccentHex(themePrefs.state.first(), ::wallpaperPrimaryOrNull) },
                 headerLabelResolver = { header ->
                     header.labelRes?.let { resId -> getString(resId) } ?: header.label
                 },
@@ -138,6 +150,8 @@ class WebCompanionService : Service() {
                         noteRepository.observeArchived().drop(1),
                         noteRepository.observeTrashed().drop(1),
                         viewOptionsPrefs.state.drop(1),
+                        // A new accent colour on the phone reaches open pages the same way note edits do.
+                        themePrefs.state.drop(1),
                     ).debounce(BROADCAST_DEBOUNCE_MS)
                         .collect {
                             httpServer?.broadcastWebSocket("""{"type":"notes_changed"}""")
@@ -165,10 +179,28 @@ class WebCompanionService : Service() {
         webCompanionController.markStopped()
     }
 
+    /**
+     * Pages are served from assets/web, plus the two Material Symbols fonts the phone already ships
+     * in res/font, so the browser draws note icons from the very same glyph files.
+     */
     private fun readWebAsset(relativePath: String): ByteArray? =
         runCatching {
-            assets.open("web/$relativePath").use { stream -> stream.readBytes() }
+            val fontResId =
+                when (relativePath) {
+                    "fonts/material_symbols_rounded.ttf" -> R.font.material_symbols_rounded
+                    "fonts/material_symbols_rounded_outlined.ttf" -> R.font.material_symbols_rounded_outlined
+                    else -> null
+                }
+            if (fontResId != null) {
+                resources.openRawResource(fontResId).use { stream -> stream.readBytes() }
+            } else {
+                assets.open("web/$relativePath").use { stream -> stream.readBytes() }
+            }
         }.getOrNull()
+
+    /** Material You's primary (from the wallpaper); null below Android 12, where the phone itself falls back. */
+    private fun wallpaperPrimaryOrNull(): Color? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(this).primary else null
 
     /**
      * Reads a note's picture/attachment for the browser. A note's stored URI is data (backups and

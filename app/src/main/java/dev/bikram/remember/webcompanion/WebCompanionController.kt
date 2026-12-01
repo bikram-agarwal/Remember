@@ -4,12 +4,18 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
+import dev.bikram.remember.BuildConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.net.Inet4Address
 import java.net.NetworkInterface
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -26,11 +32,43 @@ class WebCompanionController
     @Inject
     constructor(
         @param:ApplicationContext private val context: Context,
+        private val prefs: WebCompanionPrefs,
     ) {
         private val mutableState = MutableStateFlow(WebCompanionRuntimeState())
         val state: StateFlow<WebCompanionRuntimeState> = mutableState.asStateFlow()
 
+        // Outlives the service, so "the user turned it off" is still saved when the service is torn down.
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val restoreAttempted = AtomicBoolean(false)
+
+        /** The user turning the server on: remembered, so it comes back by itself after a restart. */
         fun startServer() {
+            scope.launch { prefs.setShouldRun(true) }
+            launchService()
+        }
+
+        /**
+         * Brings the server back after the app process restarted (app update, crash, reboot, swiped
+         * away) if the user had left it on. Called at app start and when the app comes to the
+         * foreground. Android only lets a foreground service start from the background in a few
+         * situations, so a refused start is simply retried at the next foreground call.
+         */
+        fun restoreIfEnabled() {
+            if (!BuildConfig.WEB_COMPANION_ENABLED || state.value.running) return
+            scope.launch {
+                if (!prefs.snapshot().shouldRun) return@launch
+                if (!restoreAttempted.compareAndSet(false, true)) return@launch
+                val started = runCatching { launchService() }.isSuccess
+                if (!started) restoreAttempted.set(false)
+            }
+        }
+
+        /** Called by the service when told to stop (settings, tile or notification button): that is a manual stop. */
+        internal fun rememberManualStop() {
+            scope.launch { prefs.setShouldRun(false) }
+        }
+
+        private fun launchService() {
             val intent =
                 Intent(context, WebCompanionService::class.java).apply {
                     action = WebCompanionService.ACTION_START

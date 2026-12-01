@@ -6,6 +6,20 @@
   <title>Remember — Desktop Companion</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" type="image/png" />
+  <!-- Apply the saved theme and the last-seen phone accent before first paint (no flash of the wrong colours). -->
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("remember_companion_theme");
+        if (theme !== "dark" && theme !== "light") {
+          theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+        var accent = localStorage.getItem("remember_companion_accent");
+        if (accent) document.documentElement.style.setProperty("--accent", accent);
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>

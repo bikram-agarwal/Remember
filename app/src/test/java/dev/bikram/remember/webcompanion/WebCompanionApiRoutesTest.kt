@@ -1,6 +1,9 @@
 package dev.bikram.remember.webcompanion
 
+import androidx.compose.ui.graphics.Color
 import dev.bikram.remember.data.AttachmentDao
+import dev.bikram.remember.data.ColorSource
+import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.ChecklistItemDao
 import dev.bikram.remember.data.ChecklistItemEntity
 import dev.bikram.remember.data.NoteAttachmentEntity
@@ -246,10 +249,55 @@ class WebCompanionApiRoutesTest {
             assertEquals(listOf("milk", "eggs"), harness.store.items.values.map { it.text })
         }
 
+    @Test
+    fun `the list carries the phone's accent colour and each note's icon`() =
+        runBlocking {
+            val harness = Harness(accent = "#123456")
+            harness.store.put(note(1, iconKey = "emoji:🎉"))
+            harness.store.put(note(2, kind = NoteKind.LIST))
+            harness.store.put(note(3))
+
+            val parsed = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text())
+
+            assertEquals("#123456", parsed.accent)
+            val icons = parsed.notes.associate { it.id to it.icon }
+            assertEquals(WebIconDto(type = "emoji", value = "🎉"), icons[1L])
+            assertEquals(WebIconDto(type = "symbol", value = "checklist", placeholder = true), icons[2L])
+            assertEquals(WebIconDto(type = "symbol", value = "feed", placeholder = true), icons[3L])
+        }
+
+    @Test
+    fun `formatted clipboard html comes back as the phone's markdown`() =
+        runBlocking {
+            val harness = Harness()
+            val html = "<!--StartFragment--><h2>What's new</h2><ul><li>Faster <b>sync</b></li><li>Fix <code>crash</code></li></ul><!--EndFragment-->"
+
+            val response = harness.post("/api/convert/html", json.encodeToString(WebHtmlRequest(html = html)))
+
+            assertEquals(200, response.statusCode)
+            val markdown = json.decodeFromString<WebMarkdownResponse>(response.text()).markdown
+            assertTrue(markdown, markdown.contains("## What's new"))
+            assertTrue(markdown, markdown.contains("- Faster **sync**"))
+            assertTrue(markdown, markdown.contains("- Fix `crash`"))
+        }
+
+    @Test
+    fun `the accent follows the phone's colour source`() {
+        // Material You: the wallpaper's primary, exactly as the phone resolves it.
+        val materialYou = ThemeState(colorSource = ColorSource.MATERIAL_YOU)
+        assertEquals("#123456", webAccentHex(materialYou) { Color(0xFF123456) })
+        // Without wallpaper colours (before Android 12) the phone falls back to its default seed.
+        assertTrue(webAccentHex(materialYou) { null }.matches(Regex("#[0-9A-F]{6}")))
+        // A fixed colour source never asks for the wallpaper.
+        val fixed = ThemeState(colorSource = ColorSource.DEFAULT)
+        assertTrue(webAccentHex(fixed) { error("not needed") }.matches(Regex("#[0-9A-F]{6}")))
+    }
+
     // -- harness ------------------------------------------------------------------------------
 
     private inner class Harness(
         clock: () -> Long = { 10_000L },
+        accent: String? = null,
     ) {
         val store = InMemoryStore()
         private val repository =
@@ -265,6 +313,7 @@ class WebCompanionApiRoutesTest {
                 credentialsProvider = { WebCompanionPrefsState(pin = "123456", sessionToken = TOKEN, includeLockedNotes = false) },
                 assetReader = { null },
                 mediaReader = { null },
+                accentProvider = { accent },
                 clock = clock,
             )
 
@@ -315,6 +364,7 @@ class WebCompanionApiRoutesTest {
         completedAt: Long? = null,
         tags: List<String> = emptyList(),
         reminders: List<NoteReminder> = emptyList(),
+        iconKey: String? = null,
     ): NoteEntity {
         val soonest = reminders.minByOrNull { it.reminderAt }
         return NoteEntity(
@@ -331,6 +381,7 @@ class WebCompanionApiRoutesTest {
             locked = locked,
             visibility = visibility,
             completedAt = completedAt,
+            iconKey = iconKey,
             tags = tags,
             reminders = reminders,
             reminderAt = soonest?.reminderAt,
