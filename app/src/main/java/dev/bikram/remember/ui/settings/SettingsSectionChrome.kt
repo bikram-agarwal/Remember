@@ -246,7 +246,8 @@ internal fun ToggleRow(
         RememberMaterialRoundedSymbol(
             name = materialSymbolName,
             size = 24.dp,
-            tint = MaterialTheme.colorScheme.primary.copy(alpha = alpha),
+            // Grey like every other Settings row icon (SettingsToggleRow, the info rows, FilePipe's rows).
+            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
             weight = FontWeight.Medium,
         )
         Spacer(Modifier.size(16.dp))

@@ -84,6 +84,19 @@ class WebCompanionController
             context.startService(intent)
         }
 
+        /**
+         * Moves a running server onto the port that was just saved (Settings, "Browser address"). A server
+         * that is off simply uses the saved port when it is next turned on, so this does nothing then.
+         */
+        fun restartServer() {
+            if (!state.value.running) return
+            val intent =
+                Intent(context, WebCompanionService::class.java).apply {
+                    action = WebCompanionService.ACTION_RESTART
+                }
+            context.startService(intent)
+        }
+
         fun toggleServer() {
             if (state.value.running) {
                 stopServer()

@@ -31,6 +31,7 @@ import dev.bikram.remember.data.ThemeMode
 import dev.bikram.remember.data.UpdateCheckSchedule
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.di.DevOptionsDependenciesEntryPoint
+import dev.bikram.remember.ui.settings.seedSettingsCollapsedSectionKeysForScreenshots
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.time.DayOfWeek
@@ -146,17 +147,12 @@ internal object ScreenshotDemoData {
                 sortDir = SortDir.ASC,
                 groupBy = GroupBy.DATE,
                 noteLayoutMode = themeConfig.noteLayoutMode,
-                settingsCollapsedSectionKeys =
-                    listOf(
-                        "notes_ui",
-                        "defaults",
-                        "haptics",
-                        "swipe",
-                        "security",
-                        "backup",
-                        "updates",
-                    ),
             ),
+        )
+        // Settings starts fully collapsed on a cold start (the state is no longer persisted), so seed the
+        // store-listing look: only Appearance, Notifications and the web companion open.
+        seedSettingsCollapsedSectionKeysForScreenshots(
+            setOf("notes_ui", "defaults", "haptics", "swipe", "security", "backup", "updates"),
         )
     }
 

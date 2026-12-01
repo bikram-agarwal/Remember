@@ -72,6 +72,10 @@ class WebCompanionService : Service() {
             stopServerAndSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RESTART) {
+            restartServer()
+            return START_STICKY
+        }
         ensureNotificationChannel(this)
         val initialNotification = buildNotification(url = null, connectedClients = 0)
         startAsForeground(initialNotification)
@@ -162,6 +166,26 @@ class WebCompanionService : Service() {
             webCompanionController.markStopped(throwable.message ?: getString(R.string.web_companion_error_start_failed))
             stopSelf()
         }
+    }
+
+    /**
+     * Rebinds the server on the saved port (the user just changed it): only the socket is replaced, so the
+     * foreground notification stays and the switch in Settings never flips off. Does nothing when the
+     * server isn't running, because there is nothing to move: it picks the new port up when it next starts.
+     */
+    private fun restartServer() {
+        if (httpServer == null && startJob?.isActive != true) return
+        startJob?.cancel()
+        startJob =
+            serviceScope.launch {
+                notesObserverJob?.cancel()
+                notesObserverJob = null
+                prefsObserverJob?.cancel()
+                prefsObserverJob = null
+                httpServer?.stop()
+                httpServer = null
+                startEmbeddedServer()
+            }
     }
 
     private fun stopServerAndSelf() {
@@ -307,6 +331,7 @@ class WebCompanionService : Service() {
     companion object {
         const val ACTION_START = "dev.bikram.remember.webcompanion.START"
         const val ACTION_STOP = "dev.bikram.remember.webcompanion.STOP"
+        const val ACTION_RESTART = "dev.bikram.remember.webcompanion.RESTART"
         const val CHANNEL_ID = "remember_web_companion"
         private const val NOTIFICATION_ID = 0x57454201
         private const val REQUEST_CODE_OPEN = 0x57454202

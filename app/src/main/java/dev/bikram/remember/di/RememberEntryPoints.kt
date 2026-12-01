@@ -52,8 +52,6 @@ interface SettingsDependenciesEntryPoint {
 
     fun notesUiPrefs(): NotesUiPrefs
 
-    fun viewOptionsPrefs(): ViewOptionsPrefs
-
     fun noteRepository(): NoteRepository
 
     fun updatePrefs(): UpdatePrefs

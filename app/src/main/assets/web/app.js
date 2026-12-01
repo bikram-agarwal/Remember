@@ -25,6 +25,19 @@
     ["YEAR", "Yearly"],
   ];
   const UNIT_NAMES = { HOUR: "hour", DAY: "day", WEEK: "week", MONTH: "month", YEAR: "year" };
+  // The sidebar's Filters (same five as the phone's "Others" menu): data-filter name -> [state flag, what a
+  // note must have to pass]. Any number can be on at once and a note has to pass every one that is.
+  const NOTE_FILTERS = {
+    starred: ["onlyStarred", (note) => Boolean(note.starred)],
+    reminder: ["onlyReminders", (note) => Boolean(note.reminderAt)],
+    pinned: ["onlyPinned", (note) => Boolean(note.pinned)],
+    picture: ["onlyPicture", (note) => Boolean(note.hasPicture)],
+    attachment: ["onlyAttachment", (note) => Boolean(note.attachments && note.attachments.length > 0)],
+  };
+
+  // The phone's names; Normal needs no badge.
+  const IMPORTANCE_BADGES = { LOW: "Low", HIGH: "High", CRITICAL: "Critical" };
+  const VISIBILITY_BADGES = { PRIVATE: "Private", SECRET: "Secret" };
 
   const ACTION_TOASTS = {
     pin: "Pinned",
@@ -54,12 +67,16 @@
 
   const appState = {
     token: localStorage.getItem(TOKEN_KEY) || "",
-    shelf: "active", // active | starred | reminders | archived | trashed
-    selectedTag: "",
+    shelf: "active", // the place being viewed: active | archived | trashed
+    // Ticked tags in the sidebar: a note has to carry every one (the phone's rule), compared ignoring case.
+    selectedTags: Array.isArray(savedViewPrefs.selectedTags) ? savedViewPrefs.selectedTags.filter((tag) => typeof tag === "string") : [],
     typeFilter: savedViewPrefs.typeFilter || "ALL", // ALL | NOTE | LIST
     groupBy: savedViewPrefs.groupBy || "", // empty = inherit phone default on first load
     sortKey: savedViewPrefs.sortKey || "",
     sortDir: savedViewPrefs.sortDir || "",
+    // The sidebar's Filters: each one narrows the list, and a note has to match every one that is on.
+    onlyStarred: Boolean(savedViewPrefs.onlyStarred),
+    onlyReminders: Boolean(savedViewPrefs.onlyReminders),
     onlyPinned: Boolean(savedViewPrefs.onlyPinned),
     onlyPicture: Boolean(savedViewPrefs.onlyPicture),
     onlyAttachment: Boolean(savedViewPrefs.onlyAttachment),
@@ -120,9 +137,7 @@
     groupBySelect: $("group-by-select"),
     sortBySelect: $("sort-by-select"),
     sortDirBtn: $("sort-dir-btn"),
-    filterPinnedBtn: $("filter-pinned-btn"),
-    filterPictureBtn: $("filter-picture-btn"),
-    filterAttachmentBtn: $("filter-attachment-btn"),
+    filterItems: Array.from(document.querySelectorAll(".filter-item[data-filter]")), // the Tags rows share the class but are built later
     clearFiltersBtn: $("clear-filters-btn"),
     notesContainer: $("notes-container"),
     themeSwitch: $("theme-switch"),
@@ -133,6 +148,11 @@
     viewerCompleteBtn: $("viewer-complete-btn"),
     viewerPinBtn: $("viewer-pin-btn"),
     viewerStarBtn: $("viewer-star-btn"),
+    viewerEditBtn: $("viewer-edit-btn"),
+    viewerShelfNotice: $("viewer-shelf-notice"),
+    viewerShelfNoticeIcon: $("viewer-shelf-notice-icon"),
+    viewerShelfNoticeTitle: $("viewer-shelf-notice-title"),
+    viewerShelfNoticeBody: $("viewer-shelf-notice-body"),
     viewerCloseBtn: $("viewer-close-btn"),
     viewerHero: $("viewer-hero"),
     viewerTitle: $("viewer-title"),
@@ -156,10 +176,11 @@
     editorCloseBtn: $("editor-close-btn"),
     editorTitle: $("editor-title"),
     noteBodyWrap: $("note-body-wrap"),
-    mdWriteTab: $("md-write-tab"),
-    mdPreviewTab: $("md-preview-tab"),
+    mdLiveTab: $("md-live-tab"),
+    formatBar: $("format-bar"),
+    mdSourceTab: $("md-source-tab"),
+    liveEditor: $("live-editor"),
     editorBody: $("editor-body"),
-    editorPreview: $("editor-preview"),
     listItemsWrap: $("list-items-wrap"),
     editorChecklist: $("editor-checklist"),
     addChecklistItemBtn: $("add-checklist-item-btn"),
@@ -168,6 +189,8 @@
     editorReminders: $("editor-reminders"),
     addReminderBtn: $("add-reminder-btn"),
     editorImportance: $("editor-importance"),
+    editorVisibility: $("editor-visibility"),
+    editorVisibilityHint: $("editor-visibility-hint"),
     editorTags: $("editor-tags"),
     editorTagSuggestions: $("editor-tag-suggestions"),
     editorAttachmentsWrap: $("editor-attachments-wrap"),
@@ -372,7 +395,16 @@
     }
   }
 
+  // Archived and trashed notes can't be changed here, exactly as on the phone (its editor opens them read-only
+  // with a notice to unarchive / restore first). The server refuses their edits too; this keeps the page from offering them.
+  const isReadOnly = (note) => Boolean(note && (note.archived || note.trashed));
+  const READ_ONLY_NOTICE = {
+    archived: { icon: "📦", title: "Archived", body: "Unarchive to make changes" }, // the phone's wording
+    trashed: { icon: "🗑", title: "In trash", body: "Restore to make changes" },
+  };
+
   async function toggleChecklistItem(noteId, itemId) {
+    if (isReadOnly(findNote(noteId))) return;
     await guarded(() => apiFetch(`/api/notes/${noteId}/checklist/${itemId}/toggle`, { method: "POST" }));
     loadNotes(); // also resets the checkbox if the request failed
   }
@@ -480,11 +512,18 @@
         groupBy: appState.groupBy,
         sortKey: appState.sortKey,
         sortDir: appState.sortDir,
-        onlyPinned: appState.onlyPinned,
-        onlyPicture: appState.onlyPicture,
-        onlyAttachment: appState.onlyAttachment,
+        selectedTags: appState.selectedTags,
+        ...Object.fromEntries(Object.values(NOTE_FILTERS).map(([key]) => [key, appState[key]])),
       }),
     );
+  }
+
+  const sameTag = (a, b) => a.toLowerCase() === b.toLowerCase();
+  const tagIsOn = (tag) => appState.selectedTags.some((on) => sameTag(on, tag));
+
+  // Anything narrowing the list right now: a filter, the type, or a tag.
+  function anyFilterActive() {
+    return appState.typeFilter !== "ALL" || appState.selectedTags.length > 0 || Object.values(NOTE_FILTERS).some(([key]) => appState[key]);
   }
 
   function syncToolbarUi() {
@@ -496,16 +535,13 @@
     const isDesc = appState.sortDir === "DESC";
     elements.sortDirBtn.textContent = isDesc ? "↓" : "↑";
     elements.sortDirBtn.title = isDesc ? "Descending (click for ascending)" : "Ascending (click for descending)";
-    elements.filterPinnedBtn.classList.toggle("active", appState.onlyPinned);
-    elements.filterPictureBtn.classList.toggle("active", appState.onlyPicture);
-    elements.filterAttachmentBtn.classList.toggle("active", appState.onlyAttachment);
-    const anyFilter =
-      appState.typeFilter !== "ALL" ||
-      appState.onlyPinned ||
-      appState.onlyPicture ||
-      appState.onlyAttachment ||
-      Boolean(appState.selectedTag);
-    elements.clearFiltersBtn.classList.toggle("hidden", !anyFilter);
+    // The sidebar's Filters show their on / off state here too.
+    elements.filterItems.forEach((item) => {
+      const on = Boolean(appState[NOTE_FILTERS[item.dataset.filter][0]]);
+      item.classList.toggle("on", on);
+      item.setAttribute("aria-checked", String(on));
+    });
+    elements.clearFiltersBtn.classList.toggle("hidden", !anyFilterActive());
   }
 
   function refreshViewer() {
@@ -536,6 +572,13 @@
       appState.sections = data.sections || [];
       appState.tags = data.tags || [];
       appState.tagColors = data.tagColors || {};
+      // A ticked tag that no longer exists anywhere (its last note changed on the phone) would leave an
+      // invisible filter on, so drop it.
+      const stillThere = appState.selectedTags.filter((on) => appState.tags.some((tag) => sameTag(tag, on)));
+      if (stillThere.length !== appState.selectedTags.length) {
+        appState.selectedTags = stillThere;
+        saveViewPrefs();
+      }
       applyAccent(data.accent);
       if (data.viewOptions) {
         if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
@@ -556,20 +599,27 @@
 
   function filteredNotes() {
     return appState.notes.filter((note) => {
-      if (appState.shelf === "starred" && !note.starred) return false;
-      if (appState.shelf === "reminders" && !note.reminderAt) return false;
       if (appState.typeFilter !== "ALL" && note.kind !== appState.typeFilter) return false;
-      if (appState.onlyPinned && !note.pinned) return false;
-      if (appState.onlyPicture && !note.hasPicture) return false;
-      if (appState.onlyAttachment && !(note.attachments && note.attachments.length > 0)) return false;
-      if (appState.selectedTag && !(note.tags || []).includes(appState.selectedTag)) return false;
-      return true;
+      if (!appState.selectedTags.every((on) => (note.tags || []).some((tag) => sameTag(tag, on)))) return false;
+      return Object.values(NOTE_FILTERS).every(([key, passes]) => !appState[key] || passes(note));
     });
+  }
+
+  function clearAllFilters() {
+    appState.typeFilter = "ALL";
+    appState.selectedTags = [];
+    Object.values(NOTE_FILTERS).forEach(([key]) => {
+      appState[key] = false;
+    });
+    saveViewPrefs();
+    syncToolbarUi();
+    renderTags();
+    renderNotes();
+    refreshViewer();
   }
 
   function setShelf(shelf) {
     appState.shelf = shelf;
-    appState.selectedTag = "";
     appState.selected.clear();
     elements.navItems.forEach((item) => item.classList.toggle("active", item.dataset.shelf === shelf));
   }
@@ -580,17 +630,30 @@
       elements.tagList.appendChild(node("span", "badge", "No tags yet"));
       return;
     }
+    // One tick-box row per tag, built exactly like the Filters rows above it (the tag's colour dot sits
+    // where a filter's icon does).
     appState.tags.forEach((tag) => {
-      const chip = node("button", `tag-chip${appState.selectedTag === tag ? " active" : ""}`);
-      chip.type = "button";
-      chip.append(makeTagDot(tag), node("span", "", tag));
-      chip.addEventListener("click", () => {
-        appState.selectedTag = appState.selectedTag === tag ? "" : tag;
+      const on = tagIsOn(tag);
+      const row = node("button", `filter-item tag-item${on ? " on" : ""}`);
+      row.type = "button";
+      row.setAttribute("role", "checkbox");
+      row.setAttribute("aria-checked", String(on));
+      row.title = tag;
+      const dot = node("span", "nav-icon");
+      dot.appendChild(makeTagDot(tag));
+      const box = node("span", "check");
+      box.setAttribute("aria-hidden", "true");
+      row.append(dot, node("span", "tag-name", tag), box);
+      row.addEventListener("click", () => {
+        appState.selectedTags = tagIsOn(tag) ? appState.selectedTags.filter((ticked) => !sameTag(ticked, tag)) : [...appState.selectedTags, tag];
+        saveViewPrefs();
+        // Flip this row in place (a rebuild would drop keyboard focus); "Clear" rebuilds them all via renderTags().
+        row.classList.toggle("on", tagIsOn(tag));
+        row.setAttribute("aria-checked", String(tagIsOn(tag)));
         syncToolbarUi();
-        renderTags();
         renderNotes();
       });
-      elements.tagList.appendChild(chip);
+      elements.tagList.appendChild(row);
     });
   }
 
@@ -601,10 +664,20 @@
 
     if (!notes.length) {
       const empty = node("div", "empty-state");
-      empty.appendChild(node("h2", "", "Nothing here"));
-      const hint = node("p");
-      hint.append("Press ", node("strong", "", "N"), " for a new note or ", node("strong", "", "L"), " for a checklist.");
-      empty.appendChild(hint);
+      if (anyFilterActive() && appState.notes.length > 0) {
+        // Notes exist, the filters just exclude them all: say so, and offer the way out.
+        empty.appendChild(node("h2", "", "No notes match"));
+        empty.appendChild(node("p", "", "Every filter that is on has to match, so combining several can leave nothing."));
+        const clear = node("button", "btn btn-tonal", "Clear filters");
+        clear.type = "button";
+        clear.addEventListener("click", clearAllFilters);
+        empty.appendChild(clear);
+      } else {
+        empty.appendChild(node("h2", "", "Nothing here"));
+        const hint = node("p");
+        hint.append("Press ", node("strong", "", "N"), " for a new note or ", node("strong", "", "L"), " for a checklist.");
+        empty.appendChild(hint);
+      }
       elements.notesContainer.appendChild(empty);
     } else {
       renderNoteGroups(notes);
@@ -682,24 +755,55 @@
   // Shared rendering bits (cards, viewer and alerts all use these)
   // ---------------------------------------------------------------------------------------------
 
-  function isSimpleRule(rule) {
+  // The phone always writes a weekly rule's weekdays and a monthly rule's day explicitly, even when that is
+  // just what the reminder's own date already says ("weekly" on a Monday carries {Mon}; "monthly" on the 1st
+  // carries day_of_month 1). `anchor` is the date the schedule is built on (a snoozed reminder keeps its
+  // original time there). Weekdays use Calendar numbering (Sunday = 1), like the phone's JSON.
+  const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const NTH_WORDS = ["1st", "2nd", "3rd", "4th", "last"];
+
+  function anchorOf(reminder) {
+    return reminder.originalReminderAt || reminder.reminderAt;
+  }
+
+  // What the rule says beyond its reminder's date: "" for plain weekly/monthly, else " on Mon, Wed" etc.
+  function recurrenceDetail(rule, anchor) {
+    const date = new Date(anchor);
+    if (rule.unit === "WEEK" && rule.daysOfWeek && rule.daysOfWeek.length) {
+      const days = rule.daysOfWeek.slice().sort((a, b) => a - b);
+      if (days.length === 1 && days[0] === date.getDay() + 1) return "";
+      return ` on ${days.map((day) => WEEKDAY_SHORT[day - 1]).join(", ")}`;
+    }
+    const mode = rule.unit === "MONTH" ? rule.monthlyMode : null;
+    if (mode && mode.type === "day_of_month") {
+      return mode.day === date.getDate() ? "" : ` on day ${mode.day}`;
+    }
+    if (mode && mode.type === "nth_weekday") {
+      return ` on the ${NTH_WORDS[mode.ordinal - 1] || mode.ordinal} ${WEEKDAY_SHORT[mode.weekday - 1]}`;
+    }
+    return "";
+  }
+
+  // A rule the repeat dropdown can say as it is: every hour/day/week/month/year, nothing more.
+  function isSimpleRule(rule, anchor) {
     return (
       Boolean(rule) &&
       Boolean(UNIT_NAMES[rule.unit]) &&
       (rule.interval || 1) === 1 &&
-      !(rule.daysOfWeek && rule.daysOfWeek.length) &&
-      !rule.monthlyMode &&
-      (rule.endKind || "NEVER") === "NEVER"
+      (rule.endKind || "NEVER") === "NEVER" &&
+      recurrenceDetail(rule, anchor) === ""
     );
   }
 
-  function describeRecurrence(rule) {
+  function describeRecurrence(rule, anchor) {
     const unit = UNIT_NAMES[rule.unit];
     if (!unit) return "repeats";
     const interval = rule.interval || 1;
-    const preset = REPEAT_PRESETS.find(([value]) => value === rule.unit)[1].toLowerCase(); // "daily", "weekly", ...
-    if (isSimpleRule(rule)) return preset;
-    return interval > 1 ? `every ${interval} ${unit}s` : `${preset} (custom)`;
+    const base = interval > 1 ? `every ${interval} ${unit}s` : REPEAT_PRESETS.find(([value]) => value === rule.unit)[1].toLowerCase();
+    let end = "";
+    if (rule.endKind === "ON_DATE" && rule.endDate) end = ` until ${new Date(rule.endDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+    else if (rule.endKind === "AFTER_COUNT" && rule.endCount) end = `, ${rule.endCount} left`;
+    return base + recurrenceDetail(rule, anchor) + end;
   }
 
   function remindersOf(note) {
@@ -719,7 +823,7 @@
     const reminders = remindersOf(note).slice().sort((a, b) => a.reminderAt - b.reminderAt);
     reminders.slice(0, limit).forEach((reminder) => {
       const overdue = reminder.reminderAt < Date.now() && !note.completedAt;
-      const repeat = reminder.recurrence ? ` ↻ ${describeRecurrence(reminder.recurrence)}` : "";
+      const repeat = reminder.recurrence ? ` ↻ ${describeRecurrence(reminder.recurrence, anchorOf(reminder))}` : "";
       const urgent = note.importance === "CRITICAL" ? "!! " : "";
       container.appendChild(
         node("span", `badge ${overdue ? "badge-overdue" : "badge-reminder"}`, `${urgent}${formatDateTime(reminder.reminderAt)}${repeat}`),
@@ -800,7 +904,7 @@
       card.style.setProperty("--tag-strip", tagStripBackground(note.tags));
     }
     card.addEventListener("click", (event) => {
-      if (event.target.closest("[data-act], .card-check-row, .card-select")) return;
+      if (event.target.closest("[data-act], .card-check-row, .card-check")) return;
       if (appState.selected.size > 0) {
         toggleSelected(note.id);
       } else {
@@ -839,6 +943,7 @@
         const checkbox = node("input");
         checkbox.type = "checkbox";
         checkbox.checked = Boolean(item.checked);
+        checkbox.disabled = isReadOnly(note);
         checkbox.addEventListener("change", () => toggleChecklistItem(note.id, item.id));
         row.append(checkbox, node("span", "", item.text));
         listEl.appendChild(row);
@@ -857,10 +962,16 @@
 
     const actions = node("div", "note-card-actions");
     // Selection checkbox sits at the left of the action row so it never covers the title or picture.
-    const select = node("input", "card-select");
-    select.type = "checkbox";
+    // Drawn like the sidebar's tick boxes: a real (visually hidden) checkbox for keyboard + screen readers,
+    // and the same .check box the Filters use.
+    const select = node("label", "card-check");
     select.title = "Select";
-    select.addEventListener("change", () => toggleSelected(note.id));
+    const input = node("input", "card-select");
+    input.type = "checkbox";
+    input.addEventListener("change", () => toggleSelected(note.id));
+    const box = node("span", "check");
+    box.setAttribute("aria-hidden", "true");
+    select.append(input, box);
     actions.appendChild(select);
     if (note.trashed) {
       actions.append(makeIconAction("↩", "Restore", "restore"), makeIconAction("🗑", "Delete forever", "delete"));
@@ -978,7 +1089,14 @@
       elements.viewerHero.removeAttribute("src");
     }
 
-    const settled = note.trashed || note.archived;
+    const settled = isReadOnly(note);
+    elements.viewerEditBtn.classList.toggle("hidden", settled);
+    const notice = READ_ONLY_NOTICE[note.trashed ? "trashed" : "archived"];
+    elements.viewerShelfNotice.classList.toggle("hidden", !settled);
+    elements.viewerShelfNotice.classList.toggle("trashed", Boolean(note.trashed));
+    elements.viewerShelfNoticeIcon.textContent = notice.icon;
+    elements.viewerShelfNoticeTitle.textContent = notice.title;
+    elements.viewerShelfNoticeBody.textContent = notice.body;
     elements.viewerCompleteBtn.classList.toggle("hidden", settled);
     elements.viewerCompleteBtn.textContent = note.completedAt ? "↩" : "✓";
     elements.viewerCompleteBtn.title = note.completedAt ? "Mark active" : "Mark done";
@@ -990,8 +1108,11 @@
 
     elements.viewerBadges.innerHTML = "";
     renderReminderBadges(note, elements.viewerBadges);
-    if (note.importance && note.importance !== "DEFAULT") {
-      elements.viewerBadges.appendChild(node("span", "badge", note.importance));
+    if (IMPORTANCE_BADGES[note.importance]) {
+      elements.viewerBadges.appendChild(node("span", "badge", IMPORTANCE_BADGES[note.importance]));
+    }
+    if (VISIBILITY_BADGES[note.visibility]) {
+      elements.viewerBadges.appendChild(node("span", "badge", VISIBILITY_BADGES[note.visibility]));
     }
     (note.tags || []).forEach((tag) => elements.viewerBadges.appendChild(makeTagBadge(tag)));
 
@@ -1004,7 +1125,7 @@
       elements.viewerMarkdown.classList.remove("hidden");
       elements.viewerMarkdown.classList.toggle("muted", !note.body);
       if (note.body) {
-        elements.viewerMarkdown.innerHTML = MD.render(note.body, { interactiveTasks: !note.trashed });
+        elements.viewerMarkdown.innerHTML = MD.render(note.body, { interactiveTasks: !isReadOnly(note) });
       } else {
         elements.viewerMarkdown.textContent = "No content";
       }
@@ -1035,6 +1156,7 @@
       const checkbox = node("input");
       checkbox.type = "checkbox";
       checkbox.checked = Boolean(item.checked);
+      checkbox.disabled = isReadOnly(note);
       checkbox.addEventListener("change", () => toggleChecklistItem(note.id, item.id));
       main.append(checkbox, node("span", "", item.text));
       row.appendChild(main);
@@ -1059,6 +1181,7 @@
 
   // A `- [ ]` ticked in the rendered viewer edits the Markdown line itself, like on the phone.
   async function toggleBodyTask(note, lineIndex) {
+    if (isReadOnly(note)) return;
     const payload = Object.assign(payloadFromNote(note), { body: MD.toggleTaskLine(note.body, lineIndex) });
     const saved = await guarded(() => apiFetch(`/api/notes/${note.id}`, { method: "PUT", body: JSON.stringify(payload) }));
     if (saved) {
@@ -1145,6 +1268,7 @@
       colorIndex: appState.editingNote ? appState.editingNote.colorIndex || 0 : 0,
       tags: parseEditorTagsList(),
       importance: elements.editorImportance.value,
+      visibility: elements.editorVisibility.value,
       reminders,
       items,
     };
@@ -1159,6 +1283,8 @@
   }
 
   function openEditor(note, defaultKind = "NOTE") {
+    // The one gate for every way in (Edit button, the E key, ...): archived / trashed notes are viewed, not edited.
+    if (isReadOnly(note)) return;
     closeViewer();
     appState.editingNote = note;
     appState.editorKind = note ? note.kind : defaultKind;
@@ -1175,8 +1301,11 @@
     }
     elements.editorTitle.value = note ? note.title || "" : "";
     elements.editorBody.value = note ? note.body || "" : "";
+    liveEditor.setText(elements.editorBody.value);
     elements.editorTags.value = note && note.tags ? note.tags.join(", ") : "";
     elements.editorImportance.value = note ? note.importance || "DEFAULT" : "DEFAULT";
+    elements.editorVisibility.value = note ? note.visibility || "DEFAULT" : "DEFAULT";
+    syncVisibilityHint();
 
     syncEditorKindUi();
     syncEditorHeaderButtons();
@@ -1185,7 +1314,7 @@
     renderEditorTagSuggestions();
     elements.editorAttachmentsWrap.classList.toggle("hidden", !note || !(note.attachments || []).length);
     if (note) renderAttachmentLinks(note, elements.editorAttachments);
-    setMarkdownTab("write");
+    setMarkdownTab("live"); // editing opens on the live preview
 
     const isExisting = Boolean(note);
     elements.editorArchiveBtn.classList.toggle("hidden", !isExisting || note.trashed);
@@ -1210,6 +1339,12 @@
     closeEditor();
   }
 
+  // A Secret note vanishes from this page unless the phone's "Include locked & secret notes" is on, so
+  // say so before the user saves it away.
+  function syncVisibilityHint() {
+    elements.editorVisibilityHint.classList.toggle("hidden", elements.editorVisibility.value !== "SECRET");
+  }
+
   function syncEditorKindUi() {
     const isList = appState.editorKind === "LIST";
     elements.kindNoteBtn.classList.toggle("active", !isList);
@@ -1224,15 +1359,17 @@
     elements.editorStarBtn.textContent = appState.editorStarred ? "★" : "☆";
   }
 
+  // The note body has two ways to edit the same text: "live" (the formatted note, editable in place; the
+  // default) and "source" (the raw Markdown). Both surfaces always hold the same content.
   function setMarkdownTab(mode) {
-    const preview = mode === "preview";
-    elements.mdWriteTab.classList.toggle("active", !preview);
-    elements.mdPreviewTab.classList.toggle("active", preview);
-    elements.editorBody.classList.toggle("hidden", preview);
-    elements.editorPreview.classList.toggle("hidden", !preview);
-    if (preview) {
-      elements.editorPreview.innerHTML = MD.render(elements.editorBody.value);
-    }
+    const live = mode === "live";
+    appState.editorMode = live ? "live" : "source";
+    elements.mdLiveTab.classList.toggle("active", live);
+    elements.mdSourceTab.classList.toggle("active", !live);
+    elements.liveEditor.classList.toggle("hidden", !live);
+    elements.editorBody.classList.toggle("hidden", live);
+    if (live && liveEditor.getText() !== elements.editorBody.value) liveEditor.setText(elements.editorBody.value);
+    queueFormatSync();
   }
 
   // --- Reminders: up to 3 rows, each a time + a simple repeat. Rules the dropdown can't
@@ -1249,12 +1386,17 @@
       when.value = Number.isFinite(reminder.reminderAt) ? toDateTimeLocalValue(reminder.reminderAt) : "";
       when.addEventListener("change", () => {
         const picked = new Date(when.value).getTime();
+        // A plain Weekly/Monthly follows its date: carry it to the new day instead of keeping the old
+        // weekday / day of month the phone had written down. A custom rule keeps what it says.
+        if (reminder.recurrence && isSimpleRule(reminder.recurrence, anchorOf(reminder))) {
+          reminder.recurrence = { unit: reminder.recurrence.unit, interval: 1 };
+        }
         reminder.reminderAt = Number.isFinite(picked) ? picked : null;
         delete reminder.originalReminderAt; // an explicit new time replaces any snooze origin
       });
 
       const originalRule = reminder.recurrence || null;
-      const isCustom = Boolean(originalRule) && !isSimpleRule(originalRule);
+      const isCustom = Boolean(originalRule) && !isSimpleRule(originalRule, anchorOf(reminder));
       const repeat = node("select");
       REPEAT_PRESETS.forEach(([value, label]) => repeat.appendChild(new Option(label, value)));
       if (isCustom) repeat.appendChild(new Option("Custom — edit on phone", "CUSTOM"));
@@ -1702,23 +1844,192 @@
   }
 
   function insertIntoEditorBody(text, start, end) {
+    if (appState.editorMode === "live") {
+      liveEditor.replaceRange(start, end, text);
+      return;
+    }
     const field = elements.editorBody;
     field.focus();
     field.setSelectionRange(start, end);
     // execCommand keeps the browser's own Ctrl+Z history; setRangeText is the fallback.
-    if (!document.execCommand || !document.execCommand("insertText", false, text)) {
-      field.setRangeText(text, start, end, "end");
+    const done = document.execCommand && (text === "" ? start === end || document.execCommand("delete") : document.execCommand("insertText", false, text));
+    if (!done) field.setRangeText(text, start, end, "end");
+  }
+
+  // --- Formatting toolbar: the phone's buttons, in the phone's order, with its own icons. The logic
+  //     lives in mdformat.js (plain functions: text + selection in, text + selection out).
+
+  // [command, glyph, name, shortcut]. A lower-case glyph is a Material Symbols icon name; the rest is text.
+  const FORMAT_TOOLS = [
+    ["undo", "undo", "Undo", "Ctrl+Z"],
+    ["redo", "redo", "Redo", "Ctrl+Y"],
+    ["bold", "format_bold", "Bold", "Ctrl+B"],
+    ["italic", "format_italic", "Italic", "Ctrl+I"],
+    ["underline", "format_underlined", "Underline", "Ctrl+U"],
+    ["strike", "format_strikethrough", "Strikethrough"],
+    ["h1", "H1", "Heading 1"],
+    ["h2", "H2", "Heading 2"],
+    ["h3", "H3", "Heading 3"],
+    ["bullet", "format_list_bulleted", "Bulleted list"],
+    ["number", "format_list_numbered", "Numbered list"],
+    ["task", "checklist", "Checklist"],
+    ["quote", "format_quote", "Quote"],
+    ["code", "code", "Inline code"],
+    ["codeblock", "```", "Code block"],
+    ["link", "add_link", "Link", "Ctrl+K"],
+    ["date", "calendar_month", "Insert date"],
+  ];
+
+  function buildFormatBar() {
+    FORMAT_TOOLS.forEach(([command, glyph, name, shortcut]) => {
+      const button = node("button", "fmt-btn", glyph);
+      button.type = "button";
+      button.dataset.fmt = command;
+      button.title = shortcut ? `${name} (${shortcut})` : name;
+      button.setAttribute("aria-label", name);
+      if (/^[a-z_]+$/.test(glyph)) button.classList.add("symbol");
+      else if (glyph === "```") button.classList.add("mono");
+      elements.formatBar.appendChild(button);
+    });
+    // Parked right under the date button so the browser's calendar opens next to it.
+    elements.formatDate = node("input", "fmt-date-input");
+    elements.formatDate.type = "date";
+    elements.formatDate.tabIndex = -1;
+    elements.formatDate.setAttribute("aria-hidden", "true");
+    elements.formatBar.appendChild(elements.formatDate);
+  }
+
+  function editorTextState() {
+    if (appState.editorMode === "live") return liveEditor.getState();
+    const field = elements.editorBody;
+    return { text: field.value, start: field.selectionStart, end: field.selectionEnd };
+  }
+
+  // Applies a result. The live editor takes the whole state; the raw text box gets only the part of the
+  // text that changed, through the browser's own editing pipeline, so Ctrl+Z still undoes a formatting
+  // step and the scroll position stays put.
+  function writeFormatted(result) {
+    if (!result) return;
+    if (appState.editorMode === "live") {
+      liveEditor.applyState(result);
+      queueFormatSync();
+      return;
     }
+    const field = elements.editorBody;
+    const before = field.value;
+    const after = result.text;
+    const limit = Math.min(before.length, after.length);
+    let head = 0;
+    while (head < limit && before[head] === after[head]) head++;
+    let tail = 0;
+    while (tail < limit - head && before[before.length - 1 - tail] === after[after.length - 1 - tail]) tail++;
+    if (head + tail < Math.max(before.length, after.length)) {
+      insertIntoEditorBody(after.slice(head, after.length - tail), head, before.length - tail);
+    }
+    field.focus();
+    field.setSelectionRange(result.start, result.end);
+    queueFormatSync();
+  }
+
+  function insertDateChip(iso) {
+    const [year, month, day] = iso.split("-").map(Number);
+    const label = new Date(year, month - 1, day).toLocaleDateString(undefined, { dateStyle: "short" });
+    writeFormatted(MDFormat.apply("date", editorTextState(), { iso, label }));
+  }
+
+  function runFormat(command) {
+    const live = appState.editorMode === "live";
+    if (live) liveEditor.focus();
+    else elements.editorBody.focus();
+    if (command === "undo" || command === "redo") {
+      if (live) liveEditor[command]();
+      else document.execCommand(command);
+      queueFormatSync();
+      return;
+    }
+    const state = editorTextState();
+    if (command === "link") {
+      const existing = MDFormat.linkAt(state);
+      const url = window.prompt("Link address", existing ? existing.url : "https://");
+      if (url && url.trim()) writeFormatted(MDFormat.apply("link", state, { url }));
+      return;
+    }
+    if (command === "date") {
+      const picker = elements.formatDate;
+      const existing = MDFormat.dateAt(state);
+      picker.value = existing ? existing.iso : "";
+      picker.style.left = `${elements.formatBar.querySelector('[data-fmt="date"]').offsetLeft}px`;
+      try {
+        picker.showPicker();
+      } catch (error) {
+        const typed = window.prompt("Date (YYYY-MM-DD)", picker.value);
+        if (typed && /^\d{4}-\d{2}-\d{2}$/.test(typed.trim())) insertDateChip(typed.trim());
+      }
+      return;
+    }
+    writeFormatted(MDFormat.apply(command, state));
+  }
+
+  let liveEditor = null; // the live-preview editor (liveedit.js), created in wireEvents()
+
+  // Lights up the buttons that apply at the caret (bold inside bold text, "H2" on an H2 line, ...).
+  let formatSyncQueued = false;
+  function queueFormatSync() {
+    if (formatSyncQueued) return;
+    formatSyncQueued = true;
+    requestAnimationFrame(() => {
+      formatSyncQueued = false;
+      if (elements.editorBackdrop.classList.contains("hidden") || elements.noteBodyWrap.classList.contains("hidden")) return;
+      const on = MDFormat.active(editorTextState());
+      elements.formatBar.querySelectorAll(".fmt-btn").forEach((button) => {
+        const lit = Boolean(on[button.dataset.fmt]);
+        button.classList.toggle("active", lit);
+        button.setAttribute("aria-pressed", String(lit));
+      });
+    });
+  }
+
+  function wireFormatBar() {
+    buildFormatBar();
+    // Keep the text box focused (and its selection) while a button is pressed.
+    elements.formatBar.addEventListener("mousedown", (event) => {
+      if (event.target.closest(".fmt-btn")) event.preventDefault();
+    });
+    elements.formatBar.addEventListener("click", (event) => {
+      const button = event.target.closest(".fmt-btn");
+      if (button) runFormat(button.dataset.fmt);
+    });
+    elements.formatDate.addEventListener("change", () => {
+      if (elements.formatDate.value) insertDateChip(elements.formatDate.value);
+    });
+    // Both editing surfaces (live preview, raw Markdown) feed the toolbar state and take its shortcuts.
+    [elements.editorBody, elements.liveEditor].forEach((surface) => {
+      ["input", "keyup", "mouseup", "focus", "select"].forEach((name) => surface.addEventListener(name, queueFormatSync));
+      surface.addEventListener("keydown", (event) => {
+        if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+        const command = { b: "bold", i: "italic", u: "underline", k: "link" }[event.key.toLowerCase()];
+        if (!command) return;
+        event.preventDefault();
+        runFormat(command);
+      });
+    });
   }
 
   function handleEditorPaste(event) {
     const clipboard = event.clipboardData;
     const html = clipboard ? clipboard.getData("text/html") : "";
-    const field = elements.editorBody;
-    const { selectionStart: start, selectionEnd: end, value } = field;
-    if (!html || isInsideCode(value, start)) return; // nothing rich to convert: normal paste
     // The clipboard is only readable during this event, so take everything we need before awaiting.
-    const plain = clipboard.getData("text/plain");
+    const plain = clipboard ? clipboard.getData("text/plain") : "";
+    const { text: value, start, end } = editorTextState();
+    if (!html || isInsideCode(value, start)) {
+      // Nothing rich to convert. The raw text box pastes natively; the live editor must never receive
+      // HTML (it keeps one line element per Markdown line), so it gets the plain text.
+      if (appState.editorMode === "live") {
+        event.preventDefault();
+        if (plain) liveEditor.replaceRange(start, end, plain);
+      }
+      return;
+    }
     event.preventDefault();
     apiFetch("/api/convert/html", { method: "POST", body: JSON.stringify({ html }) })
       .then((result) => (result && result.markdown && result.markdown.trim() ? result.markdown : plain))
@@ -1800,12 +2111,9 @@
       loadNotes();
     });
 
-    [
-      [elements.filterPinnedBtn, "onlyPinned"],
-      [elements.filterPictureBtn, "onlyPicture"],
-      [elements.filterAttachmentBtn, "onlyAttachment"],
-    ].forEach(([btn, key]) => {
-      btn.addEventListener("click", () => {
+    elements.filterItems.forEach((item) => {
+      item.addEventListener("click", () => {
+        const key = NOTE_FILTERS[item.dataset.filter][0];
         appState[key] = !appState[key];
         saveViewPrefs();
         syncToolbarUi();
@@ -1813,18 +2121,7 @@
       });
     });
 
-    elements.clearFiltersBtn.addEventListener("click", () => {
-      appState.typeFilter = "ALL";
-      appState.onlyPinned = false;
-      appState.onlyPicture = false;
-      appState.onlyAttachment = false;
-      appState.selectedTag = "";
-      saveViewPrefs();
-      syncToolbarUi();
-      renderTags();
-      renderNotes();
-      refreshViewer();
-    });
+    elements.clearFiltersBtn.addEventListener("click", clearAllFilters);
 
     elements.emptyTrashBtn.addEventListener("click", async () => {
       if (!confirm("Permanently delete all notes in Trash?")) return;
@@ -1869,9 +2166,19 @@
       appState.editorStarred = !appState.editorStarred;
       syncEditorHeaderButtons();
     });
+    liveEditor = LiveEdit.create(elements.liveEditor, {
+      placeholder: elements.liveEditor.dataset.placeholder,
+      // The raw text box mirrors the live text, so saving / dirty-checking only ever read the text box.
+      onChange: (text) => {
+        elements.editorBody.value = text;
+      },
+      onSelect: queueFormatSync,
+    });
     elements.editorBody.addEventListener("paste", handleEditorPaste);
-    elements.mdWriteTab.addEventListener("click", () => setMarkdownTab("write"));
-    elements.mdPreviewTab.addEventListener("click", () => setMarkdownTab("preview"));
+    elements.liveEditor.addEventListener("paste", handleEditorPaste);
+    wireFormatBar();
+    elements.mdLiveTab.addEventListener("click", () => setMarkdownTab("live"));
+    elements.mdSourceTab.addEventListener("click", () => setMarkdownTab("source"));
     elements.addChecklistItemBtn.addEventListener("click", () => {
       // A new item is unticked, so it goes at the end of the to-do part (above the completed ones).
       const insertAt = orderChecklist(appState.editorItems).active.length;
@@ -1888,6 +2195,7 @@
       renderEditorReminders();
     });
     elements.editorTags.addEventListener("input", renderEditorTagSuggestions);
+    elements.editorVisibility.addEventListener("change", syncVisibilityHint);
     elements.editorCloseBtn.addEventListener("click", requestCloseEditor);
     elements.editorCancelBtn.addEventListener("click", requestCloseEditor);
     elements.editorSaveBtn.addEventListener("click", saveEditor);
@@ -1913,7 +2221,9 @@
     document.addEventListener("keydown", (event) => {
       const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
       if (!elements.editorBackdrop.classList.contains("hidden")) {
-        if (event.key === "Escape") requestCloseEditor();
+        // Escape belongs to an open dropdown first (it closes the list, not the whole editor).
+        const inDropdown = event.target.closest && event.target.closest("select");
+        if (event.key === "Escape" && !inDropdown) requestCloseEditor();
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
           saveEditor();

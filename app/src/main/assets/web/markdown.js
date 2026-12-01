@@ -1,24 +1,16 @@
 /*
- * Markdown for the web companion. Mirrors the phone's syntax (ui/common/MarkdownSyntax.kt) so a
- * note reads the same in the browser: headings 1-3, `- [ ]` tasks, bullets, numbered lists,
- * quotes, `---` rules, ``` fences, and inline code / underline / strikethrough / bold / italic /
- * links / `[text](date:YYYY-MM-DD)` date chips.
+ * Markdown for the web companion's viewer and cards. What a line IS and where every inline span starts and
+ * ends comes from mdsyntax.js, the phone's own parser ported line for line, so a note reads the same in the
+ * browser as on the phone: headings 1-3, `- [ ]` tasks, bullets, numbered lists, quotes, `---` rules, ``` fences,
+ * and inline code / underline / strikethrough / bold / italic (nested the way the phone nests them) / links /
+ * `[text](date:YYYY-MM-DD)` date chips.
  *
  * Everything is HTML-escaped before any tag is produced, and only http(s)/mailto links are emitted,
  * so note text can never inject markup.
  */
 (() => {
-  const HEADING = /^(#{1,3})\s+(.*)$/;
-  const CHECKLIST = /^(\s*)- \[([ xX])\]\s+(.*)$/;
-  const BULLET = /^(\s*)[-*+]\s+(.*)$/;
-  const NUMBERED = /^(\s*)(\d+)[.)]\s+(.*)$/;
-  const QUOTE = /^\s*>\s?(.*)$/;
-  const RULE = /^ {0,3}-{3,}[ \t]*$/;
-  const FENCE = /^\s*```\s*$/;
-  const LINK = /\[([^\]\r\n]+)\]\(([^)\r\n]+)\)/g;
-  const DATE_TARGET = /^date:(\d{4})-(\d{2})-(\d{2})$/;
+  const S = window.MDSyntax;
   const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i;
-  const STASH = /\u0000(\d+)\u0000/g;
 
   function escapeHtml(raw) {
     return String(raw)
@@ -28,11 +20,15 @@
       .replace(/"/g, "&quot;");
   }
 
-  function formatDateChip(year, month, day) {
-    const date = new Date(Number(year), Number(month) - 1, Number(day));
+  // "2026-12-05" -> the browser's short local date, or null when it isn't a real date.
+  function formatDateChip(iso) {
+    const [year, month, day] = iso.split("-").map(Number);
+    const date = new Date(year, month - 1, day);
     if (Number.isNaN(date.getTime())) return null;
     return date.toLocaleDateString(undefined, { dateStyle: "short" });
   }
+
+  const dateOf = (span) => span.url.trim().slice(S.DATE_SCHEME.length);
 
   // Returns a safe href for a link target, or null when it must not become a link.
   // Like the phone, a scheme-less target gets https://; anything else (javascript:, data:, ...) is dropped.
@@ -44,33 +40,33 @@
   }
 
   function renderInline(text) {
-    const stash = [];
-    const keep = (html) => `\u0000${stash.push(html) - 1}\u0000`;
-
-    // Code spans first, so nothing inside them is treated as markup.
-    let working = String(text).replace(/`([^`]+)`/g, (_m, code) => keep(`<code>${escapeHtml(code)}</code>`));
-    working = escapeHtml(working);
-
-    working = working.replace(LINK, (_m, label, target) => {
-      const dateMatch = DATE_TARGET.exec(target);
-      if (dateMatch) {
-        const chip = formatDateChip(dateMatch[1], dateMatch[2], dateMatch[3]);
-        return keep(`<span class="date-chip">${chip || label}</span>`);
-      }
-      // `target` is already escaped; &amp; etc. are valid inside an href attribute.
-      const href = safeHref(target.replace(/&amp;/g, "&"));
-      if (!href) return label;
-      return keep(`<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`);
+    const spans = S.parseInline(text);
+    if (!spans.length) return escapeHtml(text);
+    return S.renderInline(text, spans, {
+      text: escapeHtml,
+      code: (_span, content) => `<code>${escapeHtml(content)}</code>`,
+      wrap: (span, inner) => {
+        switch (span.kind) {
+          case "Bold":
+            return `<strong>${inner}</strong>`;
+          case "Italic":
+            return `<em>${inner}</em>`;
+          case "BoldItalic":
+            return `<strong><em>${inner}</em></strong>`;
+          case "Underline":
+            return `<u>${inner}</u>`;
+          case "Strikethrough":
+            return `<del>${inner}</del>`;
+          case "Date":
+            return `<span class="date-chip">${formatDateChip(dateOf(span)) || inner}</span>`;
+          default: {
+            // Link
+            const href = safeHref(span.url);
+            return href ? `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${inner}</a>` : inner;
+          }
+        }
+      },
     });
-
-    working = working
-      .replace(/&lt;u&gt;([\s\S]*?)&lt;\/u&gt;/g, "<u>$1</u>")
-      .replace(/~~(?=\S)([^~\n]*?\S)~~/g, "<del>$1</del>")
-      .replace(/\*\*\*(?=\S)([^*\n]*?\S)\*\*\*/g, "<strong><em>$1</em></strong>")
-      .replace(/\*\*(?=\S)([^*\n]*?\S)\*\*/g, "<strong>$1</strong>")
-      .replace(/\*(?=\S)([^*\n]*?\S)\*/g, "<em>$1</em>");
-
-    return working.replace(STASH, (_m, index) => stash[Number(index)]);
   }
 
   function indentClass(whitespace) {
@@ -78,13 +74,15 @@
     return ` md-indent-${Math.min(2, Math.floor(width / 2))}`;
   }
 
+  const normalize = (source) => String(source || "").replace(/\r\n?/g, "\n");
+
   /**
    * @param {string} source
    * @param {{interactiveTasks?: boolean}} [options] tasks get live checkboxes (tagged with their
    *   source line so the caller can flip them with toggleTaskLine) instead of disabled ones.
    */
   function render(source, options = {}) {
-    const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+    const text = normalize(source);
     const html = [];
     let fence = null; // array of raw lines while inside ```
     let quote = null; // array of raw lines while inside a > block
@@ -96,8 +94,11 @@
       quote = null;
     };
 
-    lines.forEach((line, lineIndex) => {
-      if (FENCE.test(line)) {
+    S.parseLines(text).forEach((line, lineIndex) => {
+      const raw = text.slice(line.start, line.end);
+      const content = text.slice(line.contentStart, line.end);
+
+      if (line.kind === "CodeFence") {
         flushQuote();
         if (fence) {
           html.push(`<pre class="md-code"><code>${escapeHtml(fence.join("\n"))}</code></pre>`);
@@ -108,51 +109,49 @@
         lastWasGap = false;
         return;
       }
-      if (fence) {
-        fence.push(line);
+      if (line.kind === "Code") {
+        if (fence) fence.push(raw);
         return;
       }
-
-      const quoteMatch = QUOTE.exec(line);
-      if (quoteMatch) {
+      if (line.kind === "Quote") {
         quote = quote || [];
-        quote.push(quoteMatch[1]);
+        quote.push(content);
         lastWasGap = false;
         return;
       }
       flushQuote();
 
-      let match;
-      if (!line.trim()) {
+      if (!raw.trim()) {
         if (!lastWasGap) html.push('<div class="md-gap"></div>');
         lastWasGap = true;
         return;
       }
       lastWasGap = false;
 
-      if (RULE.test(line)) {
-        html.push('<hr class="md-rule">');
-      } else if ((match = HEADING.exec(line))) {
-        const level = match[1].length;
-        html.push(`<h${level}>${renderInline(match[2])}</h${level}>`);
-      } else if ((match = CHECKLIST.exec(line))) {
-        const checked = match[2].toLowerCase() === "x";
-        const disabled = options.interactiveTasks ? "" : " disabled";
-        html.push(
-          `<div class="md-li md-task${checked ? " md-done" : ""}${indentClass(match[1])}">` +
-            `<input type="checkbox" data-md-line="${lineIndex}"${checked ? " checked" : ""}${disabled}>` +
-            `<span>${renderInline(match[3])}</span></div>`,
-        );
-      } else if ((match = BULLET.exec(line))) {
-        html.push(
-          `<div class="md-li${indentClass(match[1])}"><span class="md-marker">&bull;</span><span>${renderInline(match[2])}</span></div>`,
-        );
-      } else if ((match = NUMBERED.exec(line))) {
-        html.push(
-          `<div class="md-li${indentClass(match[1])}"><span class="md-marker">${escapeHtml(match[2])}.</span><span>${renderInline(match[3])}</span></div>`,
-        );
-      } else {
-        html.push(`<div class="md-p">${renderInline(line)}</div>`);
+      switch (line.kind) {
+        case "Rule":
+          html.push('<hr class="md-rule">');
+          break;
+        case "Heading":
+          html.push(`<h${line.headingLevel}>${renderInline(content)}</h${line.headingLevel}>`);
+          break;
+        case "Checklist": {
+          const disabled = options.interactiveTasks ? "" : " disabled";
+          html.push(
+            `<div class="md-li md-task${line.checked ? " md-done" : ""}${indentClass(line.indent)}">` +
+              `<input type="checkbox" data-md-line="${lineIndex}"${line.checked ? " checked" : ""}${disabled}>` +
+              `<span>${renderInline(content)}</span></div>`,
+          );
+          break;
+        }
+        case "Bullet":
+          html.push(`<div class="md-li${indentClass(line.indent)}"><span class="md-marker">&bull;</span><span>${renderInline(content)}</span></div>`);
+          break;
+        case "Numbered":
+          html.push(`<div class="md-li${indentClass(line.indent)}"><span class="md-marker">${escapeHtml(line.number)}.</span><span>${renderInline(content)}</span></div>`);
+          break;
+        default:
+          html.push(`<div class="md-p">${renderInline(raw)}</div>`);
       }
     });
 
@@ -164,52 +163,51 @@
 
   // Flips the `- [ ]` / `- [x]` marker on one source line; returns the new source.
   function toggleTaskLine(source, lineIndex) {
-    const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+    const lines = normalize(source).split("\n");
     const line = lines[lineIndex];
     if (line === undefined) return source;
     lines[lineIndex] = line.replace(/^(\s*- \[)([ xX])(\])/, (_m, open, mark, close) => `${open}${mark === " " ? "x" : " "}${close}`);
     return lines.join("\n");
   }
 
+  // One line's text with every marker removed (a date chip shows as its short date, like the viewer).
   function stripInline(text) {
-    return text
-      .replace(LINK, (_m, label, target) => {
-        const dateMatch = DATE_TARGET.exec(target);
-        return (dateMatch && formatDateChip(dateMatch[1], dateMatch[2], dateMatch[3])) || label;
-      })
-      .replace(/`([^`]+)`/g, "$1")
-      .replace(/<\/?u>/g, "")
-      .replace(/~~(?=\S)([^~\n]*?\S)~~/g, "$1")
-      .replace(/\*{1,3}(?=\S)([^*\n]*?\S)\*{1,3}/g, "$1");
+    const spans = S.parseInline(text);
+    if (!spans.length) return text;
+    return S.renderInline(text, spans, {
+      text: (raw) => raw,
+      code: (_span, content) => content,
+      wrap: (span, inner) => (span.kind === "Date" ? formatDateChip(dateOf(span)) || inner : inner),
+    });
   }
 
   // Plain-text preview for cards: the same blocks as render(), minus the syntax characters.
   function plainSnippet(source, maxChars = 320) {
-    const lines = String(source || "").replace(/\r\n?/g, "\n").split("\n");
+    const text = normalize(source);
     const out = [];
-    let inFence = false;
-    for (const line of lines) {
-      if (FENCE.test(line)) {
-        inFence = !inFence;
-        continue;
-      }
-      if (inFence) {
-        out.push(line);
-      } else if (RULE.test(line) || !line.trim()) {
+    for (const line of S.parseLines(text)) {
+      const raw = text.slice(line.start, line.end);
+      const content = text.slice(line.contentStart, line.end);
+      if (line.kind === "CodeFence") continue;
+      if (line.kind === "Code") {
+        out.push(raw);
+      } else if (line.kind === "Rule" || !raw.trim()) {
         if (out.length && out[out.length - 1] !== "") out.push("");
+      } else if (line.kind === "Heading" || line.kind === "Quote") {
+        out.push(stripInline(content));
+      } else if (line.kind === "Checklist") {
+        out.push(`${line.checked ? "☑" : "☐"} ${stripInline(content)}`);
+      } else if (line.kind === "Bullet") {
+        out.push(`• ${stripInline(content)}`);
+      } else if (line.kind === "Numbered") {
+        out.push(`${line.number}. ${stripInline(content)}`);
       } else {
-        let match;
-        if ((match = HEADING.exec(line))) out.push(stripInline(match[2]));
-        else if ((match = CHECKLIST.exec(line))) out.push(`${match[2].toLowerCase() === "x" ? "☑" : "☐"} ${stripInline(match[3])}`);
-        else if ((match = BULLET.exec(line))) out.push(`• ${stripInline(match[2])}`);
-        else if ((match = NUMBERED.exec(line))) out.push(`${match[2]}. ${stripInline(match[3])}`);
-        else if ((match = QUOTE.exec(line))) out.push(stripInline(match[1]));
-        else out.push(stripInline(line));
+        out.push(stripInline(raw));
       }
       if (out.join("\n").length > maxChars * 2) break;
     }
-    const text = out.join("\n").trim();
-    return text.length > maxChars ? `${text.slice(0, maxChars).trimEnd()}…` : text;
+    const snippet = out.join("\n").trim();
+    return snippet.length > maxChars ? `${snippet.slice(0, maxChars).trimEnd()}…` : snippet;
   }
 
   window.RememberMarkdown = { render, plainSnippet, toggleTaskLine };

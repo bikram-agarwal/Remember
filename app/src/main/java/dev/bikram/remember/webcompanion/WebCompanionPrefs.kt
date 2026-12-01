@@ -19,7 +19,7 @@ data class WebCompanionPrefsState(
     val port: Int = DEFAULT_WEB_COMPANION_PORT,
     val pin: String = "",
     val sessionToken: String = "",
-    val includeLockedNotes: Boolean = false,
+    val includeSecretNotes: Boolean = false,
     /** True from the moment the user turns the server on until they turn it off; drives auto-start at launch. */
     val shouldRun: Boolean = false,
 )
@@ -33,7 +33,8 @@ class WebCompanionPrefs(
         val PORT = intPreferencesKey("web_companion_port")
         val PIN = stringPreferencesKey("web_companion_pin")
         val SESSION_TOKEN = stringPreferencesKey("web_companion_session_token")
-        val INCLUDE_LOCKED = booleanPreferencesKey("web_companion_include_locked")
+        // The stored name predates the "secret notes" wording; kept so the saved choice carries over.
+        val INCLUDE_SECRET = booleanPreferencesKey("web_companion_include_locked")
         val SHOULD_RUN = booleanPreferencesKey("web_companion_should_run")
     }
 
@@ -43,7 +44,7 @@ class WebCompanionPrefs(
                 port = (prefs[Keys.PORT] ?: DEFAULT_WEB_COMPANION_PORT).coerceIn(MIN_WEB_COMPANION_PORT, MAX_WEB_COMPANION_PORT),
                 pin = prefs[Keys.PIN].orEmpty(),
                 sessionToken = prefs[Keys.SESSION_TOKEN].orEmpty(),
-                includeLockedNotes = prefs[Keys.INCLUDE_LOCKED] ?: false,
+                includeSecretNotes = prefs[Keys.INCLUDE_SECRET] ?: false,
                 shouldRun = prefs[Keys.SHOULD_RUN] ?: false,
             )
         }
@@ -94,9 +95,9 @@ class WebCompanionPrefs(
         }
     }
 
-    suspend fun setIncludeLockedNotes(include: Boolean) {
+    suspend fun setIncludeSecretNotes(include: Boolean) {
         context.webCompanionDataStore.edit { mutable ->
-            mutable[Keys.INCLUDE_LOCKED] = include
+            mutable[Keys.INCLUDE_SECRET] = include
         }
     }
 

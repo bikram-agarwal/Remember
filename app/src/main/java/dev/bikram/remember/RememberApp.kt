@@ -119,7 +119,7 @@ class RememberApp :
             }
         }
         RememberTrashSweepWork.ensureScheduled(this)
-        // Bring the PC web access server back if the user had it on (see WebCompanionController).
+        // Bring the Web app server back if the user had it on (see WebCompanionController).
         webCompanionController.restoreIfEnabled()
     }
 

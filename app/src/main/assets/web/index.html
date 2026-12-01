@@ -27,7 +27,7 @@
     <div class="auth-card">
       <img src="/icon.png" alt="Remember" class="auth-logo" />
       <h1>Remember</h1>
-      <p class="auth-subtitle">Enter the 6-digit pairing PIN shown in <strong>Settings &rarr; PC web access</strong> on your phone.</p>
+      <p class="auth-subtitle">Enter the 6-digit pairing PIN shown in <strong>Settings &rarr; Web app</strong> on your phone.</p>
       <form id="auth-form" class="auth-form">
         <input
           id="pin-input"
@@ -58,18 +58,11 @@
         </div>
       </div>
 
-      <nav class="nav-list" aria-label="Shelves">
+      <!-- Where you are looking: one at a time. -->
+      <nav class="nav-list" aria-label="Places">
         <button class="nav-item active" data-shelf="active">
           <span class="nav-icon">&#128221;</span>
           <span>Notes</span>
-        </button>
-        <button class="nav-item" data-shelf="starred">
-          <span class="nav-icon">&#11088;</span>
-          <span>Starred</span>
-        </button>
-        <button class="nav-item" data-shelf="reminders">
-          <span class="nav-icon">&#9200;</span>
-          <span>Reminders</span>
         </button>
         <button class="nav-item" data-shelf="archived">
           <span class="nav-icon">&#128230;</span>
@@ -81,9 +74,47 @@
         </button>
       </nav>
 
+      <!-- Which notes to show: any number at once, and a note must match all that are on. Same five filters
+           and wording as the phone's "Others" menu (the order is deliberate: Pinned and Starred first). -->
+      <div class="sidebar-section sidebar-filters">
+        <div class="sidebar-heading-row">
+          <div class="sidebar-heading" id="filters-heading">Filters</div>
+          <button id="clear-filters-btn" type="button" class="link-btn hidden" title="Clear every filter, the type and the tag">Clear</button>
+        </div>
+        <div class="filter-list" role="group" aria-labelledby="filters-heading">
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="pinned">
+            <span class="nav-icon">&#128204;</span>
+            <span>Pinned</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="starred">
+            <span class="nav-icon">&#11088;</span>
+            <span>Starred</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="reminder">
+            <span class="nav-icon">&#9200;</span>
+            <span>Has reminder</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="picture">
+            <span class="nav-icon">&#128444;</span>
+            <span>Has picture</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="attachment">
+            <span class="nav-icon">&#128206;</span>
+            <span>Has attachment</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tags work like Filters: tick as many as you like, and a note must carry every ticked tag (the phone's
+           rule). The rows are drawn by renderTags(). -->
       <div class="sidebar-section">
-        <div class="sidebar-heading">Tags</div>
-        <div id="tag-list" class="tag-list"></div>
+        <div class="sidebar-heading" id="tags-heading">Tags</div>
+        <div id="tag-list" class="filter-list" role="group" aria-labelledby="tags-heading"></div>
       </div>
 
       <div class="sidebar-footer">
@@ -160,13 +191,6 @@
           </label>
           <button id="sort-dir-btn" type="button" class="chip-btn" title="Toggle sort direction" aria-label="Toggle sort direction">&#8593;</button>
         </div>
-
-        <div class="others-group" role="group" aria-label="Other filters">
-          <button type="button" class="chip-btn" id="filter-pinned-btn" title="Only pinned notes">&#128204; Pinned</button>
-          <button type="button" class="chip-btn" id="filter-picture-btn" title="Only notes with cover image">&#128444; Picture</button>
-          <button type="button" class="chip-btn" id="filter-attachment-btn" title="Only notes with attachments">&#128206; Attachment</button>
-          <button type="button" class="btn btn-text btn-sm hidden" id="clear-filters-btn">Clear filters</button>
-        </div>
       </div>
 
       <section id="notes-container" class="notes-container"></section>
@@ -190,6 +214,14 @@
         <img id="viewer-hero" class="viewer-hero hidden" alt="" />
         <h2 id="viewer-title" class="viewer-title"></h2>
         <div id="viewer-badges" class="note-badges"></div>
+        <!-- Archived / trashed notes are read-only, like on the phone; this says why and what to do. -->
+        <div id="viewer-shelf-notice" class="shelf-notice hidden" role="status">
+          <span id="viewer-shelf-notice-icon" class="shelf-notice-icon" aria-hidden="true"></span>
+          <div>
+            <div id="viewer-shelf-notice-title" class="shelf-notice-title"></div>
+            <div id="viewer-shelf-notice-body" class="shelf-notice-body"></div>
+          </div>
+        </div>
         <div id="viewer-markdown" class="viewer-markdown hidden"></div>
         <div id="viewer-checklist" class="viewer-checklist hidden"></div>
         <div id="viewer-attachments-wrap" class="meta-field hidden">
@@ -232,11 +264,14 @@
 
         <div id="note-body-wrap" class="note-body-wrap">
           <div class="md-toolbar">
-            <button id="md-write-tab" type="button" class="pill-tab active">Write</button>
-            <button id="md-preview-tab" type="button" class="pill-tab">Preview</button>
+            <button id="md-live-tab" type="button" class="pill-tab active">Live preview</button>
+            <button id="md-source-tab" type="button" class="pill-tab">Markdown</button>
           </div>
-          <textarea id="editor-body" class="editor-textarea" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
-          <div id="editor-preview" class="editor-preview viewer-markdown hidden"></div>
+          <div id="format-bar" class="format-bar" role="toolbar" aria-label="Formatting"></div>
+          <!-- Live preview (the default): the note as it will look, editable in place. The textarea is the
+               same text as raw Markdown; the two always hold the same content. -->
+          <div id="live-editor" class="live-editor" spellcheck="true" data-placeholder="Write your note (Markdown supported)…"></div>
+          <textarea id="editor-body" class="editor-textarea hidden" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
         </div>
 
         <div id="list-items-wrap" class="list-items-wrap hidden">
@@ -256,15 +291,34 @@
           </div>
         </div>
 
-        <label class="meta-field">
-          <span>Importance</span>
-          <select id="editor-importance">
-            <option value="LOW">Low</option>
-            <option value="DEFAULT">Default</option>
-            <option value="HIGH">High</option>
-            <option value="CRITICAL">Critical (repeats every 15m)</option>
-          </select>
-        </label>
+        <div class="editor-meta-grid">
+          <label class="meta-field">
+            <span>Importance</span>
+            <!-- Same names and descriptions as the phone. Where the browser supports customisable selects
+                 (Chromium 135+) each item is two lines and the closed box shows just the name; elsewhere
+                 the markup collapses to a one-line "Name — description". -->
+            <select id="editor-importance">
+              <button><selectedcontent></selectedcontent></button>
+              <option value="LOW"><span class="opt-text"><span class="opt-label">Low</span><span class="opt-sep"> — </span><span class="opt-desc">Silent. No status bar icon or vibration.</span></span></option>
+              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Standard sound and vibration.</span></span></option>
+              <option value="HIGH"><span class="opt-text"><span class="opt-label">High</span><span class="opt-sep"> — </span><span class="opt-desc">Pops up on screen as a heads-up alert. Treated as alarm.</span></span></option>
+              <option value="CRITICAL"><span class="opt-text"><span class="opt-label">Critical</span><span class="opt-sep"> — </span><span class="opt-desc">Rings like an alarm, even on silent, then again every 15 minutes until marked done.</span></span></option>
+            </select>
+          </label>
+
+          <label class="meta-field">
+            <span>Visibility</span>
+            <select id="editor-visibility">
+              <button><selectedcontent></selectedcontent></button>
+              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Show title and content.</span></span></option>
+              <option value="PRIVATE"><span class="opt-text"><span class="opt-label">Private</span><span class="opt-sep"> — </span><span class="opt-desc">Show title, redact content.</span></span></option>
+              <option value="SECRET"><span class="opt-text"><span class="opt-label">Secret</span><span class="opt-sep"> — </span><span class="opt-desc">Redact all info. Don't show in widgets.</span></span></option>
+            </select>
+          </label>
+        </div>
+        <p id="editor-visibility-hint" class="field-hint hidden">
+          Secret notes only show on this page while “Include secret notes” is on in the phone's web companion settings.
+        </p>
 
         <div class="meta-field">
           <label for="editor-tags">Tags (click existing or type comma-separated)</label>
@@ -296,7 +350,11 @@
   <div id="alert-stack" class="alert-stack" role="region" aria-label="Due reminders"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
+  <script src="/mdsyntax.js"></script>
+  <script src="/mdinline.js"></script>
   <script src="/markdown.js"></script>
+  <script src="/mdformat.js"></script>
+  <script src="/liveedit.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

@@ -73,6 +73,27 @@ class WebCompanionApiRoutesTest {
         }
 
     @Test
+    fun `saving can change the visibility and leaving it out keeps it`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            harness.put(1, """{"kind":"NOTE","title":"a","body":"","visibility":"PRIVATE"}""")
+            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+
+            harness.put(1, """{"kind":"NOTE","title":"b","body":""}""")
+            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+
+            harness.put(1, """{"kind":"NOTE","title":"c","body":"","visibility":"nonsense"}""")
+            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+
+            // Secret goes through, after which this browser (locked notes off) no longer sees the note.
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"d","body":"","visibility":"SECRET"}""").statusCode)
+            assertEquals(Visibility.SECRET, harness.store.notes.getValue(1).visibility)
+            assertEquals(404, harness.get("/api/notes/1").statusCode)
+        }
+
+    @Test
     fun `saving a stale copy is rejected but a current one goes through`() =
         runBlocking {
             val harness = Harness()
@@ -84,6 +105,34 @@ class WebCompanionApiRoutesTest {
 
             val current = harness.put(1, """{"kind":"NOTE","title":"mine","baseUpdatedAt":5000}""")
             assertEquals(200, current.statusCode)
+            assertEquals("mine", harness.store.notes.getValue(1).title)
+        }
+
+    @Test
+    fun `archived and trashed notes are read-only like on the phone, and unarchiving reopens them`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1, archived = true))
+            harness.store.put(note(2, trashed = true))
+            harness.store.put(note(3, kind = NoteKind.LIST, archived = true))
+            harness.store.putItem(item(10, noteId = 3, sortOrder = 1.0))
+
+            val archived = harness.put(1, """{"kind":"NOTE","title":"mine","body":"x"}""")
+            assertEquals(403, archived.statusCode)
+            assertTrue(archived.text().contains("Unarchive"))
+            val trashed = harness.put(2, """{"kind":"NOTE","title":"mine","body":"x"}""")
+            assertEquals(403, trashed.statusCode)
+            assertTrue(trashed.text().contains("Restore"))
+            assertEquals("t1", harness.store.notes.getValue(1).title)
+            assertEquals("t2", harness.store.notes.getValue(2).title)
+
+            // Ticking a checklist row is a content change too.
+            assertEquals(403, harness.post("/api/notes/3/checklist/10/toggle", "{}").statusCode)
+            assertEquals(listOf(false), harness.store.itemStates())
+
+            // The way back stays open (moving between shelves is not an edit), and then saving works again.
+            assertEquals(200, harness.post("/api/notes/batch", """{"ids":[1],"action":"unarchive"}""").statusCode)
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"mine","body":"x"}""").statusCode)
             assertEquals("mine", harness.store.notes.getValue(1).title)
         }
 
@@ -310,7 +359,7 @@ class WebCompanionApiRoutesTest {
         private val api =
             WebCompanionApi(
                 noteRepository = repository,
-                credentialsProvider = { WebCompanionPrefsState(pin = "123456", sessionToken = TOKEN, includeLockedNotes = false) },
+                credentialsProvider = { WebCompanionPrefsState(pin = "123456", sessionToken = TOKEN, includeSecretNotes = false) },
                 assetReader = { null },
                 mediaReader = { null },
                 accentProvider = { accent },

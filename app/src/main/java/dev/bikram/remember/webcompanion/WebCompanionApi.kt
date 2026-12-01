@@ -172,6 +172,8 @@ data class WebSaveNoteRequest(
     val colorIndex: Int = 0,
     val tags: List<String> = emptyList(),
     val importance: String = Importance.DEFAULT.name,
+    /** DEFAULT / PRIVATE / SECRET; `null` (or anything unknown) keeps the note's current visibility. */
+    val visibility: String? = null,
     val reminders: List<WebReminderDto>? = null,
     val items: List<WebChecklistItemDto> = emptyList(),
     /** The note's `updatedAt` as the browser last saw it; a mismatch means the phone changed it since. */
@@ -355,7 +357,7 @@ class WebCompanionApi(
     private suspend fun handleListNotes(request: HttpRequest): HttpResponse {
         val shelf = request.queryParams["shelf"]?.lowercase(Locale.ROOT) ?: "active"
         val query = request.queryParams["q"]?.trim().orEmpty()
-        val includeLocked = credentialsProvider().includeLockedNotes
+        val includeSecret = credentialsProvider().includeSecretNotes
 
         val rawNotes =
             when (shelf) {
@@ -380,7 +382,7 @@ class WebCompanionApi(
             }
 
         val accessibleNotes =
-            rawNotes.filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
+            rawNotes.filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeSecret) }
         val baseViewOptions = viewOptionsProvider()
         val effectiveViewOptions =
             baseViewOptions.copy(
@@ -408,7 +410,7 @@ class WebCompanionApi(
 
         val tags =
             visibleTagSuggestions(
-                includeLocked = includeLocked,
+                includeSecret = includeSecret,
                 // The unfiltered active shelf is already in hand; otherwise it is fetched on demand.
                 activeNotes = rawNotes.takeIf { shelf == "active" && query.isEmpty() },
             )
@@ -462,14 +464,14 @@ class WebCompanionApi(
      * see (locked/secret ones), so the sidebar cannot leak the names of hidden notes' tags.
      */
     private suspend fun visibleTagSuggestions(
-        includeLocked: Boolean,
+        includeSecret: Boolean,
         activeNotes: List<NoteWithItems>?,
     ): List<String> {
         val suggestions = noteRepository.observeActiveTagSuggestions().first()
-        if (includeLocked) return suggestions
+        if (includeSecret) return suggestions
         val tagsOnVisibleNotes =
             (activeNotes ?: noteRepository.observeActive().first())
-                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked = false) }
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeSecret = false) }
                 .flatMap { noteWithItems -> noteWithItems.note.tags }
                 .map(::normalizeTagName)
                 .toSet()
@@ -551,12 +553,12 @@ class WebCompanionApi(
         val body =
             runCatching { json.decodeFromString<WebBatchRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
-        val includeLocked = credentialsProvider().includeLockedNotes
+        val includeSecret = credentialsProvider().includeSecretNotes
         val notes =
             body.ids
                 .distinct()
                 .mapNotNull { id -> noteRepository.get(id) }
-                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeSecret) }
         val ids = notes.map { noteWithItems -> noteWithItems.note.id }
 
         fun idsWhere(predicate: (NoteEntity) -> Boolean): List<Long> =
@@ -624,12 +626,12 @@ class WebCompanionApi(
 
     /** Empties the trash, but only the notes this browser is allowed to see, never hidden locked ones. */
     private suspend fun handleEmptyTrash(): HttpResponse {
-        val includeLocked = credentialsProvider().includeLockedNotes
+        val includeSecret = credentialsProvider().includeSecretNotes
         val ids =
             noteRepository
                 .observeTrashed()
                 .first()
-                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeLocked) }
+                .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeSecret) }
                 .map { noteWithItems -> noteWithItems.note.id }
         noteRepository.deleteForever(ids)
         return HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true)))
@@ -643,14 +645,14 @@ class WebCompanionApi(
         val noteId = segments.firstOrNull()?.toLongOrNull() ?: return HttpResponse.error(400, "Invalid note id")
         val existing = noteRepository.get(noteId)
         // A hidden (locked/secret) note answers exactly like a missing one, so ids can't be probed.
-        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeSecretNotes)) {
             return HttpResponse.error(404, "Note not found")
         }
 
         if (segments.size == 1) {
             return when (request.method) {
                 "GET" -> HttpResponse.json(json.encodeToString(existing.toDto()))
-                "PUT" -> handleUpdateNote(request, existing)
+                "PUT" -> readOnlyRefusal(existing) ?: handleUpdateNote(request, existing)
                 "DELETE" -> {
                     noteRepository.deleteForever(noteId)
                     HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
@@ -683,12 +685,26 @@ class WebCompanionApi(
                 if (existing.items.none { candidate -> candidate.id == itemId }) {
                     return HttpResponse.error(404, "Checklist item not found")
                 }
+                readOnlyRefusal(existing)?.let { refusal -> return refusal }
                 toggleChecklistItem(existing, itemId)
                 HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true, id = noteId)))
             }
             else -> HttpResponse.error(404, "Unknown action")
         }
     }
+
+    /**
+     * The phone opens archived and trashed notes read-only (its editor's `readOnly = shelfState != ACTIVE`) and tells
+     * you to unarchive / restore first, so the web must not change their content either. Answered 403, never 409
+     * (the browser reads a 409 as "changed on the phone, overwrite?"). Moving the note between shelves goes through
+     * `batch`, which stays open, so unarchiving / restoring is how to make it editable again.
+     */
+    private fun readOnlyRefusal(note: NoteWithItems): HttpResponse? =
+        when {
+            note.note.trashed -> HttpResponse.error(403, "In trash. Restore to make changes.")
+            note.note.archived -> HttpResponse.error(403, "Archived. Unarchive to make changes.")
+            else -> null
+        }
 
     /**
      * Same parent/child rules as the phone's list editor (checking a parent checks its children,
@@ -784,7 +800,7 @@ class WebCompanionApi(
 
     private suspend fun handleHeroMedia(noteId: Long): HttpResponse {
         val existing = noteRepository.get(noteId)
-        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeSecretNotes)) {
             return HttpResponse.error(404, "Note not found")
         }
         val uriString = existing.note.pictureUri ?: return HttpResponse.error(404, "No hero image")
@@ -797,7 +813,7 @@ class WebCompanionApi(
         attachmentId: Long,
     ): HttpResponse {
         val existing = noteRepository.get(noteId)
-        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeLockedNotes)) {
+        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeSecretNotes)) {
             return HttpResponse.error(404, "Note not found")
         }
         val attachment =
@@ -851,6 +867,8 @@ class WebCompanionApi(
 
     private fun parseImportance(raw: String): Importance = runCatching { Importance.valueOf(raw.uppercase(Locale.ROOT)) }.getOrDefault(Importance.DEFAULT)
 
+    private fun parseVisibility(raw: String?): Visibility? = raw?.let { runCatching { Visibility.valueOf(it.uppercase(Locale.ROOT)) }.getOrNull() }
+
     private fun buildNoteOptions(
         request: WebSaveNoteRequest,
         existing: NoteEntity?,
@@ -875,7 +893,7 @@ class WebCompanionApi(
         return NoteOptions(
             reminderAt = primaryReminder?.reminderAt,
             importance = parseImportance(request.importance),
-            visibility = existing?.visibility ?: Visibility.DEFAULT,
+            visibility = parseVisibility(request.visibility) ?: existing?.visibility ?: Visibility.DEFAULT,
             pictureUri = existing?.pictureUri,
             pictureHeroFraming = existing?.pictureHeroFraming,
             locked = existing?.locked ?: false,
@@ -912,11 +930,16 @@ class WebCompanionApi(
         /** Same ceiling the phone's own rich-text paste uses (MarkdownPasteClipboard). */
         private const val MAX_PASTED_HTML_CHARS = 2_000_000
 
+        /**
+         * Secret notes (visibility = SECRET) show in the browser only when the user turned that on. The old
+         * per-note `locked` flag - no screen can set it any more, but older data and backups still carry it -
+         * is kept hidden the same way, so nothing that was once locked ever leaks through the browser.
+         */
         internal fun isNoteAccessible(
             note: NoteEntity,
-            includeLocked: Boolean,
+            includeSecret: Boolean,
         ): Boolean {
-            if (includeLocked) return true
+            if (includeSecret) return true
             return !note.locked && note.visibility != Visibility.SECRET
         }
 

@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -38,15 +39,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import dev.bikram.remember.R
+import dev.bikram.remember.data.LockPrefs
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
-import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.lock.LockScreen
 import dev.bikram.remember.webcompanion.MAX_WEB_COMPANION_PORT
 import dev.bikram.remember.webcompanion.MIN_WEB_COMPANION_PORT
 import dev.bikram.remember.webcompanion.WebCompanionController
@@ -64,10 +68,22 @@ internal fun WebCompanionSection(
     webCompanionController: WebCompanionController,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
+    lockState: LockPrefs.State,
+    verifyLockPin: suspend (String) -> Boolean,
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     var showPortDialog by remember { mutableStateOf(false) }
+    var showSecretNotesUnlock by remember { mutableStateOf(false) }
+    // App lock only counts when something can actually answer it: a PIN, or a device credential on this phone
+    // (the app itself drops the lock in the second case, see MainActivity).
+    val deviceUnlockAvailable =
+        remember(context) {
+            BiometricManager
+                .from(context)
+                .canAuthenticate(BiometricManager.Authenticators.DEVICE_CREDENTIAL) == BiometricManager.BIOMETRIC_SUCCESS
+        }
+    val appLockActive = lockState.enabled && (lockState.hasPin || deviceUnlockAvailable)
 
     val localNetworkPermissionLauncher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -131,15 +147,21 @@ internal fun WebCompanionSection(
             )
         }
 
-        if (runtimeState.running) {
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                WebCompanionInfoRow(
-                    symbolName = "lan",
-                    title = stringResource(R.string.web_companion_address_title),
-                    value = primaryUrl ?: stringResource(R.string.web_companion_address_no_wifi),
-                    monospace = primaryUrl != null,
-                    trailingContent = {
-                        if (primaryUrl != null) {
+        // Always shown: its edit button is where the port is changed, which must work while the server is off too.
+        GroupedListItem(position = GroupPosition.MIDDLE) {
+            WebCompanionInfoRow(
+                symbolName = "lan",
+                title = stringResource(R.string.web_companion_address_title),
+                value =
+                    when {
+                        !runtimeState.running -> stringResource(R.string.web_companion_address_off, prefsState.port)
+                        primaryUrl != null -> primaryUrl
+                        else -> stringResource(R.string.web_companion_address_no_wifi)
+                    },
+                monospace = runtimeState.running && primaryUrl != null,
+                trailingContent = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (runtimeState.running && primaryUrl != null) {
                             RememberFilledTonalIconButton(
                                 onClick = {
                                     copyToClipboard(context, "Remember URL", primaryUrl)
@@ -158,9 +180,16 @@ internal fun WebCompanionSection(
                                 )
                             }
                         }
-                    },
-                )
-            }
+                        RememberFilledTonalIconButton(onClick = { showPortDialog = true }) {
+                            RememberMaterialRoundedSymbol(
+                                name = "edit",
+                                contentDescription = stringResource(R.string.web_companion_change_port_cd),
+                                size = 20.dp,
+                            )
+                        }
+                    }
+                },
+            )
         }
 
         GroupedListItem(position = GroupPosition.MIDDLE) {
@@ -218,31 +247,45 @@ internal fun WebCompanionSection(
             )
         }
 
-        GroupedListItem(position = GroupPosition.MIDDLE) {
+        GroupedListItem(position = GroupPosition.LAST) {
             ToggleRow(
                 materialSymbolName = "visibility_lock",
-                title = stringResource(R.string.web_companion_include_locked_title),
+                title = stringResource(R.string.web_companion_include_secret_title),
                 subtitle =
-                    if (prefsState.includeLockedNotes) {
-                        stringResource(R.string.web_companion_include_locked_subtitle_on)
+                    if (prefsState.includeSecretNotes) {
+                        stringResource(R.string.web_companion_include_secret_subtitle_on)
                     } else {
-                        stringResource(R.string.web_companion_include_locked_subtitle_off)
+                        stringResource(R.string.web_companion_include_secret_subtitle_off)
                     },
-                checked = prefsState.includeLockedNotes,
+                checked = prefsState.includeSecretNotes,
                 onChange = { include ->
-                    scope.launch {
-                        webCompanionPrefs.setIncludeLockedNotes(include)
+                    when {
+                        // Showing secret notes is the sensitive direction: with app lock on, prove it's the owner first.
+                        include && appLockActive -> showSecretNotesUnlock = true
+                        else -> scope.launch { webCompanionPrefs.setIncludeSecretNotes(include) }
                     }
                 },
             )
         }
+    }
 
-        GroupedListItem(position = GroupPosition.LAST) {
-            WebCompanionInfoRow(
-                symbolName = "settings_ethernet",
-                title = stringResource(R.string.web_companion_port_title),
-                value = stringResource(R.string.web_companion_port_subtitle, prefsState.port),
-                onClick = { showPortDialog = true },
+    if (showSecretNotesUnlock) {
+        // The app's own lock screen (PIN keypad and/or the system biometric / device-credential prompt), as a
+        // full-screen layer. Backing out leaves the switch off.
+        Dialog(
+            onDismissRequest = { showSecretNotesUnlock = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            LockScreen(
+                biometricEnabled = lockState.biometric,
+                hasPin = lockState.hasPin,
+                pinLength = lockState.pinLength,
+                verify = verifyLockPin,
+                onUnlocked = {
+                    showSecretNotesUnlock = false
+                    scope.launch { webCompanionPrefs.setIncludeSecretNotes(true) }
+                },
+                title = stringResource(R.string.web_companion_secret_unlock_title),
             )
         }
     }
@@ -253,10 +296,19 @@ internal fun WebCompanionSection(
             onDismiss = { showPortDialog = false },
             onConfirm = { newPort ->
                 showPortDialog = false
+                if (newPort == prefsState.port) return@WebCompanionPortDialog
                 scope.launch {
                     webCompanionPrefs.setPort(newPort)
+                    // A running server moves to the new port by itself; an off one just remembers it.
+                    val restart = runtimeState.running
+                    if (restart) webCompanionController.restartServer()
                     snackbarHostState.showSnackbar(
-                        message = resources.getString(R.string.web_companion_port_saved),
+                        message =
+                            if (restart) {
+                                resources.getString(R.string.web_companion_port_restarted, newPort)
+                            } else {
+                                resources.getString(R.string.web_companion_port_saved)
+                            },
                         duration = SnackbarDuration.Short,
                     )
                 }
@@ -271,22 +323,13 @@ private fun WebCompanionInfoRow(
     title: String,
     value: String,
     monospace: Boolean = false,
-    onClick: (() -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
-    val rowModifier =
-        if (onClick != null) {
-            Modifier
-                .fillMaxWidth()
-                .appClickable(onClick = onClick)
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        } else {
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp)
-        }
     Row(
-        modifier = rowModifier,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

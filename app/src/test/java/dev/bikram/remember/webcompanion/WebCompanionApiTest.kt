@@ -10,17 +10,17 @@ import org.junit.Test
 
 class WebCompanionApiTest {
     @Test
-    fun lockedAndSecretNotesRespectIncludeLockedFlag() {
+    fun secretAndLegacyLockedNotesRespectIncludeSecretFlag() {
         val normalNote = sampleNote(locked = false, visibility = Visibility.DEFAULT)
         val lockedNote = sampleNote(locked = true, visibility = Visibility.DEFAULT)
         val secretNote = sampleNote(locked = false, visibility = Visibility.SECRET)
 
-        assertTrue(WebCompanionApi.isNoteAccessible(normalNote, includeLocked = false))
-        assertFalse(WebCompanionApi.isNoteAccessible(lockedNote, includeLocked = false))
-        assertFalse(WebCompanionApi.isNoteAccessible(secretNote, includeLocked = false))
+        assertTrue(WebCompanionApi.isNoteAccessible(normalNote, includeSecret = false))
+        assertFalse(WebCompanionApi.isNoteAccessible(lockedNote, includeSecret = false))
+        assertFalse(WebCompanionApi.isNoteAccessible(secretNote, includeSecret = false))
 
-        assertTrue(WebCompanionApi.isNoteAccessible(lockedNote, includeLocked = true))
-        assertTrue(WebCompanionApi.isNoteAccessible(secretNote, includeLocked = true))
+        assertTrue(WebCompanionApi.isNoteAccessible(lockedNote, includeSecret = true))
+        assertTrue(WebCompanionApi.isNoteAccessible(secretNote, includeSecret = true))
     }
 
     @Test

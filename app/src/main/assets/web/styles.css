@@ -28,6 +28,9 @@
   --toast-bg: #22301d;
   --toast-text: #f0ead9;
   --toast-action: #b8d99b;
+  --scrim: rgb(32 33 36 / 64%);
+  --modal-fill: var(--surface);
+  --modal-rim: transparent;
 
   --surface-container: color-mix(in srgb, var(--surface) 55%, var(--surface-strong));
   --surface-container-high: var(--surface-strong);
@@ -40,6 +43,24 @@
   --radius-md: 14px;
   --radius-sm: 10px;
   --shadow: 0 2px 12px rgb(0 0 0 / 9%);
+
+  /* Card design ("tonal lift"): no border; the fill lifts whatever the gradient page is underneath, so a
+     card is lighter than the page in every corner; depth at rest is neutral shadow only (low elevation);
+     the accent glow is reserved for hover. */
+  --card-fill: color-mix(in srgb, var(--surface) 60%, transparent);
+  --card-fill-hover: color-mix(in srgb, color-mix(in srgb, var(--surface) 92%, var(--primary-soft)) 72%, transparent);
+  --card-edge: rgb(255 255 255 / 60%);
+  --card-shadow:
+    inset 0 1px 0 var(--card-edge),
+    0 1px 1px rgb(0 0 0 / 3.6%),
+    0 3px 6px -1px rgb(0 0 0 / 4.2%),
+    0 12px 24px -8px rgb(0 0 0 / 7.2%);
+  --card-shadow-hover:
+    inset 0 1px 0 var(--card-edge),
+    0 1rem 2.4rem rgb(0 0 0 / 8.4%),
+    0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
+    0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 3.2rem color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
 :root[data-theme="dark"] {
@@ -58,11 +79,32 @@
   --toast-bg: #e8f2dc;
   --toast-text: #10170e;
   --toast-action: #2f5220;
+  --scrim: rgb(0 0 0 / 56%);
+  /* Dark: the open note is lifted a clear step above the scrim, with a thin lit rim, so it never
+     melts into the dimmed page. */
+  --modal-fill: color-mix(in srgb, var(--primary) 13%, var(--surface));
+  --modal-rim: rgb(255 255 255 / 14%);
   --danger: #f2b8b5;
   --danger-bg: #601410;
   --ok: #81c995;
   --warn: #fdd663;
   --shadow: 0 4px 16px rgb(0 0 0 / 35%);
+
+  /* dark: a touch of the accent lifts the card; neutral shadows need ~2.4x the alpha to read at all */
+  --card-fill: color-mix(in srgb, var(--primary) 5%, transparent);
+  --card-fill-hover: color-mix(in srgb, var(--primary) 9%, transparent);
+  --card-edge: rgb(255 255 255 / 7%);
+  --card-shadow:
+    inset 0 1px 0 var(--card-edge),
+    0 1px 1px rgb(0 0 0 / 8.6%),
+    0 3px 6px -1px rgb(0 0 0 / 10.1%),
+    0 12px 24px -8px rgb(0 0 0 / 17.3%);
+  --card-shadow-hover:
+    inset 0 1px 0 var(--card-edge),
+    0 1rem 2.4rem rgb(0 0 0 / 20%),
+    0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
+    0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 3.2rem color-mix(in srgb, var(--primary) 10%, transparent);
 }
 
 @supports (color: oklch(from red l c h)) {
@@ -218,11 +260,11 @@ body {
   max-width: 400px;
   background: color-mix(in srgb, var(--surface) 80%, transparent);
   backdrop-filter: blur(18px) saturate(1.15);
-  border: 1px solid var(--outline);
+  border: 0;
   border-radius: 28px;
   padding: 36px 28px;
   text-align: center;
-  box-shadow: var(--shadow);
+  box-shadow: var(--card-shadow);
 }
 
 .auth-logo {
@@ -257,7 +299,7 @@ body {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   padding: 12px 16px;
   border-radius: 16px;
-  border: 1.5px solid var(--outline);
+  border: 1.5px solid transparent;
   background: var(--surface-container);
   color: var(--text);
 }
@@ -344,7 +386,8 @@ body {
   gap: 4px;
 }
 
-.nav-item {
+.nav-item,
+.filter-item {
   border: none;
   background: transparent;
   color: var(--text);
@@ -360,10 +403,12 @@ body {
   text-align: left;
 }
 
-.nav-item:hover {
+.nav-item:hover,
+.filter-item:hover {
   background: var(--surface-container-high);
 }
 
+/* Places (Notes / Archive / Trash): one at a time, the chosen one is filled. */
 .nav-item.active {
   background: var(--tonal-bg);
   color: var(--tonal-text);
@@ -380,6 +425,84 @@ body {
   min-height: 0;
 }
 
+/* Filters: any number at once, so each is a tick box rather than a filled row. */
+.sidebar-filters {
+  flex: none;
+}
+
+.sidebar-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.link-btn {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--primary);
+  padding: 2px 8px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  background: color-mix(in srgb, var(--primary) 12%, transparent);
+}
+
+.filter-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.filter-item {
+  padding: 8px 14px;
+  font-size: 13.5px;
+}
+
+/* The tick box: used by the sidebar's Filters and Tags rows and by the note cards' selector, so they all look the same. */
+.check {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 2px solid color-mix(in srgb, var(--text-muted) 70%, transparent);
+  border-radius: 6px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.filter-item .check {
+  margin-left: auto;
+}
+
+.filter-item.on {
+  color: var(--tonal-text);
+  font-weight: 600;
+}
+
+.filter-item.on .check,
+.card-check input:checked + .check {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.filter-item.on .check::after,
+.card-check input:checked + .check::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 4px;
+  width: 4px;
+  height: 9px;
+  border: solid var(--on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 .sidebar-heading {
   font-size: 12px;
   font-weight: 700;
@@ -389,11 +512,19 @@ body {
   padding: 6px 12px;
 }
 
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  padding: 4px 8px;
+/* Sidebar tags are .filter-item rows (see Filters above); only the dot (a touch bigger than on cards, to hold
+   its place in the icon column) and the name (which must cope with long tags) differ. */
+.filter-item .tag-dot {
+  width: 10px;
+  height: 10px;
+  vertical-align: middle;
+}
+
+.filter-item .tag-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tag-chip {
@@ -417,6 +548,7 @@ body {
 
 /* The coloured dot is the tag's colour, exactly as on the phone's chips. */
 .tag-dot {
+  display: inline-block; /* a plain inline span would ignore the size when it sits in a row's icon slot */
   width: 8px;
   height: 8px;
   flex: none;
@@ -534,8 +666,7 @@ body {
   color: var(--tonal-text);
 }
 
-.toolbar-sort-wrap,
-.others-group {
+.toolbar-sort-wrap {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
@@ -578,12 +709,6 @@ body {
   background: var(--surface-container-high);
 }
 
-.chip-btn.active {
-  background: var(--tonal-bg);
-  color: var(--tonal-text);
-  border-color: var(--primary);
-}
-
 .notes-container {
   padding: 20px 24px 48px;
   display: flex;
@@ -603,7 +728,7 @@ body {
   gap: 8px;
   width: 100%;
   border: none;
-  background: color-mix(in srgb, var(--surface-container) 75%, transparent);
+  background: color-mix(in srgb, var(--primary) 7%, var(--bg));
   color: var(--text);
   padding: 9px 14px;
   border-radius: 14px;
@@ -617,7 +742,7 @@ body {
 }
 
 .section-header-btn:hover {
-  background: var(--surface-container-high);
+  background: color-mix(in srgb, var(--primary) 11%, var(--bg));
 }
 
 .section-chevron {
@@ -636,7 +761,7 @@ body {
   font-weight: 600;
   padding: 2px 9px;
   border-radius: 999px;
-  background: var(--surface-container-high);
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
   color: var(--text-muted);
 }
 
@@ -653,20 +778,21 @@ body {
 
 .note-card {
   position: relative;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
-  border: 1px solid var(--outline);
+  background: var(--card-fill);
+  border: 0;
   border-radius: var(--radius-lg);
   overflow: hidden;
-  box-shadow: var(--shadow);
+  box-shadow: var(--card-shadow);
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
+  transition: transform 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
   display: flex;
   flex-direction: column;
 }
 
 .note-card:hover {
-  transform: translateY(-2px);
-  border-color: var(--primary);
+  transform: translateY(-0.15rem);
+  background: var(--card-fill-hover);
+  box-shadow: var(--card-shadow-hover);
 }
 
 .note-card.completed {
@@ -743,11 +869,43 @@ body {
   gap: 6px;
 }
 
+/* The phone's "Archived / In trash" read-only notice: neutral for the archive, the error tint for the trash. */
+.shelf-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 4px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  background: var(--surface-container-high);
+  color: var(--text);
+}
+
+.shelf-notice.trashed {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.shelf-notice-icon {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.shelf-notice-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.shelf-notice-body {
+  font-size: 12.5px;
+  opacity: 0.85;
+}
+
 .badge {
   font-size: 11.5px;
   padding: 3px 9px;
   border-radius: 999px;
-  background: var(--surface-container-high);
+  background: color-mix(in srgb, var(--primary) 9%, var(--bg));
   color: var(--text-muted);
 }
 
@@ -769,11 +927,6 @@ body {
   justify-content: flex-end;
   gap: 2px;
   padding: 4px 10px 8px;
-  border-top: 1px solid transparent;
-}
-
-.note-card:hover .note-card-actions {
-  border-top-color: var(--outline);
 }
 
 .empty-state {
@@ -792,7 +945,10 @@ body {
 .modal-backdrop {
   position: fixed;
   inset: 0;
-  background: rgba(10, 8, 16, 0.56);
+  /* Like Google Keep: no blur. A dark scrim mutes everything behind the note (the cards stay
+     recognisable but recede), so the opened note is the one bright, saturated thing on screen. */
+  background: var(--scrim);
+  animation: backdrop-in 0.22s ease-out;
   display: grid;
   place-items: center;
   padding: 20px;
@@ -803,14 +959,45 @@ body {
   width: 100%;
   max-width: 720px;
   max-height: 90vh;
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--outline);
+  background: var(--modal-fill);
+  /* Same borderless "tonal lift" language as the cards: no outline, a lit top edge, and the card
+     hover's soft accent halo (it is the card you just clicked, still lit). The open note floats far
+     above the page: a tight contact shadow under a stack of ever wider, deeper ones. */
+  border: 0;
   border-radius: 24px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
+  box-shadow:
+    inset 0 1px 0 var(--card-edge),
+    0 0 0 1px var(--modal-rim),
+    0 2px 4px rgb(0 0 0 / 12%),
+    0 12px 24px -4px rgb(0 0 0 / 20%),
+    0 32px 64px -8px rgb(0 0 0 / 34%),
+    0 64px 128px -16px rgb(0 0 0 / 32%),
+    0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent),
+    0 0 3.6rem color-mix(in srgb, var(--primary) 10%, transparent);
+  animation: modal-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .modal-backdrop,
+  .editor-modal {
+    animation: none;
+  }
 }
 
 .editor-header {
@@ -818,7 +1005,6 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 14px 18px;
-  border-bottom: 1px solid var(--outline);
 }
 
 .editor-kind-switch,
@@ -869,14 +1055,17 @@ body {
 
 .editor-title-input:focus {
   outline: none;
+  box-shadow: none;
 }
 
+/* Fields inside the open note are filled, not outlined: the border is only a transparent placeholder
+   (keeps the box size) that turns into the theme colour on focus. */
 .editor-textarea {
   width: 100%;
   margin-top: 8px;
   padding: 12px 14px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   color: var(--text);
   font: inherit;
@@ -894,7 +1083,7 @@ body {
   margin-top: 8px;
   padding: 14px 16px;
   border-radius: var(--radius-md);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   min-height: 180px;
   line-height: 1.6;
@@ -934,7 +1123,7 @@ body {
   flex: 1;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   color: var(--text);
   font: inherit;
@@ -945,6 +1134,10 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
+}
+
+.editor-meta-grid > .meta-field {
+  min-width: 0; /* a long option label must not stretch its grid column */
 }
 
 .meta-field {
@@ -960,7 +1153,7 @@ body {
 .meta-field select {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   color: var(--text);
   font: inherit;
@@ -971,6 +1164,14 @@ body {
   display: flex;
   gap: 6px;
   align-items: center;
+}
+
+/* Small explanatory line under a field (tucked up against the grid row above it). */
+.field-hint {
+  margin: -6px 2px 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .reminder-row input {
@@ -1075,8 +1276,8 @@ body {
   align-items: center;
   justify-content: space-between;
   padding: 12px 18px;
-  border-top: 1px solid var(--outline);
-  background: var(--surface-container);
+  /* A tonal strip instead of a divider line. */
+  background: color-mix(in srgb, var(--primary) 5%, transparent);
 }
 
 .editor-footer-left,
@@ -1151,24 +1352,45 @@ body {
 }
 
 /* Multi-select: the checkbox lives in the card's bottom action row, never over the content. */
-.card-select {
-  margin: 0 auto 0 6px;
-  width: 18px;
-  height: 18px;
-  accent-color: var(--primary);
+.card-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  margin-right: auto;
+  padding: 6px; /* a comfortable click target around the 18px box */
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.12s ease;
 }
 
-.note-card:hover .card-select,
-.notes-container.selecting .card-select,
-.card-select:checked {
+/* The real checkbox stays in the page for the keyboard and screen readers; the .check box is what you see. */
+.card-select {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.card-check:hover .check {
+  border-color: var(--primary);
+}
+
+.card-check input:focus-visible + .check {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.note-card:hover .card-check,
+.notes-container.selecting .card-check,
+.note-card.selected .card-check,
+.card-check:focus-within {
   opacity: 1;
 }
 
-.note-card.selected {
-  border-color: var(--primary);
+.note-card.selected,
+.note-card.selected:hover {
   box-shadow: 0 0 0 2px var(--primary);
 }
 
@@ -1204,7 +1426,7 @@ body {
 .reminder-row select {
   padding: 8px 12px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   color: var(--text);
   font: inherit;
@@ -1223,7 +1445,7 @@ body {
   margin-left: 30px;
   padding: 8px 10px;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--outline);
+  border: 1px solid transparent;
   background: var(--surface-container);
   color: var(--text);
   font: inherit;
@@ -1525,7 +1747,7 @@ body {
 /* No hover on touch screens, so there the controls stay visible. */
 @media (hover: none) {
   .note-card-actions .icon-btn,
-  .card-select {
+  .card-check {
     opacity: 1;
   }
 }
@@ -1558,4 +1780,407 @@ body {
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--text-muted);
+}
+
+.note-card-actions .icon-btn:hover {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--text);
+}
+
+/* Focus, one look everywhere: the theme colour, never the browser's black/white ring.
+   Fields (text boxes, dropdowns, text areas) get a theme border plus a soft halo; the :where()
+   keeps this at zero specificity so a component's own :focus rule (e.g. the borderless note
+   title) still wins. Buttons, links and tick boxes show a theme ring for keyboard users only. */
+:where(input:not([type="checkbox"], [type="radio"]), select, textarea):focus {
+  outline: none;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+:where(a, button, summary, input[type="checkbox"], input[type="radio"]):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+:root {
+  accent-color: var(--primary);
+}
+
+/* Dropdown lists. The native list of an old/other browser is left alone (it follows the page's
+   light/dark scheme and accent-color above), but where customisable selects exist (Chromium 135+)
+   the open list is themed: the hovered / keyboard-highlighted option takes the theme's tonal colour
+   (tonal text on tonal fill, the same contrast pair as the active chips) instead of the browser's
+   grey, and the chosen option is picked out in the theme colour. */
+option {
+  background-color: var(--surface);
+  color: var(--text);
+}
+
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select::picker-icon {
+    color: var(--text-muted);
+    transition: rotate 0.18s ease;
+  }
+
+  select:open::picker-icon {
+    rotate: 180deg;
+  }
+
+  ::picker(select) {
+    margin-block: 6px;
+    padding: 6px;
+    border: 0;
+    border-radius: var(--radius-md);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow:
+      inset 0 1px 0 var(--card-edge),
+      0 12px 32px rgb(0 0 0 / 18%),
+      0 0 1.2rem color-mix(in srgb, var(--primary) 14%, transparent);
+  }
+
+  select option {
+    padding: 7px 12px;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  select option:hover,
+  select option:focus-visible {
+    outline: none;
+    background: var(--tonal-bg);
+    color: var(--tonal-text);
+  }
+
+  select option:checked {
+    font-weight: 700;
+    color: var(--primary);
+  }
+
+  select option:checked:hover,
+  select option:checked:focus-visible {
+    color: var(--tonal-text);
+  }
+
+  select option::checkmark {
+    color: currentcolor;
+  }
+
+  /* Two-line items, like the phone's: the name, then what it does underneath. The closed box
+     (<selectedcontent>) shows just the name. */
+  select option .opt-sep,
+  selectedcontent .opt-sep,
+  selectedcontent .opt-desc {
+    display: none;
+  }
+
+  /* An option is a flex row (checkmark + content), so name and description live in ONE column
+     element and stack there. */
+  select option .opt-text,
+  selectedcontent .opt-text {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    min-width: 0;
+  }
+
+  select option .opt-label {
+    font-weight: 600;
+  }
+
+  select option .opt-desc {
+    display: block;
+    max-width: 36ch;
+    margin-top: 1px;
+    font-size: 12.5px;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--text-muted);
+    white-space: normal;
+  }
+
+  select option:hover .opt-desc,
+  select option:focus-visible .opt-desc {
+    color: inherit;
+  }
+
+  select option:checked .opt-label {
+    font-weight: 700;
+  }
+}
+
+/* Formatting toolbar above the note text (same buttons, order and icons as the phone's). */
+.format-bar {
+  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  margin-top: 8px;
+  padding: 4px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--primary) 6%, var(--surface));
+}
+
+.fmt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.fmt-btn.symbol {
+  font-family: "Remember Symbols Outlined", sans-serif;
+  font-size: 21px;
+  font-weight: normal;
+  font-style: normal;
+  letter-spacing: normal;
+  text-transform: none;
+  white-space: nowrap;
+  font-feature-settings: "liga";
+  font-variant-ligatures: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.fmt-btn.mono {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 15px;
+}
+
+.fmt-btn:hover {
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+  color: var(--text);
+}
+
+.fmt-btn.active {
+  background: var(--tonal-bg);
+  color: var(--tonal-text);
+}
+
+/* Live-preview editor (liveedit.js). One .ll element per Markdown line; the marker characters stay in the
+   text (.mk inline, .mkb at the start of a block line) and are hidden except on the line holding the caret
+   (.active), where every character is visible so the caret and typing always agree. */
+.live-editor {
+  position: relative;
+  margin-top: 8px;
+  min-height: 240px;
+  max-height: 55vh;
+  overflow-y: auto;
+  padding: 12px 14px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: var(--surface-container);
+  color: var(--text);
+  font-size: 14.5px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: text;
+  outline: none;
+  resize: vertical;
+}
+
+.live-editor:focus {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+}
+
+.live-editor.is-empty::before {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  color: var(--text-muted);
+  opacity: 0.7;
+  pointer-events: none;
+}
+
+.live-editor .ll {
+  position: relative;
+  min-height: 1.6em;
+}
+
+.live-editor .mk,
+.live-editor .mkb {
+  display: none;
+}
+
+.live-editor .ll.active .mk,
+.live-editor .ll.active .mkb {
+  display: inline;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-style: normal;
+  font-size: 0.92em;
+  text-decoration: none;
+  opacity: 0.8;
+}
+
+.live-editor .b {
+  font-weight: 700;
+}
+
+.live-editor .i {
+  font-style: italic;
+}
+
+.live-editor .s {
+  text-decoration: line-through;
+}
+
+.live-editor .u {
+  text-decoration: underline;
+}
+
+.live-editor .cd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--surface-container-high);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.live-editor .lnk {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+.live-editor .dchip {
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--tonal-bg);
+  color: var(--tonal-text);
+  font-size: 0.92em;
+  font-weight: 600;
+}
+
+.live-editor .ll-h1 {
+  margin: 0.3em 0 0.1em;
+  font-size: 1.7em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.live-editor .ll-h2 {
+  margin: 0.25em 0 0.1em;
+  font-size: 1.4em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.live-editor .ll-h3 {
+  margin: 0.2em 0 0.1em;
+  font-size: 1.2em;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.live-editor .ll-quote {
+  padding-left: 12px;
+  border-left: 3px solid var(--primary);
+  color: var(--text-muted);
+}
+
+.live-editor .ll-li,
+.live-editor .ll-task {
+  padding-left: calc(1.7em + var(--indent, 0) * 1.4em);
+}
+
+.live-editor .ll-num {
+  padding-left: calc(var(--indent, 0) * 1.4em);
+}
+
+/* The line being edited shows its raw marker, so the bullet / box gives way to it. */
+.live-editor .ll-li.active,
+.live-editor .ll-task.active {
+  padding-left: calc(var(--indent, 0) * 1.4em);
+}
+
+.live-editor .ll-li:not(.active)::before {
+  content: "\2022";
+  position: absolute;
+  left: calc(0.55em + var(--indent, 0) * 1.4em);
+  color: var(--text-muted);
+}
+
+.live-editor .mkn {
+  color: var(--text-muted);
+}
+
+.live-editor .ll-task .chk {
+  position: absolute;
+  top: 0.32em;
+  left: calc(0.2em + var(--indent, 0) * 1.4em);
+  width: 1.05em;
+  height: 1.05em;
+  border: 2px solid var(--text-muted);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.live-editor .ll-task.done .chk {
+  border-color: var(--primary);
+  background: var(--primary);
+}
+
+.live-editor .ll-task.done .chk::after {
+  content: "";
+  position: absolute;
+  top: 0.04em;
+  left: 0.27em;
+  width: 0.3em;
+  height: 0.58em;
+  border: solid var(--on-primary);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.live-editor .ll-task.active .chk {
+  display: none;
+}
+
+.live-editor .ll-task.done:not(.active) {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.live-editor .ll-code,
+.live-editor .ll-fence {
+  padding: 0 12px;
+  background: var(--surface-container-high);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.live-editor .ll-fence,
+.live-editor .ll-rule {
+  color: var(--text-muted);
+}
+
+/* The native date picker behind the toolbar's date button: invisible, parked under that button. */
+.fmt-date-input {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
