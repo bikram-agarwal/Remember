@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
@@ -32,7 +31,6 @@ import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.domain.formatTimeOfDay
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
-import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -148,7 +146,7 @@ private fun DefaultsDropdownRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable { onExpandedChange(true) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -171,7 +169,7 @@ private fun DefaultsDropdownRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        RememberOutlinedButton(onClick = { onExpandedChange(true) }) {
+        SettingsRowOutlinedButton(onClick = { onExpandedChange(true) }) {
             Text(selectedLabel)
             DropdownMenu(
                 expanded = expanded,
@@ -201,7 +199,7 @@ private fun DefaultsReminderTimeRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable(onClick = onOpenPicker)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -227,7 +225,7 @@ private fun DefaultsReminderTimeRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        RememberOutlinedButton(onClick = onOpenPicker) {
+        SettingsRowOutlinedButton(onClick = onOpenPicker) {
             Text(summary)
         }
     }
@@ -244,7 +242,7 @@ private fun DefaultsRecurrenceRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -270,7 +268,7 @@ private fun DefaultsRecurrenceRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        RememberOutlinedButton(onClick = { expanded = true }) {
+        SettingsRowOutlinedButton(onClick = { expanded = true }) {
             Text(stringResource(selectedPreset.labelRes))
             DropdownMenu(
                 expanded = expanded,

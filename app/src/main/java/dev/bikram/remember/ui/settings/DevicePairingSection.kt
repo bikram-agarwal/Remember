@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
@@ -630,7 +629,7 @@ private fun DevicePairingHttpsRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable { onChange(!useHttps) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -683,7 +682,7 @@ private val PairingButtonGap = 6.dp
 private val PairingButtonGlyph = 18.dp
 
 /** The row layout [DevicePairingInfoRow] draws, kept here once so [addressFitsBesideThreeButtons] measures what it shows. */
-private val InfoRowHorizontalPadding = 16.dp
+private val InfoRowHorizontalPadding = SettingsRowHorizontalPadding
 private val InfoRowIconSize = 22.dp
 private val InfoRowGap = 14.dp
 private const val INFO_ROW_VALUE_LINES = 2
@@ -722,7 +721,13 @@ internal fun PairingButtons(content: @Composable RowScope.() -> Unit) {
 @Composable
 private fun infoRowValueStyle(monospace: Boolean): TextStyle =
     if (monospace) {
-        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+        // An address or a PIN: the line is a subtitle's height (16 dp), not a body line's (20), so its row is as tall as a
+        // toggle row. The text size itself is unchanged.
+        MaterialTheme.typography.bodyMedium.copy(
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Medium,
+            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+        )
     } else {
         MaterialTheme.typography.bodyMedium
     }
@@ -766,7 +771,7 @@ internal fun DevicePairingInfoRow(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = InfoRowHorizontalPadding, vertical = 14.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(InfoRowGap),
     ) {

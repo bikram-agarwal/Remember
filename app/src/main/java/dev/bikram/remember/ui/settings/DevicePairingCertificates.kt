@@ -55,7 +55,7 @@ internal fun DevicePairingCertificatesRow(onClick: () -> Unit) {
                     onClickLabel = stringResource(R.string.device_pairing_certificates_open_cd),
                     role = Role.Button,
                     onClick = onClick,
-                ).padding(horizontal = 16.dp, vertical = 14.dp),
+                ).settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {

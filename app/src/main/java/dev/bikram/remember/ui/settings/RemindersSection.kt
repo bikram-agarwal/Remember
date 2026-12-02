@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.MaterialTheme
@@ -49,8 +48,6 @@ import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.SnoozeType
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
-import dev.bikram.remember.ui.components.RememberOutlinedButton
-import dev.bikram.remember.ui.components.RememberSwitch
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -122,7 +119,7 @@ internal fun RemindersSection(
                             } else {
                                 context.startActivity(notificationsAppSettingsIntent(context))
                             }
-                        }.padding(horizontal = 16.dp, vertical = 10.dp),
+                        }.settingsRowPadding(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RememberMaterialRoundedSymbol(
@@ -148,7 +145,7 @@ internal fun RemindersSection(
                     )
                 }
                 Spacer(Modifier.width(16.dp))
-                RememberSwitch(
+                SettingsRowSwitch(
                     checked = notificationsGranted,
                     onCheckedChange = { wantEnabled ->
                         when {
@@ -371,7 +368,7 @@ private fun SnoozeTypeRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable { expanded = true }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -405,7 +402,7 @@ private fun SnoozeTypeRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        RememberOutlinedButton(onClick = { expanded = true }) {
+        SettingsRowOutlinedButton(onClick = { expanded = true }) {
             Text(stringResource(selectedLabelRes))
             DropdownMenu(
                 expanded = expanded,
@@ -442,7 +439,7 @@ private fun CriticalRingDurationRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable { expanded = true }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -466,7 +463,7 @@ private fun CriticalRingDurationRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        RememberOutlinedButton(onClick = { expanded = true }) {
+        SettingsRowOutlinedButton(onClick = { expanded = true }) {
             // The button shows the short label so it stays narrow next to the title and
             // subtitle; the menu spells each option out.
             Text(stringResource(duration.buttonLabelRes()), maxLines = 1)

@@ -371,7 +371,7 @@ private fun CustomFontSettingsRow(
             Modifier
                 .fillMaxWidth()
                 .appClickable { showImportDialog = true }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         RememberMaterialRoundedSymbol(
@@ -691,7 +691,7 @@ internal fun AppearanceSettingsToggleItem(
                     } else {
                         onDisabledClick?.invoke()
                     }
-                }.padding(horizontal = 16.dp, vertical = 10.dp),
+                }.settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingMaterialSymbolName != null) {
