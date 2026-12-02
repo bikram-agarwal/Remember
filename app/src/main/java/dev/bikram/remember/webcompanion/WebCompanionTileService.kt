@@ -34,7 +34,7 @@ class WebCompanionTileService : TileService() {
         tile.state = if (state.running) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.subtitle =
             if (state.running) {
-                state.urls.firstOrNull()?.removePrefix("http://") ?: getString(R.string.web_companion_status_running)
+                state.urls.firstOrNull()?.substringAfter("://") ?: getString(R.string.web_companion_status_running)
             } else {
                 getString(R.string.web_companion_status_stopped)
             }

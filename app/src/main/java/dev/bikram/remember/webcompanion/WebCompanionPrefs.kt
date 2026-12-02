@@ -25,11 +25,16 @@ data class WebCompanionPrefsState(
     /** Paired browsers, most recently used first. Only hashes of their tokens are stored. */
     val sessions: List<WebSession> = emptyList(),
     val includeSecretNotes: Boolean = false,
+    /**
+     * Serve over HTTPS with a certificate the phone makes itself (see [WebCompanionTls]) instead of plain HTTP. On unless
+     * the user turned it off: plain HTTP lets anyone on the same Wi-Fi read the PIN and the notes.
+     */
+    val useHttps: Boolean = true,
     /** True from the moment the user turns the server on until they turn it off; drives auto-start at launch. */
     val shouldRun: Boolean = false,
     /**
-     * Counts every change to the PIN or the paired browsers. The server keeps whichever snapshot has the highest
-     * number, so an older one that arrives late can never undo a pairing or a sign-out.
+     * Counts every change to these preferences. The server keeps whichever snapshot has the highest number, so an
+     * older one that arrives late can never undo a pairing, a sign-out or a setting that was changed after it.
      */
     val revision: Long = 0,
 )
@@ -54,6 +59,7 @@ class WebCompanionPrefs(
         // The stored name predates the "secret notes" wording; kept so the saved choice carries over.
         val INCLUDE_SECRET = booleanPreferencesKey("web_companion_include_locked")
         val SHOULD_RUN = booleanPreferencesKey("web_companion_should_run")
+        val USE_HTTPS = booleanPreferencesKey("web_companion_https")
     }
 
     val state: Flow<WebCompanionPrefsState> = context.webCompanionDataStore.data.map { prefs -> prefs.toState() }
@@ -64,6 +70,7 @@ class WebCompanionPrefs(
             pin = this[Keys.PIN].orEmpty(),
             sessions = WebSessions.decode(this[Keys.SESSIONS]),
             includeSecretNotes = this[Keys.INCLUDE_SECRET] ?: false,
+            useHttps = this[Keys.USE_HTTPS] ?: true,
             shouldRun = this[Keys.SHOULD_RUN] ?: false,
             revision = this[Keys.REVISION] ?: 0L,
         )
@@ -143,18 +150,28 @@ class WebCompanionPrefs(
         val clamped = port.coerceIn(MIN_WEB_COMPANION_PORT, MAX_WEB_COMPANION_PORT)
         context.webCompanionDataStore.edit { mutable ->
             mutable[Keys.PORT] = clamped
+            mutable.bumpRevision()
         }
     }
 
     suspend fun setShouldRun(shouldRun: Boolean) {
         context.webCompanionDataStore.edit { mutable ->
             mutable[Keys.SHOULD_RUN] = shouldRun
+            mutable.bumpRevision()
+        }
+    }
+
+    suspend fun setUseHttps(enabled: Boolean) {
+        context.webCompanionDataStore.edit { mutable ->
+            mutable[Keys.USE_HTTPS] = enabled
+            mutable.bumpRevision()
         }
     }
 
     suspend fun setIncludeSecretNotes(include: Boolean) {
         context.webCompanionDataStore.edit { mutable ->
             mutable[Keys.INCLUDE_SECRET] = include
+            mutable.bumpRevision()
         }
     }
 

@@ -179,8 +179,14 @@ enum class SettingsSectionKey(
     Swipe("swipe", "swipe_left", R.string.settings_swipe_section, legacyRouteKeys = listOf("swipe_actions")),
     Security("security", "security", R.string.settings_section_security),
 
-    // Remember-only. Hosts a local Wi-Fi web companion for PC browser access.
-    WebCompanion("web_companion", "devices", R.string.settings_section_web_companion),
+    // Remember-only. Opens Remember in a browser on another device over the local network (the web companion).
+    // Was "web_companion" before the section was renamed, so a stored or deep-linked old key still resolves.
+    DevicePairing(
+        "device_pairing",
+        "devices",
+        R.string.settings_section_device_pairing,
+        legacyRouteKeys = listOf("web_companion"),
+    ),
     Backup("backup", "save", R.string.settings_backup_section),
     Updates("updates", "system_update", R.string.settings_updates_section),
     About("about", "info", R.string.settings_section_about),
@@ -202,7 +208,7 @@ val settingsPaneSections: List<SettingsSectionKey>
     get() =
         SettingsSectionKey.entries.filter { sectionKey ->
             sectionKey != SettingsSectionKey.DevOptions &&
-                (sectionKey != SettingsSectionKey.WebCompanion || BuildConfig.WEB_COMPANION_ENABLED) &&
+                (sectionKey != SettingsSectionKey.DevicePairing || BuildConfig.WEB_COMPANION_ENABLED) &&
                 (sectionKey != SettingsSectionKey.Updates || showsUpdatesSection(singleList = false))
         }
 
@@ -293,8 +299,8 @@ fun SettingsRoute(
     val rememberUpdateState: RememberUpdateState = settingsDependencies.rememberUpdateState()
     val updateCheckWorkScheduler = settingsDependencies.updateCheckWorkScheduler()
     val appReviewLauncher = settingsDependencies.appReviewLauncher()
-    val webCompanionPrefs = settingsDependencies.webCompanionPrefs()
-    val webCompanionController = settingsDependencies.webCompanionController()
+    val devicePairingPrefs = settingsDependencies.webCompanionPrefs()
+    val devicePairingController = settingsDependencies.webCompanionController()
     val scope = rememberCoroutineScope()
 
     val devModeEnabled by devModePrefs.isEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -335,10 +341,10 @@ fun SettingsRoute(
     val backupState by backupPrefs.state.collectAsStateWithLifecycle(
         initialValue = BackupPreferencesState(),
     )
-    val webCompanionPrefsState by webCompanionPrefs.state.collectAsStateWithLifecycle(
+    val devicePairingPrefsState by devicePairingPrefs.state.collectAsStateWithLifecycle(
         initialValue = WebCompanionPrefsState(),
     )
-    val webCompanionRuntimeState by webCompanionController.state.collectAsStateWithLifecycle(
+    val devicePairingRuntimeState by devicePairingController.state.collectAsStateWithLifecycle(
         initialValue = WebCompanionRuntimeState(),
     )
     val updateState by updatePrefs.state.collectAsStateWithLifecycle(
@@ -478,6 +484,9 @@ fun SettingsRoute(
 
     fun updateCollapsedSettingsSectionKeys(sectionKeys: Set<String>) {
         collapsedSettingsSectionKeys = sectionKeys.filter { sectionKey -> sectionKey in settingsExpandableSectionKeys }.toSet()
+        // Written here, not from onDispose/ON_STOP: those closures are created once and would capture
+        // the first composition's value, saving the all-collapsed default instead of the user's state.
+        SettingsScreenSessionState.collapsedSectionKeys = collapsedSettingsSectionKeys
     }
     val selectedSectionRouteKey = selectedSectionKey?.routeKey
     val visibleCollapsedSectionKeys =
@@ -524,7 +533,6 @@ fun SettingsRoute(
 
     androidx.compose.runtime.DisposableEffect(settingsListState) {
         onDispose {
-            SettingsScreenSessionState.collapsedSectionKeys = currentCollapsedSectionKeys
             SettingsScreenSessionState.listFirstVisibleItemIndex = settingsListState.firstVisibleItemIndex
             SettingsScreenSessionState.listFirstVisibleItemScrollOffset = settingsListState.firstVisibleItemScrollOffset
         }
@@ -893,22 +901,22 @@ fun SettingsRoute(
                     }
                 }
 
-                if (BuildConfig.WEB_COMPANION_ENABLED && includeSettingsSection(SettingsSectionKey.WebCompanion)) {
-                    item(key = "web_companion") {
+                if (BuildConfig.WEB_COMPANION_ENABLED && includeSettingsSection(SettingsSectionKey.DevicePairing)) {
+                    item(key = "device_pairing") {
                         SettingsExpandableSection(
-                            sectionKey = SettingsSectionKey.WebCompanion.routeKey,
-                            materialSymbolName = SettingsSectionKey.WebCompanion.iconName,
-                            title = stringResource(SettingsSectionKey.WebCompanion.titleRes),
+                            sectionKey = SettingsSectionKey.DevicePairing.routeKey,
+                            materialSymbolName = SettingsSectionKey.DevicePairing.iconName,
+                            title = stringResource(SettingsSectionKey.DevicePairing.titleRes),
                             collapsedSectionKeys = visibleCollapsedSectionKeys,
                             onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
                             showHeader = showSectionHeaders,
                             highlightedSectionKey = activeSectionHighlightKey,
                         ) {
-                            WebCompanionSection(
-                                prefsState = webCompanionPrefsState,
-                                runtimeState = webCompanionRuntimeState,
-                                webCompanionPrefs = webCompanionPrefs,
-                                webCompanionController = webCompanionController,
+                            DevicePairingSection(
+                                prefsState = devicePairingPrefsState,
+                                runtimeState = devicePairingRuntimeState,
+                                webCompanionPrefs = devicePairingPrefs,
+                                webCompanionController = devicePairingController,
                                 snackbarHostState = snackbarHostState,
                                 scope = scope,
                                 lockState = lockState,

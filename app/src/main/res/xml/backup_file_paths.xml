@@ -5,5 +5,6 @@
     <files-path name="note_heroes" path="note_heroes/" />
     <files-path name="note_attachments" path="note_attachments/" />
     <cache-path name="remember_diagnostics_share" path="diagnostics/" />
+    <cache-path name="remember_device_pairing_share" path="device_pairing/" />
     <cache-path name="remember_update" path="." />
 </paths>

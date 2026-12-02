@@ -9,4 +9,8 @@
     <exclude
         domain="file"
         path="remember_backup/" />
+    <!-- Browsers paired with the web app, and its PIN: they belong to this phone only. -->
+    <exclude
+        domain="file"
+        path="datastore/web_companion_prefs.preferences_pb" />
 </full-backup-content>

@@ -1424,8 +1424,11 @@
         <item quantity="other">%1$d images</item>
     </plurals>
 
-    <!-- Web companion (PC access over local Wi-Fi) -->
-    <string name="settings_section_web_companion">Web app</string>
+    <!--
+        Device pairing: opening Remember from a browser on another device over the local network. The Settings
+        screen uses device_pairing_*; the foreground service, Quick Settings tile and notification keep web_companion_*.
+    -->
+    <string name="settings_section_device_pairing">Device pairing</string>
     <string name="web_companion_tile_label">Web app</string>
     <string name="web_companion_channel_name">Web app</string>
     <string name="web_companion_channel_desc">Shows when the local Wi-Fi web server is running</string>
@@ -1436,43 +1439,77 @@
     <string name="web_companion_stop_action">Stop</string>
     <string name="web_companion_status_running">Running</string>
     <string name="web_companion_status_stopped">Off</string>
-    <string name="web_companion_toggle_title">Local Wi-Fi web server</string>
-    <string name="web_companion_toggle_subtitle_off">Access from another device on the same network</string>
-    <string name="web_companion_toggle_subtitle_on">Running on port %1$d</string>
-    <string name="web_companion_toggle_subtitle_on_clients">Running on port %1$d · %2$d browser connected</string>
-    <string name="web_companion_address_title">Browser address</string>
-    <string name="web_companion_address_no_wifi">Connect to Wi-Fi to get a local address</string>
-    <string name="web_companion_address_off">Server is off · will use port %1$d</string>
-    <string name="web_companion_change_port_cd">Change server port</string>
-    <string name="web_companion_copy_url_cd">Copy browser address</string>
-    <string name="web_companion_copied_url">Copied address to clipboard</string>
-    <string name="web_companion_unencrypted_title">Not encrypted</string>
-    <string name="web_companion_unencrypted_body">Anyone on this Wi-Fi could read what the browser shows. Use it only on a network you trust, and turn it off when you\'re done.</string>
-    <string name="web_companion_pin_title">One-time pairing PIN</string>
-    <string name="web_companion_pin_uninitialized">Generated when server starts</string>
-    <string name="web_companion_copy_pin_cd">Copy pairing PIN</string>
-    <string name="web_companion_copied_pin">Copied pairing PIN</string>
-    <string name="web_companion_regenerate_pin_cd">New pairing PIN</string>
-    <string name="web_companion_pin_regenerated">Generated a new pairing PIN</string>
-    <string name="web_companion_session_active_now">Active just now</string>
-    <string name="web_companion_session_last_used">Last used %1$s</string>
-    <string name="web_companion_sign_out_cd">Sign out %1$s</string>
-    <string name="web_companion_signed_out">Signed out %1$s</string>
-    <string name="web_companion_sign_out_all_title">Sign out all browsers</string>
-    <string name="web_companion_sign_out_all_subtitle">They will need a new PIN to come back</string>
-    <string name="web_companion_signed_out_all">Signed out all browsers</string>
-    <string name="web_companion_include_secret_title">Include secret notes</string>
-    <string name="web_companion_include_secret_subtitle_on">Secret notes are visible in the browser, over a connection that isn\'t encrypted</string>
-    <string name="web_companion_include_secret_subtitle_off">Hidden from the browser for privacy</string>
-    <string name="web_companion_secret_unlock_title">Show secret notes in the browser</string>
-    <string name="web_companion_port_dialog_title">Change server port</string>
-    <string name="web_companion_port_dialog_hint">Port (1024–65535)</string>
-    <string name="web_companion_port_invalid">Enter a port between 1024 and 65535</string>
-    <string name="web_companion_port_saved">Port updated</string>
-    <string name="web_companion_port_restarted">Server restarted on port %1$d</string>
-    <string name="web_companion_port_save">Save</string>
-    <string name="web_companion_port_cancel">Cancel</string>
-    <string name="web_companion_local_network_permission_needed">Allow local network access so your PC can reach Remember over Wi-Fi</string>
     <string name="web_companion_error_start_failed">Could not start local web server</string>
+    <string name="device_pairing_toggle_title">Access from other devices</string>
+    <string name="device_pairing_toggle_subtitle_off">Connect to Remember from another device on your network.</string>
+    <plurals name="device_pairing_toggle_subtitle_on">
+        <item quantity="one">%d device connected</item>
+        <item quantity="other">%d devices connected</item>
+    </plurals>
+    <string name="device_pairing_address_title">Browser address</string>
+    <string name="device_pairing_address_no_wifi">Connect to Wi-Fi to get a local address</string>
+    <string name="device_pairing_change_port_cd">Change server port</string>
+    <string name="device_pairing_share_url_cd">Share browser address</string>
+    <string name="device_pairing_share_url_chooser_title">Share browser address</string>
+    <string name="device_pairing_pin_title">Pairing PIN</string>
+    <string name="device_pairing_pin_uninitialized">Generated when server starts</string>
+    <string name="device_pairing_share_pin_cd">Share pairing PIN</string>
+    <string name="device_pairing_share_pin_chooser_title">Share pairing PIN</string>
+    <string name="device_pairing_regenerate_pin_cd">New pairing PIN</string>
+    <string name="device_pairing_pin_regenerated">Generated a new pairing PIN</string>
+    <string name="device_pairing_include_secret_title">Include secret notes</string>
+    <string name="device_pairing_include_secret_subtitle_on">Secret notes are visible in the browser</string>
+    <string name="device_pairing_include_secret_subtitle_on_unencrypted">Secret notes are visible in the browser, over a connection that isn\'t encrypted</string>
+    <string name="device_pairing_include_secret_subtitle_off">Hidden from the browser for privacy</string>
+    <string name="device_pairing_secret_unlock_title">Show secret notes in the browser</string>
+    <string name="device_pairing_https_title">Secure connection (HTTPS)</string>
+    <string name="device_pairing_https_subtitle_off">Off · Network traffic is not encrypted</string>
+    <string name="device_pairing_https_subtitle_on">On · Network traffic is encrypted</string>
+    <string name="device_pairing_https_info_cd">About secure connection</string>
+    <string name="device_pairing_https_info_tooltip">When enabled, communication between Remember on your phone and connected devices is encrypted. When disabled, other devices on your network may be able to read the data being transmitted.</string>
+    <string name="device_pairing_https_saved">Saved · HTTPS applies when the server is next turned on</string>
+    <string name="device_pairing_https_restarted_on">HTTPS on · open the new https:// address</string>
+    <string name="device_pairing_https_restarted_off">HTTPS off · open the http:// address</string>
+    <string name="device_pairing_certificates_title">Certificates</string>
+    <string name="device_pairing_certificates_help_cd">Help: HTTPS certificate setup</string>
+    <string name="device_pairing_root_certificate_title">Root certificate</string>
+    <string name="device_pairing_root_certificate_description">Install this on your other devices to avoid security warnings.</string>
+    <string name="device_pairing_download_root_cd">Download root certificate</string>
+    <string name="device_pairing_share_root_cd">Share root certificate</string>
+    <string name="device_pairing_share_root_chooser_title">Share root certificate</string>
+    <string name="device_pairing_server_fingerprint_title">Server fingerprint</string>
+    <string name="device_pairing_server_fingerprint_description">Compare with the fingerprint shown in your browser\'s certificate details.</string>
+    <string name="device_pairing_copy_fingerprint_cd">Copy server fingerprint</string>
+    <string name="device_pairing_share_fingerprint_cd">Share server fingerprint</string>
+    <string name="device_pairing_share_fingerprint_chooser_title">Share server fingerprint</string>
+    <string name="device_pairing_fingerprint_pending">Created when the server starts</string>
+    <string name="device_pairing_copied_fingerprint">Copied server fingerprint</string>
+    <string name="device_pairing_certificate_exported">Certificate saved</string>
+    <string name="device_pairing_certificate_export_failed">Couldn\'t save the certificate</string>
+    <string name="device_pairing_certificate_share_failed">Couldn\'t share the certificate</string>
+    <string name="device_pairing_key_in_app_title">Key kept in the app\'s storage</string>
+    <string name="device_pairing_key_in_app_body">This phone\'s secure key storage couldn\'t be used, so the key behind the certificate is kept in the app\'s private storage instead. It never leaves the phone, but a certificate you trust on your computer is only as safe as that storage.</string>
+    <string name="device_pairing_sessions_title">Browser sessions</string>
+    <plurals name="device_pairing_sessions_count">
+        <item quantity="one">%d device</item>
+        <item quantity="other">%d devices</item>
+    </plurals>
+    <string name="device_pairing_sessions_open_cd">Show browser sessions</string>
+    <string name="device_pairing_sessions_subtitle">Signing out removes a browser\'s access until you pair it again with a new Pairing PIN.</string>
+    <string name="device_pairing_sessions_empty">No browsers are paired yet. Open the browser address on another device and enter the pairing PIN.</string>
+    <string name="device_pairing_session_active_now">Active just now</string>
+    <string name="device_pairing_session_last_used">Last used %1$s</string>
+    <string name="device_pairing_sign_out_cd">Sign out %1$s</string>
+    <string name="device_pairing_signed_out">Signed out %1$s</string>
+    <string name="device_pairing_sign_out_all">Sign out all</string>
+    <string name="device_pairing_signed_out_all">Signed out all browsers</string>
+    <string name="device_pairing_port_dialog_title">Change server port</string>
+    <string name="device_pairing_port_dialog_hint">Port (1024–65535)</string>
+    <string name="device_pairing_port_invalid">Enter a port between 1024 and 65535</string>
+    <string name="device_pairing_port_saved">Port updated</string>
+    <string name="device_pairing_port_restarted">Server restarted on port %1$d</string>
+    <string name="device_pairing_port_save">Save</string>
+    <string name="device_pairing_port_cancel">Cancel</string>
+    <string name="device_pairing_local_network_permission_needed">Allow local network access so other devices can reach Remember over Wi-Fi</string>
 
 </resources>

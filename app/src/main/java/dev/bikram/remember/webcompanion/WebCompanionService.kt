@@ -51,6 +51,8 @@ class WebCompanionService : Service() {
 
     @Inject lateinit var webCompanionController: WebCompanionController
 
+    @Inject lateinit var webCompanionTls: WebCompanionTls
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val latestPrefs = AtomicReference(WebCompanionPrefsState())
     private var httpServer: LocalHttpServer? = null
@@ -98,7 +100,6 @@ class WebCompanionService : Service() {
         super.onDestroy()
     }
 
-    @OptIn(FlowPreview::class)
     /**
      * Takes a newer snapshot of the PIN / paired browsers, and ignores an older one that arrives late (a pairing
      * must not be undone by the previous write's echo). When a browser has just been signed out, the live
@@ -129,6 +130,7 @@ class WebCompanionService : Service() {
         override suspend fun revoke(sessionId: String) = publish(webCompanionPrefs.revokeSession(sessionId))
     }
 
+    @OptIn(FlowPreview::class)
     private suspend fun startEmbeddedServer() {
         publish(webCompanionPrefs.ensureCredentials())
 
@@ -139,6 +141,7 @@ class WebCompanionService : Service() {
             }
 
         val creds = latestPrefs.get()
+        val secure = creds.useHttps
         val api =
             WebCompanionApi(
                 noteRepository = noteRepository,
@@ -158,6 +161,7 @@ class WebCompanionService : Service() {
                 port = creds.port,
                 handleHttp = api::handle,
                 authorizeWebSocket = api::authorizeWebSocketRequest,
+                tls = webCompanionTls.takeIf { secure },
                 onClientCountChanged = { count ->
                     webCompanionController.markClientCount(count)
                     val primaryUrl =
@@ -168,9 +172,11 @@ class WebCompanionService : Service() {
             )
 
         try {
+            // HTTPS needs its certificate (covering every address the phone has right now) before the first connection.
+            if (secure) webCompanionTls.prepare()
             server.start()
             httpServer = server
-            val urls = WebCompanionController.discoverLanUrls(server.boundPort)
+            val urls = WebCompanionController.discoverLanUrls(server.boundPort, secure)
             webCompanionController.markRunning(server.boundPort, urls)
             updateNotification(urls.firstOrNull(), 0)
             DiagnosticLog.record(this, "WebCompanionService started on port ${server.boundPort}")
@@ -252,8 +258,7 @@ class WebCompanionService : Service() {
         }.getOrNull()
 
     /** Material You's primary (from the wallpaper); null below Android 12, where the phone itself falls back. */
-    private fun wallpaperPrimaryOrNull(): Color? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(this).primary else null
+    private fun wallpaperPrimaryOrNull(): Color? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(this).primary else null
 
     /**
      * Reads a note's picture/attachment for the browser. A note's stored URI is data (backups and

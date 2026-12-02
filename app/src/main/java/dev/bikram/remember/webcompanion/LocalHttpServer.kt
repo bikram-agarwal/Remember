@@ -6,16 +6,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.SequenceInputStream
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
@@ -28,6 +34,7 @@ import java.util.Base64
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
+import javax.net.ssl.SSLContext
 
 data class HttpRequest(
     val method: String,
@@ -119,9 +126,15 @@ data class HttpResponse(
 }
 
 /**
- * Lightweight, zero-dependency HTTP/1.1 + RFC 6455 WebSocket server for the local network (see [isLocalNetworkAddress]).
+ * Lightweight, zero-dependency HTTP/1.1 + RFC 6455 WebSocket server for the local network (see [isLocalNetworkAddress]),
+ * optionally over TLS (see [TlsServer]).
  * Runs entirely on coroutines over [ServerSocket] so it works across all app flavors with
  * no external server dependencies or R8 keep-rule overhead.
+ *
+ * With TLS, the port people connect to is an ordinary listener that only looks at the first byte of each connection:
+ * a TLS handshake is passed, untouched, to a second listener on the loopback address that speaks TLS, and a plain
+ * HTTP request (someone typed the address without `https://`) is answered with a redirect to the secure address.
+ * That keeps the TLS handling itself on the platform's standard server-socket path, with nothing sniffed ahead of it.
  */
 class LocalHttpServer(
     private val port: Int,
@@ -130,11 +143,19 @@ class LocalHttpServer(
     private val onClientCountChanged: (Int) -> Unit = {},
     /** Who may connect at all. Anyone else is dropped without a word, before a byte of their request is read. */
     private val acceptsPeer: (InetAddress?) -> Boolean = ::isLocalNetworkAddress,
+    /** When set, the server speaks HTTPS (and wss) instead of HTTP, on the same port. */
+    private val tls: TlsServer? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val running = AtomicBoolean(false)
     private val webSocketClients = CopyOnWriteArraySet<WebSocketClient>()
     private var serverSocket: ServerSocket? = null
+
+    /** HTTPS only: the loopback listener that does the TLS. [serverSocket] passes it every connection that starts a handshake. */
+    private var tlsSocket: ServerSocket? = null
+
+    /** Connections being routed or relayed to [tlsSocket], so [stop] can hang them up (a blocked read can't be cancelled). */
+    private val relayedSockets = CopyOnWriteArraySet<Socket>()
     private var scope: CoroutineScope? = null
     private var acceptJob: Job? = null
 
@@ -146,41 +167,74 @@ class LocalHttpServer(
 
     fun start() {
         if (!running.compareAndSet(false, true)) return
-        val socket =
+        val publicSocket =
             ServerSocket().apply {
                 reuseAddress = true
                 bind(InetSocketAddress(port))
             }
-        serverSocket = socket
+        val tlsListener =
+            if (tls == null) {
+                null
+            } else {
+                try {
+                    openTlsListener(tls.sslContext)
+                } catch (error: Exception) {
+                    runCatching { publicSocket.close() }
+                    throw error
+                }
+            }
+        serverSocket = publicSocket
+        tlsSocket = tlsListener
         val serverScope = CoroutineScope(SupervisorJob() + ioDispatcher)
         scope = serverScope
+
+        if (tlsListener != null) {
+            serverScope.launch {
+                acceptLoop(tlsListener) { clientSocket -> serverScope.launch { handleClientSocket(clientSocket) } }
+            }
+        }
+        val tlsPort = tlsListener?.localPort
         acceptJob =
             serverScope.launch {
-                while (isActive && running.get()) {
-                    val clientSocket =
-                        try {
-                            socket.accept()
-                        } catch (_: SocketException) {
-                            break
-                        } catch (_: Exception) {
-                            if (!running.get()) break
-                            continue
-                        }
-                    if (!acceptsPeer(clientSocket.inetAddress)) {
-                        runCatching { clientSocket.close() }
-                        continue
-                    }
-                    serverScope.launch {
-                        handleClientSocket(clientSocket)
+                acceptLoop(publicSocket) { clientSocket ->
+                    when {
+                        !acceptsPeer(clientSocket.inetAddress) -> runCatching { clientSocket.close() }
+                        tlsPort == null -> serverScope.launch { handleClientSocket(clientSocket) }
+                        else -> serverScope.launch { routeConnectionToTlsPort(clientSocket, tlsPort) }
                     }
                 }
             }
     }
 
+    private fun CoroutineScope.acceptLoop(
+        listener: ServerSocket,
+        onClient: (Socket) -> Unit,
+    ) {
+        while (isActive && running.get()) {
+            val clientSocket =
+                try {
+                    listener.accept()
+                } catch (_: SocketException) {
+                    break
+                } catch (_: Exception) {
+                    if (!running.get()) break
+                    continue
+                }
+            onClient(clientSocket)
+        }
+    }
+
+    /** Listens for TLS on an ephemeral loopback port: only this server's own relay ever connects to it. */
+    private fun openTlsListener(context: SSLContext): ServerSocket = context.serverSocketFactory.createServerSocket(0, TLS_BACKLOG, LOOPBACK_ADDRESS)
+
     fun stop() {
         if (!running.compareAndSet(true, false)) return
         runCatching { serverSocket?.close() }
         serverSocket = null
+        runCatching { tlsSocket?.close() }
+        tlsSocket = null
+        relayedSockets.toList().forEach { socket -> runCatching { socket.close() } }
+        relayedSockets.clear()
         val clientsSnapshot = webSocketClients.toList()
         webSocketClients.clear()
         clientsSnapshot.forEach { client -> client.closeQuietly() }
@@ -213,6 +267,152 @@ class LocalHttpServer(
             }
             onClientCountChanged(webSocketClients.size)
         }
+    }
+
+    /**
+     * One connection to the HTTPS port. A TLS handshake opens with record type 22: that goes through to the TLS
+     * listener unchanged. Anything opening with a capital letter is an HTTP request, from someone who typed the
+     * address without `https://`: it gets sent on to the secure address, and is never handled. Any other first byte
+     * is not for us.
+     */
+    private suspend fun routeConnectionToTlsPort(
+        client: Socket,
+        tlsPort: Int,
+    ) {
+        relayedSockets.add(client)
+        try {
+            client.soTimeout = HTTP_READ_TIMEOUT_MS
+            val firstByte = client.getInputStream().read()
+            when {
+                firstByte == TLS_HANDSHAKE_RECORD -> {
+                    // Let the certificate be reissued for the address this connection came to, before its handshake.
+                    tls?.beforeHandshake(client.localAddress)
+                    client.soTimeout = 0
+                    relayToTlsListener(client, firstByte, tlsPort)
+                }
+                firstByte in 'A'.code..'Z'.code -> redirectToHttps(client, firstByte)
+            }
+        } catch (_: Exception) {
+            // The client went away, or said something that was neither TLS nor HTTP.
+        } finally {
+            runCatching { client.close() }
+            relayedSockets.remove(client)
+        }
+    }
+
+    /** Joins [client] to the TLS listener and carries bytes both ways until both sides are done. */
+    private suspend fun relayToTlsListener(
+        client: Socket,
+        firstByte: Int,
+        tlsPort: Int,
+    ) {
+        val tlsSide = Socket()
+        relayedSockets.add(tlsSide)
+        try {
+            tlsSide.connect(InetSocketAddress(LOOPBACK_ADDRESS, tlsPort), RELAY_CONNECT_TIMEOUT_MS)
+            tlsSide.getOutputStream().apply {
+                write(firstByte)
+                flush()
+            }
+            coroutineScope {
+                val upstream = launch(ioDispatcher) { pipe(client, tlsSide) }
+                pipe(tlsSide, client)
+                // The server has said everything it will. Give the browser a moment to finish, then hang up on it.
+                val linger =
+                    launch {
+                        delay(RELAY_LINGER_MS)
+                        runCatching { client.close() }
+                        runCatching { tlsSide.close() }
+                    }
+                upstream.join()
+                linger.cancel()
+            }
+        } finally {
+            runCatching { tlsSide.close() }
+            relayedSockets.remove(tlsSide)
+        }
+    }
+
+    /** Copies until [from] has nothing more to send, then tells [to] so; on an error hangs up on both. */
+    private fun pipe(
+        from: Socket,
+        to: Socket,
+    ) {
+        try {
+            val buffer = ByteArray(RELAY_BUFFER_BYTES)
+            val input = from.getInputStream()
+            val output = to.getOutputStream()
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                output.write(buffer, 0, count)
+                output.flush()
+            }
+            runCatching { to.shutdownOutput() }
+        } catch (_: IOException) {
+            runCatching { from.close() }
+            runCatching { to.close() }
+        }
+    }
+
+    /**
+     * Answers a plain HTTP request on the HTTPS port with a redirect to the same page over HTTPS. The target is built
+     * from the address the connection actually came to, never from what the request claims (its `Host` header is
+     * ignored), and the request is not handled at all. A temporary redirect, so a browser doesn't remember it after
+     * HTTPS is switched off.
+     */
+    private fun redirectToHttps(
+        client: Socket,
+        firstByte: Int,
+    ) {
+        val input = BufferedInputStream(SequenceInputStream(ByteArrayInputStream(byteArrayOf(firstByte.toByte())), client.getInputStream()))
+        val requestLine = readAsciiLine(input) ?: return
+        // Read the rest of the headers too: closing with the browser's request unread would reset the connection.
+        var headerLines = 0
+        while (true) {
+            val line = readAsciiLine(input) ?: break
+            if (line.isEmpty()) break
+            if (++headerLines > MAX_REDIRECT_HEADER_LINES) return
+        }
+        val local = client.localAddress
+        val addressText = local.hostAddress?.substringBefore('%') ?: return
+        val host = if (local is Inet6Address) "[$addressText]" else addressText
+        val location = "https://$host:${client.localPort}${pathAndQueryOf(requestLine.split(' ').getOrNull(1).orEmpty())}"
+        writeHttpResponse(
+            BufferedOutputStream(client.getOutputStream()),
+            HttpResponse(
+                statusCode = 307,
+                statusText = "Temporary Redirect",
+                contentType = "text/plain; charset=utf-8",
+                body = "This page is served over HTTPS: $location\n".toByteArray(StandardCharsets.US_ASCII),
+                extraHeaders = mapOf("Location" to location, "Cache-Control" to "no-store"),
+            ),
+        )
+        runCatching { client.shutdownOutput() }
+        // Linger: read whatever the browser is still sending until it hangs up. Closing with its request unread would
+        // turn into a connection reset, which can swallow the answer we just wrote.
+        runCatching {
+            client.soTimeout = REDIRECT_LINGER_MS
+            val rest = client.getInputStream()
+            val sink = ByteArray(1_024)
+            var drained = 0
+            while (drained < MAX_REDIRECT_DRAIN_BYTES) {
+                val count = rest.read(sink)
+                if (count < 0) break
+                drained += count
+            }
+        }
+    }
+
+    /** The path and query of a request target (also from an absolute-form one), or "/" if it isn't plain printable ASCII. */
+    private fun pathAndQueryOf(target: String): String {
+        val path =
+            when {
+                target.startsWith("/") -> target
+                "://" in target -> target.substringAfter("://").let { rest -> if ('/' in rest) rest.substring(rest.indexOf('/')) else "/" }
+                else -> "/"
+            }
+        return if (path.length <= MAX_REDIRECT_PATH_CHARS && path.all { char -> char.code in 0x21..0x7E }) path else "/"
     }
 
     private suspend fun handleClientSocket(socket: Socket) {
@@ -494,6 +694,16 @@ class LocalHttpServer(
 
     companion object {
         private const val HTTP_READ_TIMEOUT_MS = 15_000
+        private const val TLS_BACKLOG = 50
+        private const val TLS_HANDSHAKE_RECORD = 0x16
+        private const val RELAY_BUFFER_BYTES = 16 * 1024
+        private const val RELAY_CONNECT_TIMEOUT_MS = 3_000
+        private const val RELAY_LINGER_MS = 5_000L
+        private const val REDIRECT_LINGER_MS = 1_000
+        private const val MAX_REDIRECT_DRAIN_BYTES = 64 * 1024
+        private const val MAX_REDIRECT_HEADER_LINES = 100
+        private const val MAX_REDIRECT_PATH_CHARS = 2_048
+        private val LOOPBACK_ADDRESS: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         private const val MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
         private const val PAYLOAD_TOO_LARGE_MESSAGE = "Payload too large"
         private const val MAX_WS_PAYLOAD_BYTES = 64 * 1024

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.NetworkInterface
 import java.util.concurrent.atomic.AtomicBoolean
@@ -33,6 +34,7 @@ class WebCompanionController
     constructor(
         @param:ApplicationContext private val context: Context,
         private val prefs: WebCompanionPrefs,
+        private val tls: WebCompanionTls,
     ) {
         private val mutableState = MutableStateFlow(WebCompanionRuntimeState())
         val state: StateFlow<WebCompanionRuntimeState> = mutableState.asStateFlow()
@@ -40,6 +42,22 @@ class WebCompanionController
         // Outlives the service, so "the user turned it off" is still saved when the service is torn down.
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val restoreAttempted = AtomicBoolean(false)
+
+        /** The HTTPS certificate in use (null until one exists): Settings shows its fingerprint and exports it. */
+        val tlsInfo: StateFlow<TlsInfo?> = tls.info
+
+        init {
+            // A certificate saved earlier should show in Settings even while the server is off.
+            scope.launch { tls.load() }
+        }
+
+        /** Makes the certificate now, so its fingerprint is on screen the moment HTTPS is switched on. */
+        suspend fun prepareTls() {
+            withContext(Dispatchers.IO) { tls.prepare() }
+        }
+
+        /** The certificate authority as the text of a `.crt` file, or null if none has been made yet. */
+        suspend fun certificatePem(): String? = withContext(Dispatchers.IO) { tls.certificatePem() }
 
         /** The user turning the server on: remembered, so it comes back by itself after a restart. */
         fun startServer() {
@@ -137,7 +155,11 @@ class WebCompanionController
         }
 
         companion object {
-            fun discoverLanUrls(port: Int): List<String> {
+            fun discoverLanUrls(
+                port: Int,
+                secure: Boolean = false,
+            ): List<String> {
+                val scheme = if (secure) "https" else "http"
                 val preferred = mutableListOf<String>()
                 val fallback = mutableListOf<String>()
                 runCatching {
@@ -157,7 +179,7 @@ class WebCompanionController
                             val address = addresses.nextElement()
                             if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
                                 val hostAddress = address.hostAddress ?: continue
-                                val url = "http://$hostAddress:$port"
+                                val url = "$scheme://$hostAddress:$port"
                                 if (isPreferredInterface) {
                                     preferred.add(url)
                                 } else {

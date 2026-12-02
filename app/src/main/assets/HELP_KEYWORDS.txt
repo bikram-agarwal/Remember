@@ -180,6 +180,38 @@ biometric -> App lock
 fingerprint -> App lock
 face unlock -> App lock
 
+# --- Device pairing ---
+web app -> What is device pairing?
+pair browser -> What is device pairing?
+pairing pin -> What is device pairing?
+browser address -> What is device pairing?
+access from other devices -> What is device pairing?
+open on computer -> What is device pairing?
+use on computer -> What is device pairing?
+use on pc -> What is device pairing?
+use on laptop -> What is device pairing?
+use on tablet -> What is device pairing?
+secure connection -> HTTP vs. HTTPS
+encrypted connection -> HTTP vs. HTTPS
+https -> HTTP vs. HTTPS
+not secure -> HTTP vs. HTTPS | Troubleshooting
+browser warning -> Verify the HTTPS certificate | Troubleshooting
+connection is not private -> Verify the HTTPS certificate | Troubleshooting
+connection isn't private -> Verify the HTTPS certificate | Troubleshooting
+connection not private -> Verify the HTTPS certificate | Troubleshooting
+privacy error -> Verify the HTTPS certificate | Troubleshooting
+continue anyway -> Verify the HTTPS certificate
+proceed anyway -> Verify the HTTPS certificate
+server fingerprint -> Verify the HTTPS certificate
+sha-256 -> Verify the HTTPS certificate
+sha256 -> Verify the HTTPS certificate
+trust certificate -> Install the certificate to avoid warnings
+download certificate -> Install the certificate to avoid warnings
+share certificate -> Install the certificate to avoid warnings
+warning again -> Install the certificate to avoid warnings | Troubleshooting
+certificate changed -> Troubleshooting
+new certificate -> Troubleshooting
+
 # --- Widgets ---
 widget not working -> Troubleshooting widgets
 widget not showing -> Troubleshooting widgets

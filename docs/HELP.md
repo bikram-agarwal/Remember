@@ -72,7 +72,6 @@ What happens next depends on the content type. See **How incoming files are hand
 ### How incoming files are handled
 
 Remember recognizes certain file types and handles them automatically:
-
 - **One Markdown or text file** (`.md`, `.markdown`, or `.txt`): Creates a note, or a checklist if the file contains only checklist items, and opens it in the editor.
 - **Multiple Markdown or text files** (`.md` or `.txt`), or a Markdown `.zip`: Imports the files together and opens the Notes tab with the new notes selected and scrolled into view, ready for a bulk action.
 - **Remember backup `.zip`:** Asks whether to **Import** (merge) or **Restore** (replace everything), then opens the Notes tab. See **Importing or restoring a Remember backup**.
@@ -82,7 +81,6 @@ Remember recognizes certain file types and handles them automatically:
 A `.zip` or `.json` file that isn't a recognized Remember backup, Markdown archive, or supported import file is treated as an attachment.
 
 **File limits and batches**
-
 - Each Markdown or text file must be non-empty and under 512 KB.
 - Each attachment can be up to 100 MB.
 - If any file in a batch can't be imported as a note, the entire batch is offered as attachments instead of being split into separate imports.
@@ -92,13 +90,11 @@ A `.zip` or `.json` file that isn't a recognized Remember backup, Markdown archi
 When you share text, links, web content, images, or files that are treated as attachments, Remember opens the **Save to Remember** sheet over the app you're currently using.
 
 Before saving, you can:
-
 - Edit the **Title** and **Content**. Shared web content keeps its formatting, just like pasted content.
 - Add a **Reminder**, **Tags**, and **Importance**.
 - Attach a single image or use it as the note's **Banner**. If you share multiple images, they're attached automatically.
 
 Choose what happens next:
-
 - **Save** creates the note and replaces the sheet with a confirmation showing how it will look in your list. Choose **Close** to return to the previous app or **Open note** to jump into the editor.
 - **Open in editor** saves the note and takes you directly to the full editor.
 - **Cancel**, or swiping the sheet away, discards everything without saving.
@@ -108,7 +104,6 @@ Choose what happens next:
 On tablets, foldables, ChromeOS, or Android split-screen/multi-window, you can drag files from a file manager or another app onto the unlocked Remember window.
 
 Files are handled like shared files, with these differences:
-
 - Files that can't be imported as notes get attached to a new note. 
 - Dropping multiple Markdown or text files, or a Markdown `.zip`, shows how many notes were imported and selects them on the Notes tab.
 - File drops are disabled while a note or checklist is in edit mode, so dragged text can go into your content instead. Switch to view mode or return to the notes list to drop files.
@@ -130,7 +125,6 @@ Each file's name, without its extension, becomes the title of the new note or ch
 3.  Choose **Import MD** and select a file.
 
 **Export a single note or checklist**
-
 Open a note or checklist with content and tap `⋮` → **Export MD** to save a `.md` file.
 
 **Export multiple notes or checklists**
@@ -143,15 +137,12 @@ Remember creates a `.zip` archive containing a separate `.md` file for each item
 ### Troubleshooting sharing and file imports
 
 **Remember isn't listed in Open with**
-
 Open with is available only for a single file with a supported extension: `.md`, `.markdown`, `.txt`, `.zip`, or `.json`. Use **Share** for other file types or multiple files.
 
 **A Markdown or text file won't import**
-
 The file must be non-empty and under 512 KB. Remember displays an error if it can't import the file and returns you to the app you were using.
 
 **An attachment isn't being added**
-
 Files over 100 MB, or files that the sending app doesn't allow Remember to read, are skipped with a message. Try sharing the file again or attaching it from inside a note.
 
 ## Organization
@@ -159,7 +150,6 @@ Files over 100 MB, or files that the sending app doesn't allow Remember to read,
 ### Tags, stars, pins, archive, and trash
 
 These features help you keep your notes organized:
-
 - **Tags** group related notes and lists so you can filter them quickly.
 - **Star** marks important items so they're visually distinct.
 - **Pin** keeps an item at the very top of the Notes tab.
@@ -223,7 +213,6 @@ Importance controls how noticeable a reminder is when it fires. It does not cont
 - **Critical:** Re-alerts every 15 minutes until you snooze it, mark it done, or lower its importance. Overdue items ring together. Swiping the notification away does not stop repeats. Opening the notification shade quiets an active alert early.
 
 Critical reminders have two alert modes:
-
 - **Alarm Mode** (30 seconds, 1 minute, and so on) acts as a full system alarm. It uses your alarm volume and tone, overrides silent and vibrate modes, and passes through Do Not Disturb if DND allows alarms.
 - **Chime Mode** (Single chime) plays your High-importance notification sound once per 15-minute alert cycle. It respects silent mode and DND limits.
 
@@ -311,7 +300,6 @@ If the target app is missing or the action data is invalid, the action won't run
 ### Available widgets
 
 Remember offers these home-screen widgets:
-
 - **Agenda widget:** Shows overdue and upcoming reminders.
 - **Selected notes widget:** Shows notes and lists you choose: all, starred, pinned, or a selected tag.
 - **Quick capture widget:** Provides buttons to create a new note or list directly from the home screen.
@@ -386,7 +374,6 @@ Swiping a note reveals action buttons instead of immediately performing an actio
 Each direction (right and left) has three slots, giving you six configurable actions. Long-press and drag an action to swap its position with another slot.
 
 The default layout is:
-
 - **Right swipe:** Pin, Star, Duplicate
 - **Left swipe:** Mark done, Archive, Trash
 
@@ -499,6 +486,104 @@ App lock requires your device lock, or biometrics if your device supports them, 
 
 It helps prevent casual access to the app but does not encrypt the underlying data.
 
+## Device pairing
+
+### What is device pairing?
+
+Device pairing lets you access your Remember notes/checklists in a browser on another device, such as a computer, tablet, or another phone, as long as both devices are connected to the same local network.
+
+To connect:
+1. Open Remember → Settings → Device pairing.
+2. Turn on **Access from other devices**.
+3. Open the displayed **Browser address** on your other device.
+4. Enter the **Pairing PIN** when prompted.
+
+Remember supports both HTTP and HTTPS connections. HTTPS is default & recommended because it encrypts communication between devices.
+
+### HTTP vs. HTTPS
+
+Remember offers two connection modes that you control via the `Secure connection (HTTPS)` toggle:
+
+**HTTP (unencrypted)**
+When `Secure connection (HTTPS)` is disabled, Remember uses a regular HTTP connection. Data exchanged between your phone and browser is not encrypted.
+Your browser will indicate that the connection is **Not secure** (usually with an information or warning icon in the address bar). This is expected behavior for non-secure HTTP connections, not an error.
+Other devices or users with access to your network traffic may be able to read or intercept the information being transmitted, including your notes and pairing credentials.
+
+**HTTPS (encrypted)**
+When `Secure connection (HTTPS)` is enabled, communication between your phone and browser is encrypted, protecting your data while it travels across the local network.
+Because Remember generates its own certificate rather than using one issued by a publicly trusted certificate authority, your browser may initially display a warning such as **Your connection isn't private**.
+This warning does not mean that encryption is disabled. It means the browser cannot independently verify the certificate's identity.
+You can verify the certificate yourself using the fingerprint displayed in Remember, or install Remember's root certificate to avoid the warning on subsequent visits.
+
+**Recommendation:** Keep HTTPS enabled.
+
+### Verify the HTTPS certificate
+
+When connecting for the first time with HTTPS enabled, your browser may display a security warning.
+
+Before proceeding, verify that the certificate belongs to your Remember installation:
+
+1. In the browser's security warning, open the certificate details.
+2. Locate the certificate's **SHA-256 fingerprint** (also called the thumbprint).
+3. In Remember, open Settings → Device pairing → Certificates and locate **Server fingerprint**. 
+4. Compare the two fingerprints. They must match exactly.
+5. If they don't, do not proceed. But if they match, click "Continue anyway" or similar button in your browser warning. 
+
+The fingerprint is a unique identifier for the active server certificate. Comparing it against the value displayed directly in Remember lets you verify that the browser is connecting to the certificate generated by your phone.
+
+You may need to repeat this verification on subsequent visits because browsers generally don't remember exceptions permanently. A change to the server certificate will also require verification again.
+
+### Install the certificate to avoid warnings
+
+Instead of manually verifying the fingerprint each time, you can install Remember's **Root certificate** on the device running your browser.
+
+Once installed and trusted, your browser can recognize certificates issued by Remember without displaying the security warning.
+
+1. In Remember, open Settings → Device pairing.
+2. Under Certificates, download the **Root certificate**.
+3. Transfer the downloaded certificate to the device running your browser.
+4. Install it as a trusted root certificate (certificate authority).
+5. Restart your browser and open Remember's Browser address again.
+
+The exact installation steps depend on your operating system and browser:
+
+- **Windows:** double-click the file, choose **Install Certificate** → Local Machine → **Place all certificates in the following store** and pick **Trusted Root Certification Authorities**. Chrome and Edge use this store.
+- **macOS:** Import the certificate into Keychain Access and configure it to be trusted.
+- **Android:** Install it through Settings → Security → Encryption & credentials → Install a certificate → CA certificate. Menu names may vary by device and Android version.
+- **Firefox:** Firefox may use its own certificate store. Import the certificate under Settings → Privacy & Security → Certificates → View Certificates → Authorities.
+
+Installing a root certificate establishes trust in certificates issued by it. Only install certificates downloaded directly from your own Remember installation, and only on devices you trust.
+
+If you no longer want to use device pairing ever, you can remove the installed certificate from the device's trusted certificate store.
+
+### Troubleshooting
+
+**My browser says "Not secure".**
+
+If HTTPS is disabled, this is expected. HTTP connections are not encrypted. Enable HTTPS in Remember to use an encrypted connection.
+
+If HTTPS is enabled, your browser may be showing a certificate warning because Remember uses its own certificate. Verify the SHA-256 fingerprint before proceeding.
+
+**The certificate fingerprints don't match.**
+
+Do not proceed with the connection. Make sure you're comparing SHA-256 fingerprints and that you're connecting to the correct Browser address. If they still don't match, investigate before trusting the connection.
+
+**I installed the root certificate but still see a warning.**
+
+Make sure the certificate was installed in the trusted root certificate store and that your browser recognizes certificates from that store. Some browsers and operating systems handle certificate trust differently.
+
+Restarting the browser may also help.
+
+**The certificate has changed.**
+
+If Remember generates a new root certificate (e.g. if you clear Remember's data or reinstall it) or server certificate, you may need to download and install the updated root certificate and verify the new server fingerprint.
+
+### Good to know
+
+- The root certificate is limited to private network addresses such as `192.168.x.x`. It can't vouch for public websites. Install it only on devices you own, and remove it if you don't want to use Device pairing.
+- The key that signs the certificates stays on your phone, in the phone's secure storage where available.
+- If you reinstall Remember or clear its data, it creates a new root certificate, and you need to install the new one.
+
 ## Offline flavor
 
 ### What's different in the Offline flavor
@@ -511,4 +596,5 @@ Compared with the other versions:
 - **No update checks:** Remember can't check for new versions itself. Use **Track updates via ObtainX** on the Settings page (under Updates on tablets), or manually install a newer offline APK from GitHub Releases.
 - **No changelog after an update:** Other versions show what's new the first time you open them after updating.
 - **No Connect Google:** Import tasks from a Google Takeout or Tasks.org file instead.
+- **No Device pairing:** Opening Remember from a browser on another device isn't available.
 - **Installs alongside the other versions:** The Offline flavor is a separate app with its own notes and settings. To move notes between versions, make a backup in one and restore it in the other. Grant permissions such as notifications again after moving.

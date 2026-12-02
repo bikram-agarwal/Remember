@@ -117,6 +117,7 @@
   const elements = {
     authScreen: $("auth-screen"),
     authForm: $("auth-form"),
+    authNote: $("auth-note"),
     pinInput: $("pin-input"),
     authError: $("auth-error"),
     appShell: $("app-shell"),
@@ -2291,6 +2292,12 @@
     connectWebSocket();
     loadNotes();
     startDueAlerts();
+  }
+
+  // Served over HTTPS (Settings -> Web app -> Encrypt with HTTPS), the connection is encrypted: say so instead of warning.
+  if (location.protocol === "https:") {
+    elements.authNote.textContent =
+      "The PIN works once; the phone shows a new one afterwards. This connection is encrypted with a certificate your phone made itself.";
   }
 
   applySavedTheme();
