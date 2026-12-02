@@ -11,8 +11,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -38,13 +40,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -91,11 +98,42 @@ internal fun DevicePairingSection(
     lockState: LockPrefs.State,
     verifyLockPin: suspend (String) -> Boolean,
 ) {
+    // The width the rows get is needed before they are laid out: whether the address leaves room for the QR button
+    // depends on it.
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        DevicePairingContent(
+            rowWidth = maxWidth,
+            prefsState = prefsState,
+            runtimeState = runtimeState,
+            webCompanionPrefs = webCompanionPrefs,
+            webCompanionController = webCompanionController,
+            snackbarHostState = snackbarHostState,
+            scope = scope,
+            lockState = lockState,
+            verifyLockPin = verifyLockPin,
+        )
+    }
+}
+
+@Composable
+private fun DevicePairingContent(
+    rowWidth: Dp,
+    prefsState: WebCompanionPrefsState,
+    runtimeState: WebCompanionRuntimeState,
+    webCompanionPrefs: WebCompanionPrefs,
+    webCompanionController: WebCompanionController,
+    snackbarHostState: SnackbarHostState,
+    scope: CoroutineScope,
+    lockState: LockPrefs.State,
+    verifyLockPin: suspend (String) -> Boolean,
+) {
     val context = LocalContext.current
     val resources = LocalResources.current
     var showPortDialog by remember { mutableStateOf(false) }
     var showSecretNotesUnlock by remember { mutableStateOf(false) }
     var showSessions by rememberSaveable { mutableStateOf(false) }
+    var showCertificates by rememberSaveable { mutableStateOf(false) }
+    var showQr by rememberSaveable { mutableStateOf(false) }
     // App lock only counts when something can actually answer it: a PIN, or a device credential on this phone
     // (the app itself drops the lock in the second case, see MainActivity).
     val deviceUnlockAvailable =
@@ -141,6 +179,8 @@ internal fun DevicePairingSection(
                             checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use { stream -> stream.write(pem.toByteArray()) }
                         }.isSuccess
                     }
+                // The result is told on the screen behind the sheet, which would hide it.
+                showCertificates = false
                 snackbarHostState.showSnackbar(
                     message =
                         resources.getString(
@@ -152,10 +192,20 @@ internal fun DevicePairingSection(
         }
 
     val accessEnabled = runtimeState.running
-    // A session list left open must not come back by itself the next time access is switched on.
-    LaunchedEffect(accessEnabled) { if (!accessEnabled) showSessions = false }
+    // A sheet left open must not come back by itself the next time access is switched on.
+    LaunchedEffect(accessEnabled) {
+        if (!accessEnabled) {
+            showSessions = false
+            showCertificates = false
+            showQr = false
+        }
+    }
 
     val primaryUrl = runtimeState.urls.firstOrNull()
+    // The QR code needs an address to point at and a PIN to carry.
+    val qrAvailable = primaryUrl != null && prefsState.pin.isNotBlank()
+    // Beside the address when that still fits on its two lines with three buttons next to it; otherwise on the PIN row.
+    val qrOnAddressRow = qrAvailable && addressFitsBesideThreeButtons(address = primaryUrl.orEmpty(), rowWidth = rowWidth)
     val keyKeptInApp = prefsState.useHttps && tlsInfo?.authorityKeyInSecureStorage == false
 
     val rows =
@@ -210,9 +260,18 @@ internal fun DevicePairingSection(
                             value = primaryUrl ?: stringResource(R.string.device_pairing_address_no_wifi),
                             monospace = primaryUrl != null,
                             trailingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PairingButtons {
+                                    if (qrOnAddressRow) {
+                                        PairingIconButton(
+                                            symbolName = "qr_code_2",
+                                            description = stringResource(R.string.device_pairing_qr_button_cd),
+                                            onClick = { showQr = true },
+                                        )
+                                    }
                                     if (primaryUrl != null) {
-                                        RememberFilledTonalIconButton(
+                                        PairingIconButton(
+                                            symbolName = "share",
+                                            description = stringResource(R.string.device_pairing_share_url_cd),
                                             onClick = {
                                                 shareText(
                                                     context = context,
@@ -220,21 +279,13 @@ internal fun DevicePairingSection(
                                                     chooserTitle = resources.getString(R.string.device_pairing_share_url_chooser_title),
                                                 )
                                             },
-                                        ) {
-                                            RememberMaterialRoundedSymbol(
-                                                name = "share",
-                                                contentDescription = stringResource(R.string.device_pairing_share_url_cd),
-                                                size = 20.dp,
-                                            )
-                                        }
-                                    }
-                                    RememberFilledTonalIconButton(onClick = { showPortDialog = true }) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "edit",
-                                            contentDescription = stringResource(R.string.device_pairing_change_port_cd),
-                                            size = 20.dp,
                                         )
                                     }
+                                    PairingIconButton(
+                                        symbolName = "edit",
+                                        description = stringResource(R.string.device_pairing_change_port_cd),
+                                        onClick = { showPortDialog = true },
+                                    )
                                 }
                             },
                         )
@@ -257,9 +308,19 @@ internal fun DevicePairingSection(
                             value = pinDisplay,
                             monospace = prefsState.pin.isNotBlank(),
                             trailingContent = {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PairingButtons {
+                                    // The QR code moves here when the address is too long to share its row with it.
+                                    if (qrAvailable && !qrOnAddressRow) {
+                                        PairingIconButton(
+                                            symbolName = "qr_code_2",
+                                            description = stringResource(R.string.device_pairing_qr_button_cd),
+                                            onClick = { showQr = true },
+                                        )
+                                    }
                                     if (prefsState.pin.isNotBlank()) {
-                                        RememberFilledTonalIconButton(
+                                        PairingIconButton(
+                                            symbolName = "share",
+                                            description = stringResource(R.string.device_pairing_share_pin_cd),
                                             onClick = {
                                                 shareText(
                                                     context = context,
@@ -267,15 +328,11 @@ internal fun DevicePairingSection(
                                                     chooserTitle = resources.getString(R.string.device_pairing_share_pin_chooser_title),
                                                 )
                                             },
-                                        ) {
-                                            RememberMaterialRoundedSymbol(
-                                                name = "share",
-                                                contentDescription = stringResource(R.string.device_pairing_share_pin_cd),
-                                                size = 20.dp,
-                                            )
-                                        }
+                                        )
                                     }
-                                    RememberFilledTonalIconButton(
+                                    PairingIconButton(
+                                        symbolName = "refresh",
+                                        description = stringResource(R.string.device_pairing_regenerate_pin_cd),
                                         onClick = {
                                             scope.launch {
                                                 webCompanionPrefs.newPin()
@@ -285,13 +342,7 @@ internal fun DevicePairingSection(
                                                 )
                                             }
                                         },
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "refresh",
-                                            contentDescription = stringResource(R.string.device_pairing_regenerate_pin_cd),
-                                            size = 20.dp,
-                                        )
-                                    }
+                                    )
                                 }
                             },
                         )
@@ -365,57 +416,14 @@ internal fun DevicePairingSection(
                 add(
                     PairingRow("certificates") { position ->
                         GroupedListItem(position = position) {
-                            DevicePairingCertificatesRow(
-                                tlsInfo = tlsInfo,
-                                onOpenHelp = openHelp?.let { open -> { open(HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES) } },
-                                onDownloadRoot = { downloadCertificateLauncher.launch(CERTIFICATE_FILE_NAME) },
-                                onShareRoot = {
-                                    scope.launch {
-                                        val shared =
-                                            runCatching {
-                                                val pem = checkNotNull(webCompanionController.certificatePem()) { "no certificate yet" }
-                                                shareRootCertificate(
-                                                    context = context,
-                                                    pem = pem,
-                                                    chooserTitle = resources.getString(R.string.device_pairing_share_root_chooser_title),
-                                                )
-                                            }.isSuccess
-                                        if (!shared) {
-                                            snackbarHostState.showSnackbar(
-                                                message = resources.getString(R.string.device_pairing_certificate_share_failed),
-                                                duration = SnackbarDuration.Short,
-                                            )
-                                        }
-                                    }
-                                },
-                                onCopyFingerprint = { fingerprint ->
-                                    copyToClipboard(context, "Remember server fingerprint", fingerprint)
-                                    // Android 13+ confirms a copy with its own overlay, which an in-app snackbar would
-                                    // cover or collide with. Only 12 and older, which show nothing, get a message.
-                                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                                        scope.launch {
-                                            snackbarHostState.showSnackbar(
-                                                message = resources.getString(R.string.device_pairing_copied_fingerprint),
-                                                duration = SnackbarDuration.Short,
-                                            )
-                                        }
-                                    }
-                                },
-                                onShareFingerprint = { fingerprint ->
-                                    shareText(
-                                        context = context,
-                                        text = fingerprint,
-                                        chooserTitle = resources.getString(R.string.device_pairing_share_fingerprint_chooser_title),
-                                    )
-                                },
-                            )
+                            DevicePairingCertificatesRow(onClick = { showCertificates = true })
                         }
                     },
                 )
             }
 
             // Rare: only when this phone's key store couldn't hold the certificate key. Kept as its own row so a
-            // reader of the Certificates card isn't left wondering why the key is less protected.
+            // reader of the certificates isn't left wondering why the key is less protected.
             if (keyKeptInApp) {
                 add(
                     PairingRow("key_in_app") { position ->
@@ -448,6 +456,72 @@ internal fun DevicePairingSection(
             // Keyed so a row keeps its own state when the rows around it come and go.
             key(row.key) { row.content(groupPositionOf(index = index, count = rows.size)) }
         }
+    }
+
+    if (accessEnabled && showQr && primaryUrl != null && prefsState.pin.isNotBlank()) {
+        DevicePairingQrSheet(
+            address = primaryUrl,
+            pin = prefsState.pin,
+            onDismiss = { showQr = false },
+        )
+    }
+
+    // Only while the row exists: switching HTTPS off, or access off, takes the sheet with it.
+    if (accessEnabled && prefsState.useHttps && showCertificates) {
+        DevicePairingCertificatesSheet(
+            tlsInfo = tlsInfo,
+            onDismiss = { showCertificates = false },
+            onOpenHelp =
+                openHelp?.let { open ->
+                    {
+                        // Help is a screen of its own; leave the sheet behind rather than stacked over it.
+                        showCertificates = false
+                        open(HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES)
+                    }
+                },
+            onDownloadRoot = { downloadCertificateLauncher.launch(CERTIFICATE_FILE_NAME) },
+            onShareRoot = {
+                scope.launch {
+                    val shared =
+                        runCatching {
+                            val pem = checkNotNull(webCompanionController.certificatePem()) { "no certificate yet" }
+                            shareRootCertificate(
+                                context = context,
+                                pem = pem,
+                                chooserTitle = resources.getString(R.string.device_pairing_share_root_chooser_title),
+                            )
+                        }.isSuccess
+                    if (!shared) {
+                        // The message shows on the screen behind the sheet, which would hide it.
+                        showCertificates = false
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.device_pairing_certificate_share_failed),
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                }
+            },
+            onCopyFingerprint = { fingerprint ->
+                copyToClipboard(context, "Remember server fingerprint", fingerprint)
+                // Android 13+ confirms a copy with its own overlay, which an in-app snackbar would
+                // cover or collide with. Only 12 and older, which show nothing, get a message.
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                    scope.launch {
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.device_pairing_copied_fingerprint),
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
+                }
+            },
+            onShareFingerprint = { fingerprint ->
+                shareText(
+                    context = context,
+                    text = fingerprint,
+                    chooserTitle = resources.getString(R.string.device_pairing_share_fingerprint_chooser_title),
+                )
+            },
+        )
     }
 
     if (accessEnabled && showSessions) {
@@ -603,26 +677,102 @@ private fun DevicePairingHttpsRow(
     }
 }
 
+/** One size for every small action button in this section, so a row's buttons always look like a set. */
+private val PairingButtonSize = 32.dp
+private val PairingButtonGap = 6.dp
+private val PairingButtonGlyph = 18.dp
+
+/** The row layout [DevicePairingInfoRow] draws, kept here once so [addressFitsBesideThreeButtons] measures what it shows. */
+private val InfoRowHorizontalPadding = 16.dp
+private val InfoRowIconSize = 22.dp
+private val InfoRowGap = 14.dp
+private const val INFO_ROW_VALUE_LINES = 2
+
+/** A small tonal icon button. */
+@Composable
+internal fun PairingIconButton(
+    symbolName: String,
+    description: String,
+    onClick: () -> Unit,
+) {
+    RememberFilledTonalIconButton(
+        onClick = onClick,
+        modifier = Modifier.size(PairingButtonSize),
+        // They are small and icon-only: a long press names them.
+        tooltipLabel = description,
+    ) {
+        RememberMaterialRoundedSymbol(
+            name = symbolName,
+            contentDescription = description,
+            size = PairingButtonGlyph,
+        )
+    }
+}
+
+/** The buttons at the end of a row, evenly spaced. */
+@Composable
+internal fun PairingButtons(content: @Composable RowScope.() -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(PairingButtonGap),
+        verticalAlignment = Alignment.CenterVertically,
+        content = content,
+    )
+}
+
+@Composable
+private fun infoRowValueStyle(monospace: Boolean): TextStyle =
+    if (monospace) {
+        MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Medium)
+    } else {
+        MaterialTheme.typography.bodyMedium
+    }
+
+/**
+ * Whether [address] still fits in the two lines [DevicePairingInfoRow] gives a value when three buttons sit beside it.
+ * It is measured the way it will be drawn (same font, same width), so the answer is what the row will really do.
+ */
+@Composable
+private fun addressFitsBesideThreeButtons(
+    address: String,
+    rowWidth: Dp,
+): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val style = infoRowValueStyle(monospace = true)
+    return remember(address, rowWidth, density, style, measurer) {
+        val buttons = PairingButtonSize * 3 + PairingButtonGap * 2
+        val textWidth = rowWidth - InfoRowHorizontalPadding * 2 - InfoRowIconSize - InfoRowGap * 2 - buttons
+        val widthPx = with(density) { textWidth.roundToPx() }
+        widthPx > 0 &&
+            measurer
+                .measure(
+                    text = address,
+                    style = style,
+                    constraints = Constraints(maxWidth = widthPx),
+                ).lineCount <= INFO_ROW_VALUE_LINES
+    }
+}
+
 @Composable
 internal fun DevicePairingInfoRow(
     symbolName: String,
     title: String,
     value: String,
     monospace: Boolean = false,
-    maxValueLines: Int = 2,
+    maxValueLines: Int = INFO_ROW_VALUE_LINES,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = InfoRowHorizontalPadding, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(InfoRowGap),
     ) {
         RememberMaterialRoundedSymbol(
             name = symbolName,
-            size = 22.dp,
+            size = InfoRowIconSize,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Column(
@@ -638,15 +788,7 @@ internal fun DevicePairingInfoRow(
             )
             Text(
                 text = value,
-                style =
-                    if (monospace) {
-                        MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Medium,
-                        )
-                    } else {
-                        MaterialTheme.typography.bodyMedium
-                    },
+                style = infoRowValueStyle(monospace),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = maxValueLines,
                 overflow = TextOverflow.Ellipsis,

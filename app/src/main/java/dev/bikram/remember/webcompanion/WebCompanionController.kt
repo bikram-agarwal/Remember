@@ -39,6 +39,12 @@ class WebCompanionController
         private val mutableState = MutableStateFlow(WebCompanionRuntimeState())
         val state: StateFlow<WebCompanionRuntimeState> = mutableState.asStateFlow()
 
+        /**
+         * Browsers waiting to be paired by QR code. Here (not in the server) because the phone's screens answer them:
+         * the server fills it, the "Connect this browser?" prompt reads it.
+         */
+        val pairingRequests = PairingRequests()
+
         // Outlives the service, so "the user turned it off" is still saved when the service is torn down.
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         private val restoreAttempted = AtomicBoolean(false)
@@ -144,6 +150,8 @@ class WebCompanionController
         }
 
         internal fun markStopped(error: String? = null) {
+            // Nobody can answer a waiting browser's request any more.
+            pairingRequests.clear()
             mutableState.update { current ->
                 current.copy(
                     running = false,

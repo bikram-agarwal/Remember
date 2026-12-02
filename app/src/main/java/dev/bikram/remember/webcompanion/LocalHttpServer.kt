@@ -32,6 +32,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.net.ssl.SSLContext
@@ -42,6 +43,8 @@ data class HttpRequest(
     val queryParams: Map<String, String>,
     val headers: Map<String, String>,
     val body: ByteArray,
+    /** The address the connection really came from (through the HTTPS relay too), or "" where unknown. */
+    val peerAddress: String = "",
 ) {
     fun bodyText(): String = body.toString(StandardCharsets.UTF_8)
 
@@ -156,6 +159,13 @@ class LocalHttpServer(
 
     /** Connections being routed or relayed to [tlsSocket], so [stop] can hang them up (a blocked read can't be cancelled). */
     private val relayedSockets = CopyOnWriteArraySet<Socket>()
+
+    /**
+     * HTTPS only: who is really on the other end of each relayed connection. The TLS listener sees the relay's own
+     * loopback socket, so the relay records the browser's address under that socket's local port, which is the port the
+     * listener then sees as its peer's.
+     */
+    private val relayPeers = ConcurrentHashMap<Int, String>()
     private var scope: CoroutineScope? = null
     private var acceptJob: Job? = null
 
@@ -308,8 +318,12 @@ class LocalHttpServer(
     ) {
         val tlsSide = Socket()
         relayedSockets.add(tlsSide)
+        // Read once: a closed socket reports -1, and the entry has to be removed under the key it was added with.
+        var relayPort = -1
         try {
             tlsSide.connect(InetSocketAddress(LOOPBACK_ADDRESS, tlsPort), RELAY_CONNECT_TIMEOUT_MS)
+            relayPort = tlsSide.localPort
+            relayPeers[relayPort] = addressTextOf(client)
             tlsSide.getOutputStream().apply {
                 write(firstByte)
                 flush()
@@ -328,10 +342,21 @@ class LocalHttpServer(
                 linger.cancel()
             }
         } finally {
+            relayPeers.remove(relayPort)
             runCatching { tlsSide.close() }
             relayedSockets.remove(tlsSide)
         }
     }
+
+    /** [socket]'s remote address as text, without any IPv6 zone. */
+    private fun addressTextOf(socket: Socket): String =
+        socket.inetAddress
+            ?.hostAddress
+            ?.substringBefore('%')
+            .orEmpty()
+
+    /** Where a request really came from: the browser behind the HTTPS relay, or the socket's own peer. */
+    private fun peerAddressOf(socket: Socket): String = relayPeers[socket.port] ?: addressTextOf(socket)
 
     /** Copies until [from] has nothing more to send, then tells [to] so; on an error hangs up on both. */
     private fun pipe(
@@ -422,15 +447,17 @@ class LocalHttpServer(
         var handedOffToWebSocket = false
         try {
             val request =
-                try {
-                    readHttpRequest(input)
-                } catch (error: IllegalArgumentException) {
-                    // Oversize body, over-long header line or a malformed %-escape: answer instead of
-                    // silently dropping the connection (the browser would just see a network error).
-                    val status = if (error.message == PAYLOAD_TOO_LARGE_MESSAGE) 413 else 400
-                    writeHttpResponse(output, HttpResponse.error(status, error.message ?: "Bad request"))
-                    return
-                } ?: return
+                (
+                    try {
+                        readHttpRequest(input)
+                    } catch (error: IllegalArgumentException) {
+                        // Oversize body, over-long header line or a malformed %-escape: answer instead of
+                        // silently dropping the connection (the browser would just see a network error).
+                        val status = if (error.message == PAYLOAD_TOO_LARGE_MESSAGE) 413 else 400
+                        writeHttpResponse(output, HttpResponse.error(status, error.message ?: "Bad request"))
+                        return
+                    } ?: return
+                ).copy(peerAddress = peerAddressOf(socket))
             val upgradeHeader = request.header("upgrade")
             if (upgradeHeader != null && upgradeHeader.equals("websocket", ignoreCase = true)) {
                 handedOffToWebSocket = handleWebSocketUpgrade(socket, input, output, request)

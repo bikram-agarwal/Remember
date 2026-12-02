@@ -19,7 +19,6 @@ import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -130,16 +129,11 @@ internal fun DevicePairingSessionsSheet(
                             title = browserName,
                             value = lastUsedText(resources, session.lastSeenAt),
                             trailingContent = {
-                                RememberFilledTonalIconButton(
+                                PairingIconButton(
+                                    symbolName = "logout",
+                                    description = stringResource(R.string.device_pairing_sign_out_cd, browserName),
                                     onClick = { onSignOut(session, browserName) },
-                                    tooltipLabel = stringResource(R.string.device_pairing_sign_out_cd, browserName),
-                                ) {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "logout",
-                                        contentDescription = stringResource(R.string.device_pairing_sign_out_cd, browserName),
-                                        size = 20.dp,
-                                    )
-                                }
+                                )
                             },
                         )
                     }

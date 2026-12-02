@@ -2,6 +2,7 @@ package dev.bikram.remember.webcompanion
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -10,6 +11,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -241,6 +243,72 @@ class LocalHttpServerTest {
             assertEquals(2, connection.serverCertificates.size)
             // The server told the certificate store which address the client came to, before the handshake.
             assertEquals(listOf(InetAddress.getByName("127.0.0.1")), greeted.distinct())
+        } finally {
+            server.stop()
+        }
+    }
+
+    /**
+     * Sends one request from [source] (a loopback address other than the server's own, so a wrong answer would show)
+     * and returns what the server replied. Skips the test on a machine that can't connect from that address.
+     */
+    private fun requestFrom(
+        port: Int,
+        source: String = "127.0.0.2",
+        secure: SSLContext? = null,
+    ): String {
+        val plain = Socket()
+        try {
+            plain.bind(InetSocketAddress(InetAddress.getByName(source), 0))
+        } catch (error: java.io.IOException) {
+            plain.close()
+            Assume.assumeNoException("this machine can't connect from $source", error)
+        }
+        plain.connect(InetSocketAddress("127.0.0.1", port), 5_000)
+        val socket: Socket = if (secure == null) plain else secure.socketFactory.createSocket(plain, "127.0.0.1", port, true)
+        return socket.use { connected ->
+            connected.soTimeout = 5_000
+            connected.getOutputStream().apply {
+                write("GET /api/who HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+                flush()
+            }
+            String(connected.getInputStream().readBytes(), StandardCharsets.ISO_8859_1)
+        }
+    }
+
+    @Test
+    fun aRequestIsAttributedToTheAddressItCameFrom() {
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { request -> HttpResponse.json("""{"peer":"${request.peerAddress}"}""") },
+                authorizeWebSocket = { false },
+            )
+        server.start()
+        try {
+            val reply = requestFrom(server.boundPort)
+            assertTrue(reply, reply.contains("\"peer\":\"127.0.0.2\""))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun throughTheHttpsRelayARequestIsStillAttributedToTheBrowsersOwnAddress() {
+        val tls = tlsStore()
+        val identity = tls.prepare()
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { request -> HttpResponse.json("""{"peer":"${request.peerAddress}"}""") },
+                authorizeWebSocket = { false },
+                tls = tls,
+            )
+        server.start()
+        try {
+            val reply = requestFrom(server.boundPort, secure = clientTrusting(identity.authority))
+            // Not the relay's own loopback address (127.0.0.1): the TLS listener only ever sees that one.
+            assertTrue(reply, reply.contains("\"peer\":\"127.0.0.2\""))
         } finally {
             server.stop()
         }

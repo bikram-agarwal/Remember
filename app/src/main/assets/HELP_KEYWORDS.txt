@@ -191,6 +191,13 @@ use on computer -> What is device pairing?
 use on pc -> What is device pairing?
 use on laptop -> What is device pairing?
 use on tablet -> What is device pairing?
+qr code -> Connect with a QR code
+scan code -> Connect with a QR code
+scan to connect -> Connect with a QR code
+camera -> Connect with a QR code
+connect this device -> Connect with a QR code
+verification code -> Connect with a QR code
+without pin -> Connect with a QR code
 secure connection -> HTTP vs. HTTPS
 encrypted connection -> HTTP vs. HTTPS
 https -> HTTP vs. HTTPS
@@ -205,6 +212,13 @@ proceed anyway -> Verify the HTTPS certificate
 server fingerprint -> Verify the HTTPS certificate
 sha-256 -> Verify the HTTPS certificate
 sha256 -> Verify the HTTPS certificate
+certificate details -> Verify the HTTPS certificate
+view certificate -> Verify the HTTPS certificate
+show certificate -> Verify the HTTPS certificate
+about security -> HTTP vs. HTTPS | Verify the HTTPS certificate
+how to secure connection -> HTTP vs. HTTPS
+root certificate -> Install the certificate to avoid warnings
+download root certificate -> Install the certificate to avoid warnings
 trust certificate -> Install the certificate to avoid warnings
 download certificate -> Install the certificate to avoid warnings
 share certificate -> Install the certificate to avoid warnings

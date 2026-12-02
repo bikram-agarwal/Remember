@@ -117,9 +117,13 @@
   const elements = {
     authScreen: $("auth-screen"),
     authForm: $("auth-form"),
-    authNote: $("auth-note"),
     pinInput: $("pin-input"),
     authError: $("auth-error"),
+    authQr: $("auth-qr"),
+    authQrImage: $("auth-qr-image"),
+    authQrCode: $("auth-qr-code"),
+    authQrStatus: $("auth-qr-status"),
+    authQrRefresh: $("auth-qr-refresh"),
     appShell: $("app-shell"),
     connectionStatus: $("connection-status"),
     navItems: Array.from(document.querySelectorAll(".nav-item")),
@@ -429,6 +433,316 @@
     elements.appShell.classList.add("hidden");
     elements.authScreen.classList.remove("hidden");
     elements.pinInput.focus();
+    startQrPairing();
+  }
+
+  // Signs in with a token the phone just issued (PIN or QR code) and opens the app.
+  function signInWithToken(token) {
+    appState.token = token;
+    localStorage.setItem(TOKEN_KEY, token);
+    elements.pinInput.value = "";
+    // Nobody clicked on this page, so the reminder chime can only be allowed by the first click after this.
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
+    enterApp();
+  }
+
+  // Trades a pairing PIN for a session. Returns whether it worked; the reason is shown on the login screen if not.
+  async function submitPin(pin) {
+    elements.authError.classList.add("hidden");
+    try {
+      const res = await fetch("/api/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.token) {
+        throw new Error(data.error || "Invalid PIN");
+      }
+      signInWithToken(data.token);
+      return true;
+    } catch (err) {
+      elements.authError.textContent = err.message;
+      elements.authError.classList.remove("hidden");
+      return false;
+    }
+  }
+
+  // The phone's "Show QR code" opens this page with the pairing PIN in the address's fragment (`#pin=123456`), which
+  // is never sent to the server or written to a log. It is used once and removed from the address bar.
+  function takePinFromAddress() {
+    const match = /^#pin=(\d{4,12})$/.exec(location.hash);
+    if (!match) return "";
+    history.replaceState(null, "", location.pathname + location.search);
+    return match[1];
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Security help: the login screen's footer line and the modal it opens. The connection and the browser decide what
+  // is said: HTTP gets "how to secure it"; HTTPS gets how to verify the certificate and how to install the root one.
+  // Nothing here can tell whether the browser already trusts that certificate, so the wording covers both cases.
+  // ---------------------------------------------------------------------------------------------
+
+  const SECURITY_HELP_HASH = "#security-help";
+
+  // Which install steps to show. Firefox is checked first: it keeps its own certificate store on every OS, so the
+  // OS steps don't apply to it. ("FxiOS", Firefox on iPhone, doesn't match: it uses the system's store.)
+  function detectPlatform(userAgent, maxTouchPoints) {
+    if (/\bFirefox\//.test(userAgent)) return "firefox";
+    if (/\bAndroid\b/.test(userAgent)) return "android";
+    if (/\b(iPhone|iPad|iPod)\b/.test(userAgent)) return "other";
+    if (/\bWindows\b/.test(userAgent)) return "windows";
+    // iPadOS asks for the desktop site by default and says "Macintosh"; a real Mac has no touch screen.
+    if (/\bMacintosh\b/.test(userAgent)) return maxTouchPoints > 1 ? "other" : "macos";
+    return "other"; // Linux, ChromeOS, anything else
+  }
+
+  // readEnvironment() -> {
+  //   secure: boolean,
+  //   platform: "firefox" | "windows" | "macos" | "android" | "other",   (which install steps to show)
+  // }
+  // The verify steps are the same for every browser: click paths differ between browsers and versions, so they say what to find, not where.
+  function initSecurityHelp(readEnvironment) {
+    const footer = $("auth-footer");
+    const footerText = $("auth-footer-text");
+    const link = $("security-help-link");
+    const backdrop = $("security-help");
+    const dialog = backdrop.querySelector(".help-modal");
+    const badge = $("security-help-badge");
+    const title = $("security-help-title");
+    const closeButton = $("security-help-close");
+    let returnFocusTo = null;
+    let pressedOnBackdrop = false;
+
+    // Footer + modal content for the connection and browser at hand.
+    function refresh() {
+      const env = readEnvironment();
+      const label = env.secure ? "About security & certificates" : "How to secure connection";
+      footerText.textContent = env.secure ? "Encrypted local connection" : "Unencrypted connection — use only on a trusted network";
+      link.textContent = label;
+      title.textContent = label;
+      footer.classList.toggle("is-insecure", !env.secure);
+      badge.classList.toggle("is-insecure", !env.secure);
+      backdrop.querySelector('[data-help="http"]').classList.toggle("hidden", env.secure);
+      backdrop.querySelector('[data-help="https"]').classList.toggle("hidden", !env.secure);
+      for (const steps of backdrop.querySelectorAll("[data-platform]")) {
+        steps.classList.toggle("hidden", steps.dataset.platform !== env.platform);
+      }
+    }
+
+    function isOpen() {
+      return !backdrop.classList.contains("hidden");
+    }
+
+    function open() {
+      if (isOpen()) return;
+      refresh();
+      returnFocusTo = document.activeElement;
+      backdrop.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+      closeButton.focus();
+    }
+
+    function close() {
+      if (!isOpen()) return;
+      backdrop.classList.add("hidden");
+      document.body.style.overflow = "";
+      if (location.hash === SECURITY_HELP_HASH) history.replaceState(null, "", location.pathname + location.search);
+      if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
+    }
+
+    // Keeps Tab inside the dialog while it is open.
+    function trapFocus(event) {
+      const items = Array.from(dialog.querySelectorAll("a[href], button")).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    // The page fetches the download and saves it from memory. A plain download link is a new request, and Chrome and
+    // Edge refuse those while the certificate warning has only been clicked through (they allow the page's own
+    // requests); the button is for exactly that case. If the fetch fails, the link's own download gets its turn.
+    dialog.addEventListener("click", async (event) => {
+      const download = event.target.closest("a[download]");
+      if (!download || download.dataset.plain) return;
+      event.preventDefault();
+      try {
+        const response = await fetch(download.href);
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        const url = URL.createObjectURL(await response.blob());
+        const saver = document.createElement("a");
+        saver.href = url;
+        saver.download = download.getAttribute("download");
+        document.body.append(saver);
+        saver.click();
+        saver.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 10000);
+      } catch (error) {
+        download.dataset.plain = "1";
+        download.click();
+        delete download.dataset.plain;
+      }
+    });
+
+    link.addEventListener("click", (event) => {
+      event.preventDefault();
+      open();
+    });
+    closeButton.addEventListener("click", close);
+    // Close on a click that both started and ended on the backdrop, so dragging a text selection out of the dialog doesn't.
+    backdrop.addEventListener("pointerdown", (event) => {
+      pressedOnBackdrop = event.target === backdrop;
+    });
+    backdrop.addEventListener("click", (event) => {
+      if (pressedOnBackdrop && event.target === backdrop) close();
+    });
+    document.addEventListener("keydown", (event) => {
+      if (!isOpen()) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (event.key === "Tab") {
+        trapFocus(event);
+      }
+    });
+
+    refresh();
+    return { refresh, open, close, isOpen };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Pairing by QR code: this page shows a code holding a remember:// link, the phone's camera reads it, Remember asks
+  // its owner "Connect this browser?", and the answer comes back here while the page polls. Nothing in the code is
+  // secret: the secret that collects the session never leaves this page.
+  // ---------------------------------------------------------------------------------------------
+
+  const QR_POLL_MS = 1500;
+  const QR_BORDER_MODULES = 3;
+  const qrPairing = { run: 0, id: "", secret: "", expiresAt: 0, pollTimer: null, retryTimer: null, refreshWhenVisible: false };
+
+  function resetQrPairing() {
+    qrPairing.run++; // anything still in flight belongs to an attempt that is over
+    clearTimeout(qrPairing.pollTimer);
+    clearTimeout(qrPairing.retryTimer);
+    qrPairing.id = "";
+    qrPairing.secret = "";
+    qrPairing.refreshWhenVisible = false;
+  }
+
+  function stopQrPairing() {
+    resetQrPairing();
+    elements.authQr.classList.add("hidden");
+  }
+
+  function setQrStatus(text, offerRefresh) {
+    elements.authQrStatus.textContent = text;
+    elements.authQrStatus.classList.toggle("hidden", !text);
+    elements.authQrRefresh.classList.toggle("hidden", !offerRefresh);
+  }
+
+  // The QR code as an SVG: black modules on white, with a quiet border, drawn as one path so it stays sharp at any size.
+  function buildQrSvg(text) {
+    const qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM);
+    const size = qr.size + QR_BORDER_MODULES * 2;
+    let modules = "";
+    for (let y = 0; y < qr.size; y++) {
+      for (let x = 0; x < qr.size; x++) {
+        if (qr.getModule(x, y)) modules += `M${x + QR_BORDER_MODULES},${y + QR_BORDER_MODULES}h1v1h-1z`;
+      }
+    }
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", `0 0 ${size} ${size}`);
+    svg.setAttribute("shape-rendering", "crispEdges");
+    svg.setAttribute("aria-hidden", "true");
+    const background = document.createElementNS(ns, "rect");
+    background.setAttribute("width", String(size));
+    background.setAttribute("height", String(size));
+    background.setAttribute("fill", "#ffffff");
+    const path = document.createElementNS(ns, "path");
+    path.setAttribute("d", modules);
+    path.setAttribute("fill", "#000000");
+    svg.append(background, path);
+    return svg;
+  }
+
+  async function startQrPairing() {
+    resetQrPairing();
+    if (appState.token || !window.qrcodegen) return;
+    const run = qrPairing.run;
+    let created;
+    try {
+      const res = await fetch("/api/pair/request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (res.status === 429) {
+        // Asked again within a moment of the last time (a quick reload): try again shortly.
+        const wait = Number(res.headers.get("Retry-After")) || 2;
+        qrPairing.retryTimer = setTimeout(() => {
+          if (run === qrPairing.run) startQrPairing();
+        }, wait * 1000 + 100);
+        return;
+      }
+      if (!res.ok) throw new Error(`Request failed (${res.status})`);
+      created = await res.json();
+    } catch (_) {
+      if (run === qrPairing.run) elements.authQr.classList.add("hidden"); // the PIN above still works
+      return;
+    }
+    if (run !== qrPairing.run) return;
+    qrPairing.id = created.id;
+    qrPairing.secret = created.secret;
+    qrPairing.expiresAt = Date.now() + created.expiresIn * 1000;
+    elements.authQrImage.replaceChildren(buildQrSvg(created.link));
+    elements.authQrCode.textContent = created.code;
+    setQrStatus("", false);
+    elements.authQr.classList.remove("hidden");
+    qrPairing.pollTimer = setTimeout(() => pollQrPairing(run), QR_POLL_MS);
+  }
+
+  async function pollQrPairing(run) {
+    if (run !== qrPairing.run) return;
+    let answer = null;
+    try {
+      const res = await fetch("/api/pair/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: qrPairing.id, secret: qrPairing.secret }),
+      });
+      answer = await res.json();
+    } catch (_) {
+      // The phone is out of reach for a moment. Keep asking until the request would have run out anyway.
+      if (Date.now() > qrPairing.expiresAt + QR_POLL_MS * 4) answer = { status: "expired" };
+    }
+    if (run !== qrPairing.run) return;
+    const status = answer && answer.status;
+    if (status === "approved" && answer.token) {
+      stopQrPairing();
+      signInWithToken(answer.token);
+    } else if (status === "declined") {
+      resetQrPairing();
+      setQrStatus("Declined on your phone.", true);
+    } else if (status === "expired") {
+      resetQrPairing();
+      if (document.hidden) {
+        // Don't keep asking the phone for new codes from a tab nobody is looking at.
+        qrPairing.refreshWhenVisible = true;
+        setQrStatus("This QR code has expired.", true);
+      } else {
+        startQrPairing();
+      }
+    } else {
+      qrPairing.pollTimer = setTimeout(() => pollQrPairing(run), QR_POLL_MS);
+    }
   }
 
   // Ends this browser's session on the phone, so its token stops working everywhere, then returns to the PIN screen.
@@ -2067,29 +2381,16 @@
   // ---------------------------------------------------------------------------------------------
 
   function wireEvents() {
-    elements.authForm.addEventListener("submit", async (event) => {
+    elements.authForm.addEventListener("submit", (event) => {
       event.preventDefault();
       unlockAudio();
-      elements.authError.classList.add("hidden");
-      const pin = elements.pinInput.value.replace(/\s+/g, "");
-      try {
-        const res = await fetch("/api/auth", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ pin }),
-        });
-        const data = await res.json();
-        if (!res.ok || !data.token) {
-          throw new Error(data.error || "Invalid PIN");
-        }
-        appState.token = data.token;
-        localStorage.setItem(TOKEN_KEY, data.token);
-        elements.pinInput.value = "";
-        enterApp();
-      } catch (err) {
-        elements.authError.textContent = err.message;
-        elements.authError.classList.remove("hidden");
-      }
+      submitPin(elements.pinInput.value.replace(/\s+/g, ""));
+    });
+
+    elements.authQrRefresh.addEventListener("click", () => startQrPairing());
+    // A code that expired in a background tab is renewed when the tab comes back.
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && qrPairing.refreshWhenVisible) startQrPairing();
     });
 
     elements.navItems.forEach((btn) => {
@@ -2287,6 +2588,8 @@
   }
 
   function enterApp() {
+    stopQrPairing();
+    securityHelp.close(); // signing in by QR can happen while the help is open
     elements.authScreen.classList.add("hidden");
     elements.appShell.classList.remove("hidden");
     connectWebSocket();
@@ -2294,19 +2597,29 @@
     startDueAlerts();
   }
 
-  // Served over HTTPS (Settings -> Web app -> Encrypt with HTTPS), the connection is encrypted: say so instead of warning.
-  if (location.protocol === "https:") {
-    elements.authNote.textContent =
-      "The PIN works once; the phone shows a new one afterwards. This connection is encrypted with a certificate your phone made itself.";
-  }
+  // The login screen's footer says what the connection is (HTTPS: Settings -> Device pairing -> Secure connection).
+  const securityHelp = initSecurityHelp(() => ({
+    secure: location.protocol === "https:",
+    platform: detectPlatform(navigator.userAgent, navigator.maxTouchPoints),
+  }));
 
   applySavedTheme();
   wireEvents();
   initSlidingSegments();
+  const pinFromAddress = takePinFromAddress();
   if (appState.token) {
     enterApp();
   } else {
     elements.authScreen.classList.remove("hidden");
     elements.pinInput.focus();
+    if (location.hash === SECURITY_HELP_HASH) securityHelp.open(); // a link straight to the help
+    // Arrived from the phone's QR code: sign in with the PIN it carried. If that fails (already used), offer the rest.
+    if (pinFromAddress) {
+      submitPin(pinFromAddress).then((signedIn) => {
+        if (!signedIn) startQrPairing();
+      });
+    } else {
+      startQrPairing();
+    }
   }
 })();

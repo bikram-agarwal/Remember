@@ -35,6 +35,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -154,6 +155,9 @@ class WebCompanionService : Service() {
                 headerLabelResolver = { header ->
                     header.labelRes?.let { resId -> getString(resId) } ?: header.label
                 },
+                pairingRequests = webCompanionController.pairingRequests,
+                // Only over HTTPS: a browser has nothing to trust on plain HTTP, so there the download does not exist.
+                rootCertificateProvider = { if (secure) withContext(Dispatchers.IO) { webCompanionTls.certificatePem() } else null },
             )
 
         val server =

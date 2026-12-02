@@ -27,13 +27,17 @@
     <div class="auth-card">
       <img src="/icon.png" alt="Remember" class="auth-logo" />
       <h1>Remember</h1>
-      <p class="auth-subtitle">Enter the 6-digit pairing PIN shown in <strong>Settings &rarr; Web app</strong> on your phone.</p>
+      <p class="auth-subtitle">Enter the 6-digit PIN from <strong>Settings &rarr; Device pairing</strong> on your phone</p>
       <form id="auth-form" class="auth-form">
         <input
           id="pin-input"
           type="text"
           inputmode="numeric"
           autocomplete="one-time-code"
+          data-1p-ignore
+          data-lpignore="true"
+          data-bwignore="true"
+          data-form-type="other"
           maxlength="7"
           placeholder="000 000"
           aria-label="Pairing PIN"
@@ -42,10 +46,24 @@
         <button type="submit" class="btn btn-primary btn-lg">Connect</button>
       </form>
       <p id="auth-error" class="auth-error hidden"></p>
-      <p id="auth-note" class="auth-note">
-        The PIN works once; the phone shows a new one afterwards. This connection isn't encrypted, so use it only on a network you trust.
-      </p>
+      <!-- Or scan: the QR code holds a remember:// link for the phone's camera; the phone then asks its owner to Connect. -->
+      <div id="auth-qr" class="auth-qr hidden">
+        <div class="auth-divider"><span>or scan with your phone's camera</span></div>
+        <div id="auth-qr-image" class="auth-qr-image" role="img" aria-label="QR code for pairing with your phone"></div>
+        <p class="auth-qr-help">
+          Open the scanned link on your phone and confirm code
+          <strong id="auth-qr-code" class="auth-qr-code"></strong>
+        </p>
+        <p id="auth-qr-status" class="auth-qr-status hidden"></p>
+        <button id="auth-qr-refresh" type="button" class="btn btn-tonal hidden">New QR code</button>
+      </div>
     </div>
+    <!-- One line under the card: what the connection is, and the link that opens the security help (see initSecurityHelp in app.js). -->
+    <p id="auth-footer" class="auth-footer">
+      <svg class="footer-icon icon-locked" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z"/></svg>
+      <svg class="footer-icon icon-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z"/></svg>
+      <span id="auth-footer-text"></span> &middot; <a id="security-help-link" href="#security-help"></a>
+    </p>
   </div>
 
   <div id="app-shell" class="app-shell hidden">
@@ -350,6 +368,108 @@
     </div>
   </div>
 
+  <!-- Security help, opened from the login screen's footer link. initSecurityHelp (app.js) shows only the block that fits:
+       http or https (data-help), and for https the install steps for the device (data-platform). -->
+  <div id="security-help" class="modal-backdrop hidden">
+    <div class="editor-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="security-help-title">
+      <div class="help-header">
+        <span id="security-help-badge" class="help-badge" aria-hidden="true">
+          <svg class="icon-locked" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z"/></svg>
+          <svg class="icon-open" viewBox="0 0 24 24"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z"/></svg>
+        </span>
+        <h2 id="security-help-title"></h2>
+        <button id="security-help-close" type="button" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+
+      <div class="help-body">
+        <!-- The connection is plain HTTP -->
+        <div data-help="http" class="help-section hidden">
+          <section class="help-card">
+            <h3>Why does my browser say &ldquo;Not secure&rdquo;?</h3>
+            <p>This page uses HTTP, so what travels between your phone and this browser isn&rsquo;t encrypted. That&rsquo;s fine on a home Wi-Fi you trust, but on a shared network others may be able to read your notes and PIN.</p>
+          </section>
+          <section class="help-card">
+            <h3>How to secure the connection?</h3>
+            <ol class="help-steps">
+              <li>On your phone, open Remember &rarr; <strong>Settings</strong> &rarr; <strong>Device pairing</strong>.</li>
+              <li>Turn on <strong>Secure connection (HTTPS)</strong>.</li>
+              <li>Copy the new address shown on your phone, and open it in this browser.</li>
+            </ol>
+          </section>
+        </div>
+
+        <!-- The connection is HTTPS -->
+        <div data-help="https" class="help-section hidden">
+          <section class="help-card">
+            <h3>Verify this connection</h3>
+            <p>Your connection is encrypted with a certificate your phone generated. To make sure you are connecting to your phone, compare fingerprints:</p>
+            <ol class="help-steps">
+              <li>Click the icon on the left side of the address bar (a padlock, a settings icon, or <strong>Not secure</strong>), then open the connection details and the certificate (<strong>Certificate details</strong>, <strong>View Certificate</strong>, <strong>Show Certificate</strong>&hellip;). <span class="help-hint">Names vary by browser.</span></li>
+              <li>Find the <strong>SHA-256</strong> fingerprint. <span class="help-hint">Chrome and Edge show it on the <strong>General</strong> tab, at the bottom.</span></li>
+              <li>Match it with <strong>Server fingerprint</strong> in Remember &rarr; Settings &rarr; Device pairing &rarr; Certificates (ignore spaces and uppercase/lowercase differences).</li>
+            </ol>
+          </section>
+
+          <section class="help-card">
+            <h3>Trust this phone on your computer</h3>
+            <p>Install Remember&rsquo;s root certificate on this device once so this browser trusts your phone automatically without security warnings. Already installed? You&rsquo;re all set.</p>
+
+            <div data-platform="firefox" class="hidden">
+              <p class="help-platform">Firefox</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Open Firefox <strong>Settings</strong> &rarr; <strong>Privacy &amp; Security</strong> &rarr; <strong>Certificates</strong> &rarr; <strong>View Certificates</strong> &rarr; <strong>Authorities</strong> &rarr; <strong>Import</strong>, and choose the file.</li>
+                <li>Check <strong>Trust this CA to identify websites</strong>, then restart Firefox.</li>
+              </ol>
+            </div>
+
+            <div data-platform="windows" class="hidden">
+              <p class="help-platform">Windows &middot; Chrome, Edge, Brave</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Double-click the file &rarr; <strong>Install Certificate</strong> &rarr; <strong>Local Machine</strong> &rarr; <strong>Next</strong>.</li>
+                <li>Choose <strong>Place all certificates in the following store</strong> &rarr; <strong>Browse</strong> &rarr; <strong>Trusted Root Certification Authorities</strong>.</li>
+                <li>Finish, then restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="macos" class="hidden">
+              <p class="help-platform">macOS &middot; Safari, Chrome, Edge</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Double-click the file to open <strong>Keychain Access</strong>.</li>
+                <li>Double-click the Remember certificate and expand <strong>Trust</strong>.</li>
+                <li>Set <strong>When using this certificate</strong> to <strong>Always Trust</strong>, close the window, and restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="android" class="hidden">
+              <p class="help-platform">Android</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Open <strong>Settings</strong> &rarr; <strong>Security</strong> &rarr; <strong>Encryption &amp; credentials</strong> &rarr; <strong>Install a certificate</strong> &rarr; <strong>CA certificate</strong>. <span class="help-hint">Menu names vary by device.</span></li>
+                <li>Select the downloaded file, then restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="other" class="hidden">
+              <p class="help-platform">Other devices &middot; Linux, iPhone, iPad</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Import it into your system&rsquo;s or browser&rsquo;s <strong>Trusted Root / Authorities</strong> certificate store.</li>
+                <li>Restart your browser.</li>
+              </ol>
+            </div>
+          </section>
+
+          <p class="help-fineprint">Only install it on devices you trust. It covers private network addresses only, never public websites.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div id="alert-stack" class="alert-stack" role="region" aria-label="Due reminders"></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -358,6 +478,7 @@
   <script src="/markdown.js"></script>
   <script src="/mdformat.js"></script>
   <script src="/liveedit.js"></script>
+  <script src="/qrcodegen.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

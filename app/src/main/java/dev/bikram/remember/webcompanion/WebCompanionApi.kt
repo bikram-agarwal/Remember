@@ -57,6 +57,29 @@ data class WebAuthResponse(
     val appName: String = "Remember",
 )
 
+/** A browser asking to be paired by QR code: [link] is what its QR code holds, [secret] collects the session later. */
+@Serializable
+data class WebPairRequestResponse(
+    val id: String,
+    val secret: String,
+    val code: String,
+    val link: String,
+    val expiresIn: Int,
+)
+
+@Serializable
+data class WebPairStatusRequest(
+    val id: String = "",
+    val secret: String = "",
+)
+
+/** [status] is `pending`, `approved` (with a [token]), `declined` or `expired`. */
+@Serializable
+data class WebPairStatusResponse(
+    val status: String,
+    val token: String? = null,
+)
+
 @Serializable
 data class WebChecklistItemDto(
     val id: Long = 0,
@@ -241,6 +264,9 @@ class WebCompanionApi(
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
     private val mediaSigner: MediaUrlSigner = MediaUrlSigner(clock = clock),
+    private val pairingRequests: PairingRequests = PairingRequests(clock),
+    /** The phone's root certificate (PEM, certificate only), or null while Device pairing runs over plain HTTP. */
+    private val rootCertificateProvider: suspend () -> String? = { null },
 ) {
     private val json =
         Json {
@@ -292,6 +318,9 @@ class WebCompanionApi(
 
     suspend fun handle(request: HttpRequest): HttpResponse {
         val path = request.path
+        if (path == ROOT_CERTIFICATE_PATH) {
+            return handleRootCertificate(request)
+        }
         if (!path.startsWith("/api/")) {
             return serveStaticAsset(path)
         }
@@ -300,6 +329,12 @@ class WebCompanionApi(
         }
         if (path == "/api/auth" && request.method == "POST") {
             return handleAuth(request)
+        }
+        if (path == "/api/pair/request" && request.method == "POST") {
+            return handlePairRequest(request)
+        }
+        if (path == "/api/pair/status" && request.method == "POST") {
+            return handlePairStatus(request)
         }
 
         // Only an Authorization header counts. The one exception is a media file fetched with a signed link
@@ -387,6 +422,72 @@ class WebCompanionApi(
                 }
             }
         }
+    }
+
+    /**
+     * A browser's login page asks to be paired by QR code: it gets a request to show as a QR code and a secret to
+     * collect the session with. Nothing is granted here; the owner has to open the QR code's link on the phone and
+     * tap Connect ([PairingRequests.approve]).
+     */
+    private fun handlePairRequest(request: HttpRequest): HttpResponse {
+        val browser = WebSessions.describeBrowser(request.header("user-agent"))
+        return when (val started = pairingRequests.start(browser, request.peerAddress)) {
+            is PairingStart.TooSoon ->
+                HttpResponse.error(
+                    statusCode = 429,
+                    message = "Try again in ${started.retryAfterSeconds}s.",
+                    extraHeaders = mapOf("Retry-After" to started.retryAfterSeconds.toString()),
+                )
+            is PairingStart.Created ->
+                HttpResponse.json(
+                    json.encodeToString(
+                        WebPairRequestResponse(
+                            id = started.id,
+                            secret = started.secret,
+                            code = started.code,
+                            link = PairingLink.build(started.id),
+                            expiresIn = started.expiresInSeconds,
+                        ),
+                    ),
+                )
+        }
+    }
+
+    /**
+     * The root certificate, as a download, so a browser can trust this phone without the file being carried over from
+     * it. It needs no sign-in: the login page offers it before anyone is signed in, and the file is public by nature
+     * (the certificate only, never the key that signs with it). It exists only while Device pairing runs over HTTPS.
+     */
+    private suspend fun handleRootCertificate(request: HttpRequest): HttpResponse {
+        if (request.method != "GET") return HttpResponse.error(404, "Not found")
+        val pem = rootCertificateProvider() ?: return HttpResponse.error(404, "Not found")
+        return HttpResponse.bytes(
+            bytes = pem.toByteArray(Charsets.US_ASCII),
+            contentType = ROOT_CERTIFICATE_MIME_TYPE,
+            extraHeaders = mapOf("Content-Disposition" to "attachment; filename=\"$ROOT_CERTIFICATE_FILE_NAME\""),
+        )
+    }
+
+    /**
+     * The page asks whether its request has been answered. When the owner approved it, this is where the session is
+     * made, under the same lock as PIN pairing, so the one-time PIN is replaced by the same step and a PIN overheard
+     * earlier is dead the moment any browser pairs.
+     */
+    private suspend fun handlePairStatus(request: HttpRequest): HttpResponse {
+        val body =
+            runCatching { json.decodeFromString<WebPairStatusRequest>(request.bodyText()) }.getOrNull()
+                ?: return HttpResponse.error(400, "Invalid JSON")
+        val answer =
+            when (val polled = pairingRequests.poll(body.id, body.secret)) {
+                PairingPoll.Pending -> WebPairStatusResponse(status = "pending")
+                PairingPoll.Declined -> WebPairStatusResponse(status = "declined")
+                PairingPoll.Expired -> WebPairStatusResponse(status = "expired")
+                is PairingPoll.Approved -> {
+                    val token = pairingLock.withLock { sessionStore.pair(polled.browser, clock()) }
+                    WebPairStatusResponse(status = "approved", token = token)
+                }
+            }
+        return HttpResponse.json(json.encodeToString(answer))
     }
 
     /**
@@ -985,6 +1086,11 @@ class WebCompanionApi(
     }
 
     companion object {
+        /** Where the login page's "Download root certificate" button points. */
+        internal const val ROOT_CERTIFICATE_PATH = "/ca.crt"
+        internal const val ROOT_CERTIFICATE_MIME_TYPE = "application/x-x509-ca-cert"
+        internal const val ROOT_CERTIFICATE_FILE_NAME = "remember-root-ca.crt"
+
         private const val FREE_PIN_ATTEMPTS = 5
         private const val BASE_PIN_LOCK_MS = 30_000L
         private const val MAX_PIN_LOCK_MS = 5 * 60_000L

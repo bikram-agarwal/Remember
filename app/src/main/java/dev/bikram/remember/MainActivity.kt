@@ -104,6 +104,7 @@ import dev.bikram.remember.ui.components.UpdateChromeState
 import dev.bikram.remember.ui.lock.AppLockSession
 import dev.bikram.remember.ui.lock.LockScreen
 import dev.bikram.remember.ui.nav.RememberNavGraph
+import dev.bikram.remember.ui.settings.DevicePairingApprovalSheet
 import dev.bikram.remember.ui.settings.RememberUpdateViewModel
 import dev.bikram.remember.ui.tags.LocalTagColors
 import dev.bikram.remember.ui.theme.RememberTheme
@@ -113,6 +114,8 @@ import dev.bikram.remember.update.PlayInAppUpdateBannerUiState
 import dev.bikram.remember.update.PlayInAppUpdateProgressController
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.update.notificationDedupeKey
+import dev.bikram.remember.webcompanion.PairingLink
+import dev.bikram.remember.webcompanion.PairingRequests
 import dev.bikram.remember.webcompanion.WebCompanionController
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -239,6 +242,7 @@ class MainActivity : FragmentActivity() {
                         pendingNoteSelection = pendingNoteSelection,
                         appMediaStorage = appMediaStorage,
                         appLockSession = appLockSession,
+                        pairingRequests = webCompanionController.pairingRequests,
                     )
                 }
             }
@@ -258,8 +262,26 @@ class MainActivity : FragmentActivity() {
         handleIntent(intent)
     }
 
+    /**
+     * A browser's QR code, scanned with the phone's camera: `remember://pair?id=…`. It asks the owner whether to
+     * connect that browser (see [PairingRequests]). The link is used up here, so an activity that is recreated
+     * doesn't ask about it a second time.
+     */
+    private fun handlePairingLink(intent: Intent): Boolean {
+        if (intent.action != Intent.ACTION_VIEW) return false
+        val link = intent.dataString ?: return false
+        if (!link.startsWith("remember://pair", ignoreCase = true)) return false
+        intent.data = null
+        // Without the web app (the Offline build) there is nothing to approve, so the link is simply ignored.
+        if (BuildConfig.WEB_COMPANION_ENABLED) {
+            webCompanionController.pairingRequests.open(PairingLink.parse(link).orEmpty())
+        }
+        return true
+    }
+
     private fun handleIntent(intent: Intent?) {
         intent ?: return
+        if (handlePairingLink(intent)) return
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS_UPDATES, false)) {
             pendingLaunch.value = LaunchAction.OpenSettingsUpdates
             intent.removeExtra(EXTRA_OPEN_SETTINGS_UPDATES)
@@ -323,6 +345,7 @@ private fun AppRoot(
     pendingNoteSelection: PendingNoteSelection,
     appMediaStorage: AppMediaStorage,
     appLockSession: AppLockSession,
+    pairingRequests: PairingRequests,
 ) {
     val lockState by lockPrefs.state.collectAsStateWithLifecycle(
         initialValue = null,
@@ -476,6 +499,8 @@ private fun AppRoot(
                     launchFlow = launchFlow,
                     snackbarHostState = snackbarHostState,
                 )
+                // A browser's QR code was scanned: "Connect this device?". Only reachable once the app is unlocked.
+                DevicePairingApprovalSheet(pairingRequests)
             }
         }
     }

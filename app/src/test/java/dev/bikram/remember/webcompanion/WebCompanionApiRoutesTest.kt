@@ -467,14 +467,146 @@ class WebCompanionApiRoutesTest {
         assertTrue(webAccentHex(fixed) { error("not needed") }.matches(Regex("#[0-9A-F]{6}")))
     }
 
+    @Test
+    fun `a browser pairs by QR code once the owner taps Connect`() =
+        runBlocking {
+            val harness = Harness()
+            val edge = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36 Edg/120.0"
+
+            val asked = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest(userAgent = edge, peer = "192.168.1.20").text())
+            assertEquals(asked.id, PairingLink.parse(asked.link))
+            assertEquals("remember://pair?id=${asked.id}", asked.link)
+            assertTrue(asked.code.matches(Regex("\\d{4}")))
+            assertEquals("pending", harness.pairStatusOf(asked).status)
+            assertEquals(1, harness.sessions.list.size)
+
+            // The phone opens the link: it shows who is asking, and from where.
+            harness.pairingRequests.open(asked.id)
+            val prompt = harness.pairingRequests.prompt.value as PairingPrompt.Ask
+            assertEquals("Edge on Windows", prompt.browser)
+            assertEquals("192.168.1.20", prompt.address)
+            assertEquals(asked.code, prompt.code)
+            assertEquals("pending", harness.pairStatusOf(asked).status)
+
+            assertTrue(harness.pairingRequests.approve(asked.id))
+            val approved = harness.pairStatusOf(asked)
+            assertEquals("approved", approved.status)
+            val token = checkNotNull(approved.token)
+            assertEquals(200, harness.getWithToken("/api/notes", token).statusCode)
+            val pairedBrowser = harness.sessions.list.first { session -> session.tokenHash == WebSessions.hashToken(token) }
+            assertEquals("Edge on Windows", pairedBrowser.label)
+            // Pairing by QR replaces the one-time PIN just like pairing with it, so an overheard PIN is dead.
+            assertEquals("222222", harness.sessions.pin)
+            // The approval can be collected once.
+            assertEquals("expired", harness.pairStatusOf(asked).status)
+        }
+
+    @Test
+    fun `a declined QR pairing hands out nothing`() =
+        runBlocking {
+            val harness = Harness()
+            val asked = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest().text())
+
+            harness.pairingRequests.open(asked.id)
+            harness.pairingRequests.decline(asked.id)
+
+            val answer = harness.pairStatusOf(asked)
+            assertEquals("declined", answer.status)
+            assertNull(answer.token)
+            assertEquals(1, harness.sessions.list.size)
+            assertEquals("123456", harness.sessions.pin)
+        }
+
+    @Test
+    fun `the wrong secret learns nothing and does not spoil the request`() =
+        runBlocking {
+            val harness = Harness()
+            val asked = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest().text())
+            harness.pairingRequests.approve(asked.id)
+
+            val thief = json.decodeFromString<WebPairStatusResponse>(harness.pairStatus(asked.id, "0".repeat(32)).text())
+            assertEquals("expired", thief.status)
+            assertNull(thief.token)
+
+            assertEquals("approved", harness.pairStatusOf(asked).status)
+        }
+
+    @Test
+    fun `a host that asks again at once is told to wait and then replaces its own request`() =
+        runBlocking {
+            var now = 10_000L
+            val harness = Harness(clock = { now })
+            val first = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest(peer = "192.168.1.20").text())
+
+            val tooSoon = harness.pairRequest(peer = "192.168.1.20")
+            assertEquals(429, tooSoon.statusCode)
+            assertEquals("2", tooSoon.extraHeaders["Retry-After"])
+            // Somebody else is not held up by it.
+            assertEquals(200, harness.pairRequest(peer = "192.168.1.30").statusCode)
+
+            now += PairingRequests.MIN_INTERVAL_MS
+            val second = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest(peer = "192.168.1.20").text())
+            assertEquals("expired", harness.pairStatusOf(first).status)
+            assertEquals("pending", harness.pairStatusOf(second).status)
+        }
+
+    @Test
+    fun `a QR request runs out, and the owner can't approve it afterwards`() =
+        runBlocking {
+            var now = 10_000L
+            val harness = Harness(clock = { now })
+            val asked = json.decodeFromString<WebPairRequestResponse>(harness.pairRequest().text())
+
+            now += PairingRequests.TTL_MS + 1
+            assertEquals("expired", harness.pairStatusOf(asked).status)
+            harness.pairingRequests.open(asked.id)
+            assertEquals(PairingPrompt.Expired, harness.pairingRequests.prompt.value)
+            assertFalse(harness.pairingRequests.approve(asked.id))
+        }
+
+    @Test
+    fun `the root certificate downloads without signing in, as a file`() =
+        runBlocking {
+            val pem = "-----BEGIN CERTIFICATE-----\nTUlJ\n-----END CERTIFICATE-----\n"
+            val harness = Harness(rootCertificate = pem)
+
+            val response = harness.getWithToken("/ca.crt", token = null)
+
+            assertEquals(200, response.statusCode)
+            assertEquals("application/x-x509-ca-cert", response.contentType)
+            assertEquals("attachment; filename=\"remember-root-ca.crt\"", response.extraHeaders["Content-Disposition"])
+            assertEquals("no-cache", response.extraHeaders["Cache-Control"])
+            assertEquals(pem, response.text())
+        }
+
+    @Test
+    fun `there is no root certificate to download over plain HTTP`() =
+        runBlocking {
+            val harness = Harness(rootCertificate = null)
+
+            assertEquals(404, harness.getWithToken("/ca.crt", token = null).statusCode)
+            assertEquals(404, harness.getWithToken("/ca.crt", token = TOKEN).statusCode)
+        }
+
+    @Test
+    fun `the root certificate can only be fetched, not posted to`() =
+        runBlocking {
+            val harness = Harness(rootCertificate = "-----BEGIN CERTIFICATE-----\nTUlJ\n-----END CERTIFICATE-----\n")
+
+            assertEquals(404, harness.getWithToken("/ca.crt", token = null, method = "POST").statusCode)
+            assertEquals(404, harness.getWithToken("/ca.crt", token = null, method = "PUT").statusCode)
+        }
+
     // -- harness ------------------------------------------------------------------------------
 
     private inner class Harness(
         clock: () -> Long = { 10_000L },
         accent: String? = null,
         mediaReader: (String) -> Pair<ByteArray, String>? = { null },
+        rootCertificate: String? = null,
     ) {
         val store = InMemoryStore()
+        val pairingRequests = PairingRequests(clock)
 
         /** The paired browsers: starts with one whose token is [TOKEN], and the PIN is 123456. */
         val sessions = FakeSessions(clock)
@@ -494,9 +626,33 @@ class WebCompanionApiRoutesTest {
                 mediaReader = mediaReader,
                 accentProvider = { accent },
                 clock = clock,
+                pairingRequests = pairingRequests,
+                rootCertificateProvider = { rootCertificate },
             )
 
         fun tokenFrom(response: HttpResponse): String = json.decodeFromString<WebAuthResponse>(response.text()).token
+
+        /** A browser's login page asking for a QR code, from [peer] (what the server saw as the connection's address). */
+        fun pairRequest(
+            userAgent: String? = null,
+            peer: String = "192.168.1.20",
+        ): HttpResponse =
+            call(
+                "POST",
+                "/api/pair/request",
+                "{}",
+                token = null,
+                headers = if (userAgent != null) mapOf("user-agent" to userAgent) else emptyMap(),
+                peer = peer,
+            )
+
+        fun pairStatus(
+            id: String,
+            secret: String,
+        ): HttpResponse = call("POST", "/api/pair/status", """{"id":"$id","secret":"$secret"}""", token = null)
+
+        fun pairStatusOf(asked: WebPairRequestResponse): WebPairStatusResponse =
+            json.decodeFromString<WebPairStatusResponse>(pairStatus(asked.id, asked.secret).text())
 
         /** A request with exactly this token (or none) and these query parameters. */
         fun getWithToken(
@@ -542,6 +698,7 @@ class WebCompanionApiRoutesTest {
             token: String? = TOKEN,
             query: Map<String, String> = emptyMap(),
             headers: Map<String, String> = emptyMap(),
+            peer: String = "",
         ): HttpResponse =
             runBlocking {
                 api.handle(
@@ -551,6 +708,7 @@ class WebCompanionApiRoutesTest {
                         queryParams = query,
                         headers = if (token != null) headers + ("authorization" to "Bearer $token") else headers,
                         body = body.toByteArray(),
+                        peerAddress = peer,
                     ),
                 )
             }
