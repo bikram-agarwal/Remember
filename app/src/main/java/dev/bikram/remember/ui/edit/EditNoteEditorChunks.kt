@@ -462,7 +462,7 @@ internal fun EditNoteMarkdownEditorSection(
                 onEnterEditModeAtOffset(tap.markdownOffset)
             },
             onLinkClick = { link ->
-                runCatching { uriHandler.openUri(link.url) }
+                val _ = runCatching { uriHandler.openUri(link.url) }
             },
             onLinkLongPress = { link ->
                 linkActions = link
@@ -557,7 +557,7 @@ internal fun EditNoteMarkdownEditorSection(
             link = link,
             onDismiss = { linkActions = null },
             onOpen = {
-                runCatching { uriHandler.openUri(link.url) }
+                val _ = runCatching { uriHandler.openUri(link.url) }
                 linkActions = null
             },
             onCopy = {

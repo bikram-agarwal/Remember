@@ -19,5 +19,4 @@ data class ViewOptions(
     val sortDir: SortDir = SortDir.ASC,
     val groupBy: GroupBy = GroupBy.DATE,
     val noteLayoutMode: NoteLayoutMode = NoteLayoutMode.LIST,
-    val settingsCollapsedSectionKeys: List<String> = emptyList(),
 )

@@ -1,0 +1,17 @@
+{
+  "name": "Remember: Notes & Reminders",
+  "short_name": "Remember",
+  "description": "Your Remember notes and reminders, from a browser on your local network",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#10170e",
+  "theme_color": "#10170e",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

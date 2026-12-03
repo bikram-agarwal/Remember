@@ -37,16 +37,18 @@ internal class NoteMediaMaintenance(
         cleanupUnreferencedMedia(listOfNotNull(removedAttachment?.uri))
     }
 
+    /** [keepFraming] false drops the old crop (a different picture needs its own); removing the picture always drops it. */
     suspend fun updatePictureUri(
         noteId: Long,
         pictureUri: String?,
+        keepFraming: Boolean = true,
     ) {
         val existing = noteDao.get(noteId)?.note ?: return
         val oldPictureUri = existing.pictureUri
         noteDao.update(
             existing.copy(
                 pictureUri = pictureUri,
-                pictureHeroFraming = if (pictureUri == null) null else existing.pictureHeroFraming,
+                pictureHeroFraming = if (pictureUri == null || !keepFraming) null else existing.pictureHeroFraming,
                 updatedAt = clock(),
             ),
         )

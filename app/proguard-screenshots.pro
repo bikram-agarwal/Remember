@@ -31,6 +31,7 @@
 -keep class dev.bikram.remember.data.RecurrenceEndKind { *; }
 -keep class dev.bikram.remember.data.RecurrenceRule { *; }
 -keep class dev.bikram.remember.data.RecurrenceUnit { *; }
+-keep class dev.bikram.remember.data.RememberReservedTags { *; }
 -keep class dev.bikram.remember.data.ReminderPrefs { *; }
 -keep class dev.bikram.remember.data.SortDir { *; }
 -keep class dev.bikram.remember.data.SortKey { *; }
@@ -43,6 +44,12 @@
 -keep class dev.bikram.remember.data.ViewOptionsPrefs { *; }
 -keep class dev.bikram.remember.data.Visibility { *; }
 -keep class dev.bikram.remember.di.DevOptionsDependenciesEntryPoint { *; }
+
+# Top-level screenshot seeding hook in SettingsScreen.kt. Nothing in the app calls it, so R8 would
+# otherwise strip it and the androidTest fails with NoSuchMethodError.
+-keep class dev.bikram.remember.ui.settings.SettingsScreenKt {
+    void seedSettingsCollapsedSectionKeysForScreenshots(java.util.Set);
+}
 
 # The Hilt component implementing the entry point the tests use.
 -keep class * implements dev.bikram.remember.di.DevOptionsDependenciesEntryPoint { *; }

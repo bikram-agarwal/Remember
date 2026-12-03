@@ -490,12 +490,12 @@ class BackupIo(
                     ) ?: error("Failed to create backup document")
                 fallbackDestinationUri = createdDestinationUri
                 writeDocumentFile(createdDestinationUri, sourceFile)
-                runCatching { resolver.delete(temporaryUri, null, null) }
+                val _ = runCatching { resolver.delete(temporaryUri, null, null) }
             }
         } catch (error: Exception) {
-            runCatching { resolver.delete(temporaryUri, null, null) }
+            val _ = runCatching { resolver.delete(temporaryUri, null, null) }
             fallbackDestinationUri?.let { destinationUri ->
-                runCatching { resolver.delete(destinationUri, null, null) }
+                val _ = runCatching { resolver.delete(destinationUri, null, null) }
             }
             throw error
         }
@@ -947,10 +947,11 @@ class BackupIo(
         val destDir = File(context.filesDir, "remember_backup/$destNoteId").apply { mkdirs() }
         val safeName = label.replace(Regex("[^a-zA-Z0-9._-]"), "_").take(80)
         val dest = File(destDir, "${System.currentTimeMillis()}_$safeName")
-        runCatching {
-            source.copyTo(dest, overwrite = true)
-            return FileProvider.getUriForFile(context, fileProviderAuthority, dest).toString()
-        }
+        val _ =
+            runCatching {
+                source.copyTo(dest, overwrite = true)
+                return FileProvider.getUriForFile(context, fileProviderAuthority, dest).toString()
+            }
         return null
     }
 

@@ -258,8 +258,8 @@ class GoogleTasksImporter(
 
     private fun parseDate(input: String): LocalDate? {
         // Try full RFC 3339 first; fall back to the raw 10-char date.
-        runCatching { return OffsetDateTime.parse(input, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toLocalDate() }
-        runCatching { return LocalDate.parse(input.substring(0, minOf(10, input.length))) }
+        val _ = runCatching { return OffsetDateTime.parse(input, DateTimeFormatter.ISO_OFFSET_DATE_TIME).toLocalDate() }
+        val _ = runCatching { return LocalDate.parse(input.substring(0, minOf(10, input.length))) }
         return null
     }
 

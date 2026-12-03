@@ -754,9 +754,10 @@ private fun openAboutUrl(
     context: Context,
     url: String,
 ) {
-    runCatching {
-        context.startActivity(aboutViewIntent(url))
-    }
+    val _ =
+        runCatching {
+            context.startActivity(aboutViewIntent(url))
+        }
 }
 
 // Every About link opens with NEW_TASK, so the store client or browser gets its own task instead of

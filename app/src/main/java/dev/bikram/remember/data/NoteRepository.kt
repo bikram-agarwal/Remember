@@ -671,7 +671,8 @@ class NoteRepository(
     suspend fun updatePictureUri(
         noteId: Long,
         pictureUri: String?,
-    ) = mediaMaintenance.updatePictureUri(noteId, pictureUri)
+        keepFraming: Boolean = true,
+    ) = mediaMaintenance.updatePictureUri(noteId, pictureUri, keepFraming)
 
     suspend fun removeAttachment(id: Long) = mediaMaintenance.removeAttachment(id)
 

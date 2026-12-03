@@ -180,6 +180,85 @@ biometric -> App lock
 fingerprint -> App lock
 face unlock -> App lock
 
+# --- Device pairing ---
+web app -> What is device pairing?
+pair browser -> What is device pairing?
+pairing pin -> What is device pairing?
+browser address -> What is device pairing?
+access from other devices -> What is device pairing?
+open on computer -> What is device pairing?
+use on computer -> What is device pairing?
+use on pc -> What is device pairing?
+use on laptop -> What is device pairing?
+use on tablet -> What is device pairing?
+qr code -> Connect with a QR code
+scan code -> Connect with a QR code
+scan to connect -> Connect with a QR code
+camera -> Connect with a QR code
+connect this device -> Connect with a QR code
+verification code -> Connect with a QR code
+without pin -> Connect with a QR code
+secure connection -> HTTP vs. HTTPS
+encrypted connection -> HTTP vs. HTTPS
+https -> HTTP vs. HTTPS
+not secure -> HTTP vs. HTTPS | Troubleshooting
+browser warning -> Verify the HTTPS certificate | Troubleshooting
+connection is not private -> Verify the HTTPS certificate | Troubleshooting
+connection isn't private -> Verify the HTTPS certificate | Troubleshooting
+connection not private -> Verify the HTTPS certificate | Troubleshooting
+privacy error -> Verify the HTTPS certificate | Troubleshooting
+continue anyway -> Verify the HTTPS certificate
+proceed anyway -> Verify the HTTPS certificate
+server fingerprint -> Verify the HTTPS certificate
+sha-256 -> Verify the HTTPS certificate
+sha256 -> Verify the HTTPS certificate
+certificate details -> Verify the HTTPS certificate
+view certificate -> Verify the HTTPS certificate
+show certificate -> Verify the HTTPS certificate
+about security -> HTTP vs. HTTPS | Verify the HTTPS certificate
+how to secure connection -> HTTP vs. HTTPS
+root certificate -> Install the certificate to avoid warnings
+download root certificate -> Install the certificate to avoid warnings
+trust certificate -> Install the certificate to avoid warnings
+download certificate -> Install the certificate to avoid warnings
+share certificate -> Install the certificate to avoid warnings
+warning again -> Install the certificate to avoid warnings | Troubleshooting
+desktop notification -> Reminder alerts in the browser
+browser notification -> Reminder alerts in the browser
+enable notifications -> Reminder alerts in the browser
+computer notification -> Reminder alerts in the browser
+reminder on computer -> Reminder alerts in the browser
+reminder in browser -> Reminder alerts in the browser
+certificate changed -> Troubleshooting
+new certificate -> Troubleshooting
+quick settings tile -> What is device pairing?
+server port -> What is device pairing?
+change the port -> What is device pairing?
+pin locked -> What is device pairing? | Troubleshooting
+local network -> What is device pairing? | Troubleshooting
+turn on automatically -> What is device pairing?
+edit in browser -> Using Remember in the browser
+browser features -> Using Remember in the browser
+browser shortcuts -> Using Remember in the browser
+keyboard shortcuts -> Using Remember in the browser
+upload picture -> Using Remember in the browser | Troubleshooting
+upload file -> Using Remember in the browser | Troubleshooting
+file too large -> Troubleshooting
+changed on the phone -> Troubleshooting
+overwrite the phone -> Troubleshooting
+browser sessions -> Paired browsers
+paired browsers -> Paired browsers
+sign out browser -> Paired browsers
+sign out all -> Paired browsers
+remove browser -> Paired browsers
+unpair -> Paired browsers
+pair again -> Paired browsers | Troubleshooting
+include secret notes -> Secret notes in the browser
+secret notes in browser -> Secret notes in the browser
+can't connect -> Troubleshooting
+cannot connect -> Troubleshooting
+pin not working -> Troubleshooting
+
 # --- Widgets ---
 widget not working -> Troubleshooting widgets
 widget not showing -> Troubleshooting widgets

@@ -132,6 +132,8 @@ import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.update.PlayInAppUpdateBannerUiState
 import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.RememberUpdateState
+import dev.bikram.remember.webcompanion.WebCompanionPrefsState
+import dev.bikram.remember.webcompanion.WebCompanionRuntimeState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +178,15 @@ enum class SettingsSectionKey(
     Haptics("haptics", "vibration", R.string.settings_haptics_section),
     Swipe("swipe", "swipe_left", R.string.settings_swipe_section, legacyRouteKeys = listOf("swipe_actions")),
     Security("security", "security", R.string.settings_section_security),
+
+    // Remember-only. Opens Remember in a browser on another device over the local network (the web companion).
+    // Was "web_companion" before the section was renamed, so a stored or deep-linked old key still resolves.
+    DevicePairing(
+        "device_pairing",
+        "devices",
+        R.string.settings_section_device_pairing,
+        legacyRouteKeys = listOf("web_companion"),
+    ),
     Backup("backup", "save", R.string.settings_backup_section),
     Updates("updates", "system_update", R.string.settings_updates_section),
     About("about", "info", R.string.settings_section_about),
@@ -197,6 +208,7 @@ val settingsPaneSections: List<SettingsSectionKey>
     get() =
         SettingsSectionKey.entries.filter { sectionKey ->
             sectionKey != SettingsSectionKey.DevOptions &&
+                (sectionKey != SettingsSectionKey.DevicePairing || BuildConfig.WEB_COMPANION_ENABLED) &&
                 (sectionKey != SettingsSectionKey.Updates || showsUpdatesSection(singleList = false))
         }
 
@@ -232,9 +244,16 @@ fun settingsSectionKeyForHighlight(highlightSectionKey: String?): SettingsSectio
 }
 
 private object SettingsScreenSessionState {
-    var collapsedSectionKeys: Set<String> = emptySet()
+    // Process-lifetime only, on purpose (same as FilePipe): a cold start always opens Settings with every
+    // section collapsed. null = nothing opened or closed yet this process.
+    var collapsedSectionKeys: Set<String>? = null
     var listFirstVisibleItemIndex: Int = 0
     var listFirstVisibleItemScrollOffset: Int = 0
+}
+
+/** Instrumented store-screenshot runs use this to open Settings with a chosen set of sections collapsed. */
+internal fun seedSettingsCollapsedSectionKeysForScreenshots(collapsedRouteKeys: Set<String>) {
+    SettingsScreenSessionState.collapsedSectionKeys = collapsedRouteKeys
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -275,12 +294,13 @@ fun SettingsRoute(
     val backupIo = settingsDependencies.backupIo()
     val themePrefs = settingsDependencies.themePrefs()
     val notesUiPrefs = settingsDependencies.notesUiPrefs()
-    val viewOptionsPrefs = settingsDependencies.viewOptionsPrefs()
     val updatePrefs = settingsDependencies.updatePrefs()
     val playInAppUpdateProgressController = settingsDependencies.playInAppUpdateProgressController()
     val rememberUpdateState: RememberUpdateState = settingsDependencies.rememberUpdateState()
     val updateCheckWorkScheduler = settingsDependencies.updateCheckWorkScheduler()
     val appReviewLauncher = settingsDependencies.appReviewLauncher()
+    val devicePairingPrefs = settingsDependencies.webCompanionPrefs()
+    val devicePairingController = settingsDependencies.webCompanionController()
     val scope = rememberCoroutineScope()
 
     val devModeEnabled by devModePrefs.isEnabled.collectAsStateWithLifecycle(initialValue = false)
@@ -321,10 +341,15 @@ fun SettingsRoute(
     val backupState by backupPrefs.state.collectAsStateWithLifecycle(
         initialValue = BackupPreferencesState(),
     )
+    val devicePairingPrefsState by devicePairingPrefs.state.collectAsStateWithLifecycle(
+        initialValue = WebCompanionPrefsState(),
+    )
+    val devicePairingRuntimeState by devicePairingController.state.collectAsStateWithLifecycle(
+        initialValue = WebCompanionRuntimeState(),
+    )
     val updateState by updatePrefs.state.collectAsStateWithLifecycle(
         initialValue = UpdatePreferencesState(),
     )
-    val viewOptionsState by viewOptionsPrefs.state.collectAsStateWithLifecycle(initialValue = null)
     val globalUpdateInfo by rememberUpdateState.updateInfo.collectAsStateWithLifecycle(initialValue = null)
     val realPlayBannerState by playInAppUpdateProgressController.bannerUiState.collectAsStateWithLifecycle()
     val devReleaseMockPlayBannerState by rememberUpdateState.devReleasePlayBannerMockUiState.collectAsStateWithLifecycle()
@@ -443,33 +468,25 @@ fun SettingsRoute(
     var pendingEnableUpdateNotificationsAfterPermission by rememberSaveable { mutableStateOf(false) }
     val singleList = selectedSectionKey == null
     val settingsExpandableSectionKeys = remember(singleList) { expandableSettingsSectionKeys(singleList) }
-    var collapsedSettingsSectionKeys by rememberSaveable {
+    var collapsedSettingsSectionKeys by remember {
         mutableStateOf<Set<String>?>(null)
     }
-    // Stored keys are canonicalised first so a key written under an older routeKey still resolves.
+    // Kept in memory only, never on disk or in saved instance state: rotating or navigating away and
+    // back is covered by the session object (written when this screen leaves composition), but a cold
+    // start - including Android restoring the app after killing its process - has every section
+    // collapsed, whatever was open last time.
     val currentCollapsedSectionKeys =
         collapsedSettingsSectionKeys
-            ?: viewOptionsState
-                ?.settingsCollapsedSectionKeys
-                ?.mapNotNull { storedKey -> canonicalSettingsSectionRouteKey(storedKey) }
+            ?: SettingsScreenSessionState.collapsedSectionKeys
                 ?.filter { it in settingsExpandableSectionKeys }
                 ?.toSet()
-            ?: SettingsScreenSessionState.collapsedSectionKeys
-    LaunchedEffect(viewOptionsState?.settingsCollapsedSectionKeys, settingsExpandableSectionKeys) {
-        val keys = viewOptionsState?.settingsCollapsedSectionKeys ?: return@LaunchedEffect
-        collapsedSettingsSectionKeys =
-            keys
-                .mapNotNull { storedKey -> canonicalSettingsSectionRouteKey(storedKey) }
-                .filter { sectionKey -> sectionKey in settingsExpandableSectionKeys }
-                .toSet()
-    }
+            ?: settingsExpandableSectionKeys
 
     fun updateCollapsedSettingsSectionKeys(sectionKeys: Set<String>) {
-        val filteredSectionKeys = sectionKeys.filter { sectionKey -> sectionKey in settingsExpandableSectionKeys }.toSet()
-        collapsedSettingsSectionKeys = filteredSectionKeys
-        scope.launch {
-            viewOptionsPrefs.setSettingsCollapsedSectionKeys(filteredSectionKeys)
-        }
+        collapsedSettingsSectionKeys = sectionKeys.filter { sectionKey -> sectionKey in settingsExpandableSectionKeys }.toSet()
+        // Written here, not from onDispose/ON_STOP: those closures are created once and would capture
+        // the first composition's value, saving the all-collapsed default instead of the user's state.
+        SettingsScreenSessionState.collapsedSectionKeys = collapsedSettingsSectionKeys
     }
     val selectedSectionRouteKey = selectedSectionKey?.routeKey
     val visibleCollapsedSectionKeys =
@@ -516,7 +533,6 @@ fun SettingsRoute(
 
     androidx.compose.runtime.DisposableEffect(settingsListState) {
         onDispose {
-            SettingsScreenSessionState.collapsedSectionKeys = currentCollapsedSectionKeys
             SettingsScreenSessionState.listFirstVisibleItemIndex = settingsListState.firstVisibleItemIndex
             SettingsScreenSessionState.listFirstVisibleItemScrollOffset = settingsListState.firstVisibleItemScrollOffset
         }
@@ -695,429 +711,450 @@ fun SettingsRoute(
                     bottom = bottomPadding,
                 )
             }
-        if (viewOptionsState == null) {
-            Box(Modifier.fillMaxSize())
-        } else {
-            Box(Modifier.fillMaxSize()) {
-                LazyColumn(
-                    state = settingsListState,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(blurMod),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(20.dp),
-                    userScrollEnabled = settingsScrollEnabled,
-                ) {
-                    if (includeSettingsSection(SettingsSectionKey.Appearance)) {
-                        item(key = "appearance") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Appearance.routeKey,
-                                materialSymbolName = SettingsSectionKey.Appearance.iconName,
-                                title = stringResource(SettingsSectionKey.Appearance.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                AppearanceSection(
-                                    prefs = themePrefs,
-                                    state = themeState,
-                                    snackbarHostState = snackbarHostState,
-                                )
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.NotesUi)) {
-                        item(key = "notes_ui") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.NotesUi.routeKey,
-                                materialSymbolName = SettingsSectionKey.NotesUi.iconName,
-                                title = stringResource(SettingsSectionKey.NotesUi.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                NotesUiSection(
-                                    prefs = notesUiPrefs,
-                                    state = notesUiState,
-                                )
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Defaults)) {
-                        item(key = "defaults") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Defaults.routeKey,
-                                materialSymbolName = SettingsSectionKey.Defaults.iconName,
-                                title = stringResource(SettingsSectionKey.Defaults.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                DefaultsSection(
-                                    defaultsState = defaultNoteState,
-                                    defaultNotePrefs = defaultNotePrefs,
-                                    scope = scope,
-                                )
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Notifications)) {
-                        item(key = "notifications") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Notifications.routeKey,
-                                materialSymbolName = SettingsSectionKey.Notifications.iconName,
-                                title = stringResource(SettingsSectionKey.Notifications.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                RemindersSection(
-                                    reminderState = reminderState,
-                                    reminderPrefs = reminderPrefs,
-                                    quickCaptureState = quickCaptureState,
-                                    quickCapturePrefs = quickCapturePrefs,
-                                    notificationsGranted = notificationsGranted,
-                                    notificationPermissionLauncher = notificationPermissionLauncher,
-                                    permissionLinked = permissionLinked,
-                                    canScheduleExactAlarms = canScheduleExactAlarms,
-                                    isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                                    scope = scope,
-                                    highlightItemKey = activeHighlightItem,
-                                    highlightItemRequestId = activeHighlightItemRequestId,
-                                )
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Haptics)) {
-                        item(key = "haptics") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Haptics.routeKey,
-                                materialSymbolName = SettingsSectionKey.Haptics.iconName,
-                                title = stringResource(SettingsSectionKey.Haptics.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                GroupedListColumn {
-                                    GroupedListItem(position = GroupPosition.ONLY) {
-                                        SettingsToggleRow(
-                                            materialSymbolName = "vibration",
-                                            title = stringResource(R.string.settings_haptic_feedback),
-                                            subtitle = stringResource(R.string.settings_haptic_feedback_desc),
-                                            checked = interactionState.hapticFeedbackEnabled,
-                                            onCheckedChange = { enabled ->
-                                                scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Swipe)) {
-                        item(key = "swipe") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Swipe.routeKey,
-                                materialSymbolName = SettingsSectionKey.Swipe.iconName,
-                                title = stringResource(SettingsSectionKey.Swipe.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                GroupedListColumn {
-                                    GroupedListItem(position = GroupPosition.ONLY) {
-                                        SwipeGestureSettingsPanel(
-                                            currentMode = interactionState.swipeGestureMode,
-                                            onModeChange = { mode ->
-                                                scope.launch { interactionPrefs.setSwipeGestureMode(mode) }
-                                            },
-                                            startAction = interactionState.swipeStartToEnd,
-                                            endAction = interactionState.swipeEndToStart,
-                                            onStartActionChange = { action ->
-                                                scope.launch { interactionPrefs.setSwipeStartToEnd(action) }
-                                            },
-                                            onEndActionChange = { action ->
-                                                scope.launch { interactionPrefs.setSwipeEndToStart(action) }
-                                            },
-                                            startActions = interactionState.swipeStartToEndRevealActions,
-                                            endActions = interactionState.swipeEndToStartRevealActions,
-                                            onRevealActionsChange = { startActions, endActions ->
-                                                scope.launch {
-                                                    interactionPrefs.setSwipeRevealActions(startActions, endActions)
-                                                }
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Security)) {
-                        item(key = "security") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Security.routeKey,
-                                materialSymbolName = SettingsSectionKey.Security.iconName,
-                                title = stringResource(SettingsSectionKey.Security.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                LockSection(
-                                    lockState = lockState,
-                                    lockPrefs = lockPrefs,
-                                    biometricAvailable = biometricAvailable,
-                                    deviceCredentialAvailable = deviceCredentialAvailable,
-                                    snackbarHostState = snackbarHostState,
-                                    scope = scope,
-                                )
-                            }
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.Backup)) {
-                        item(key = "backup") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Backup.routeKey,
-                                materialSymbolName = SettingsSectionKey.Backup.iconName,
-                                title = stringResource(SettingsSectionKey.Backup.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                BackupSection(
-                                    backupState = backupState,
-                                    backupPrefs = backupPrefs,
-                                    backupIo = backupIo,
-                                    snackbarHostState = snackbarHostState,
-                                    scope = scope,
-                                    onPickLocalFolder = {
-                                        pendingBackupFolderTarget = BackupFolderTarget.Local
-                                        folderLauncher.launch(null)
-                                    },
-                                    onPickCloudFolder = {
-                                        pendingBackupFolderTarget = BackupFolderTarget.Cloud
-                                        folderLauncher.launch(null)
-                                    },
-                                    onLaunchImportMerge = {
-                                        importMergeLauncher.launch(
-                                            arrayOf("application/zip", "application/json"),
-                                        )
-                                    },
-                                    onLaunchImportReplace = {
-                                        importReplaceLauncher.launch(
-                                            arrayOf("application/zip", "application/json"),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-
-                    if (showsUpdatesSection(singleList) && includeSettingsSection(SettingsSectionKey.Updates)) {
-                        item(key = "updates") {
-                            SettingsExpandableSection(
-                                sectionKey = SettingsSectionKey.Updates.routeKey,
-                                materialSymbolName = SettingsSectionKey.Updates.iconName,
-                                title = stringResource(SettingsSectionKey.Updates.titleRes),
-                                collapsedSectionKeys = visibleCollapsedSectionKeys,
-                                onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                                showHeader = showSectionHeaders,
-                                highlightedSectionKey = activeSectionHighlightKey,
-                            ) {
-                                GroupedListColumn {
-                                    if (BuildConfig.CHECK_UPDATES) {
-                                        GroupedListItem(position = GroupPosition.FIRST) {
-                                            UpdateCheckScheduleDropdown(
-                                                selected = updateState.updateCheckSchedule,
-                                                onSelect = { schedule ->
-                                                    scope.launch {
-                                                        updatePrefs.setUpdateCheckSchedule(schedule)
-                                                        updateCheckWorkScheduler.syncFromPreferences()
-                                                    }
-                                                },
-                                                modifier = Modifier.fillMaxWidth(),
-                                            )
-                                        }
-                                        if (BuildConfig.FLAVOR == "github") {
-                                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                                UpdateSettingsToggleItem(
-                                                    title = stringResource(R.string.settings_save_update_apk_to_downloads),
-                                                    checked = updateState.saveUpdateApkToDownloads,
-                                                    onCheckedChange = { enabled ->
-                                                        scope.launch { updatePrefs.setSaveUpdateApkToDownloads(enabled) }
-                                                    },
-                                                )
-                                            }
-                                        }
-                                        GroupedListItem(position = GroupPosition.MIDDLE) {
-                                            UpdateSettingsToggleItem(
-                                                title = stringResource(R.string.settings_notify_new_updates),
-                                                checked = updateState.notifyOnNewUpdates,
-                                                onCheckedChange = { enabled ->
-                                                    when {
-                                                        !enabled -> {
-                                                            pendingEnableUpdateNotificationsAfterPermission = false
-                                                            scope.launch { updatePrefs.setNotifyOnNewUpdates(false) }
-                                                        }
-                                                        updateState.updateCheckSchedule == UpdateCheckSchedule.NEVER -> {
-                                                            scope.launch {
-                                                                snackbarHostState.showSnackbar(
-                                                                    resources.getString(R.string.settings_notify_updates_need_auto_check),
-                                                                )
-                                                            }
-                                                        }
-                                                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                            ContextCompat.checkSelfPermission(
-                                                                context,
-                                                                Manifest.permission.POST_NOTIFICATIONS,
-                                                            ) != PackageManager.PERMISSION_GRANTED -> {
-                                                            pendingEnableUpdateNotificationsAfterPermission = true
-                                                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                        }
-                                                        !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
-                                                            scope.launch {
-                                                                snackbarHostState.showSnackbar(
-                                                                    resources.getString(R.string.settings_notify_updates_enable_notifications),
-                                                                )
-                                                            }
-                                                            context.startActivity(notificationsAppSettingsIntent(context))
-                                                        }
-                                                        else -> scope.launch { updatePrefs.setNotifyOnNewUpdates(true) }
-                                                    }
-                                                },
-                                            )
-                                        }
-                                        GroupedListItem(position = checkForUpdatesRowPosition()) {
-                                            CheckForUpdatesRow(
-                                                availableUpdate = updateInfo,
-                                                onClick = { beginUpdateCheck(true) },
-                                            )
-                                        }
-                                    }
-                                    TrackUpdatesViaObtainXItem()
-                                }
-                            }
-                        }
-                    }
-
-                    if (showsStandaloneObtainXCard(singleList)) {
-                        item(key = "track_updates_via_obtainx") {
-                            StandaloneTrackUpdatesViaObtainXCard()
-                        }
-                    }
-
-                    if (devModeEnabled && selectedSectionKey == null) {
-                        item(key = "dev_options_entry") {
-                            DevOptionsSettingsEntry(
-                                onClick = onOpenDevOptions,
-                            )
-                        }
-                    }
-
-                    if (includeSettingsSection(SettingsSectionKey.About)) {
-                        item(key = "about") {
-                            AboutSection(
-                                modifier = Modifier.padding(top = aboutSectionTopPadding(singleList, devModeEnabled)),
-                                onOpenIntro = onOpenIntro,
-                                devModeEnabled = devModeEnabled,
-                                onDevModeActivated = {
-                                    scope.launch { devModePrefs.setEnabled(true) }
-                                    onOpenDevOptions()
-                                },
-                                onLaunchPlayReview = { onFlowFinished ->
-                                    val hostActivity = context as? ComponentActivity
-                                    if (hostActivity != null) {
-                                        appReviewLauncher.tryLaunchInAppReview(hostActivity, onFlowFinished)
-                                    } else {
-                                        onFlowFinished()
-                                    }
-                                },
-                                showHeader = showAboutHeader,
-                                showHeaderTitle = showAboutHeaderTitle,
+        Box(Modifier.fillMaxSize()) {
+            LazyColumn(
+                state = settingsListState,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(blurMod),
+                contentPadding = listContentPadding,
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+                userScrollEnabled = settingsScrollEnabled,
+            ) {
+                if (includeSettingsSection(SettingsSectionKey.Appearance)) {
+                    item(key = "appearance") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Appearance.routeKey,
+                            materialSymbolName = SettingsSectionKey.Appearance.iconName,
+                            title = stringResource(SettingsSectionKey.Appearance.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            AppearanceSection(
+                                prefs = themePrefs,
+                                state = themeState,
+                                snackbarHostState = snackbarHostState,
                             )
                         }
                     }
                 }
-                if (showTopActions) {
-                    Row(
-                        modifier =
-                            Modifier
-                                .align(Alignment.TopEnd)
-                                .statusBarsPadding()
-                                .padding(top = 8.dp, end = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        val actionButtonSize = rememberResponsiveActionButtonSize()
-                        val actionIconSize = rememberResponsiveActionIconSize()
-                        val openHelpLabel = stringResource(R.string.settings_open_help_cd)
-                        RememberFilledTonalIconButton(
-                            onClick = onOpenHelp,
-                            modifier =
-                                Modifier
-                                    .size(actionButtonSize)
-                                    .semantics {
-                                        contentDescription = openHelpLabel
-                                    },
-                            tooltipLabel = openHelpLabel,
+
+                if (includeSettingsSection(SettingsSectionKey.NotesUi)) {
+                    item(key = "notes_ui") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.NotesUi.routeKey,
+                            materialSymbolName = SettingsSectionKey.NotesUi.iconName,
+                            title = stringResource(SettingsSectionKey.NotesUi.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
                         ) {
-                            Text(
-                                text = "?",
-                                style =
-                                    MaterialTheme.typography.titleLarge.copy(
-                                        fontWeight = FontWeight.Normal,
-                                        fontSize = actionIconSize.value.sp,
-                                        lineHeight = actionIconSize.value.sp,
-                                    ),
+                            NotesUiSection(
+                                prefs = notesUiPrefs,
+                                state = notesUiState,
                             )
                         }
-                        val expandCollapseAllLabel =
-                            stringResource(
-                                if (allSettingsSectionsCollapsed) {
-                                    R.string.settings_expand_all_sections_cd
-                                } else {
-                                    R.string.settings_collapse_all_sections_cd
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Defaults)) {
+                    item(key = "defaults") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Defaults.routeKey,
+                            materialSymbolName = SettingsSectionKey.Defaults.iconName,
+                            title = stringResource(SettingsSectionKey.Defaults.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            DefaultsSection(
+                                defaultsState = defaultNoteState,
+                                defaultNotePrefs = defaultNotePrefs,
+                                scope = scope,
+                            )
+                        }
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Notifications)) {
+                    item(key = "notifications") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Notifications.routeKey,
+                            materialSymbolName = SettingsSectionKey.Notifications.iconName,
+                            title = stringResource(SettingsSectionKey.Notifications.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            RemindersSection(
+                                reminderState = reminderState,
+                                reminderPrefs = reminderPrefs,
+                                quickCaptureState = quickCaptureState,
+                                quickCapturePrefs = quickCapturePrefs,
+                                notificationsGranted = notificationsGranted,
+                                notificationPermissionLauncher = notificationPermissionLauncher,
+                                permissionLinked = permissionLinked,
+                                canScheduleExactAlarms = canScheduleExactAlarms,
+                                isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                                scope = scope,
+                                highlightItemKey = activeHighlightItem,
+                                highlightItemRequestId = activeHighlightItemRequestId,
+                            )
+                        }
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Haptics)) {
+                    item(key = "haptics") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Haptics.routeKey,
+                            materialSymbolName = SettingsSectionKey.Haptics.iconName,
+                            title = stringResource(SettingsSectionKey.Haptics.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            GroupedListColumn {
+                                GroupedListItem(position = GroupPosition.ONLY) {
+                                    SettingsToggleRow(
+                                        materialSymbolName = "vibration",
+                                        title = stringResource(R.string.settings_haptic_feedback),
+                                        subtitle = stringResource(R.string.settings_haptic_feedback_desc),
+                                        checked = interactionState.hapticFeedbackEnabled,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Swipe)) {
+                    item(key = "swipe") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Swipe.routeKey,
+                            materialSymbolName = SettingsSectionKey.Swipe.iconName,
+                            title = stringResource(SettingsSectionKey.Swipe.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            GroupedListColumn {
+                                GroupedListItem(position = GroupPosition.ONLY) {
+                                    SwipeGestureSettingsPanel(
+                                        currentMode = interactionState.swipeGestureMode,
+                                        onModeChange = { mode ->
+                                            scope.launch { interactionPrefs.setSwipeGestureMode(mode) }
+                                        },
+                                        startAction = interactionState.swipeStartToEnd,
+                                        endAction = interactionState.swipeEndToStart,
+                                        onStartActionChange = { action ->
+                                            scope.launch { interactionPrefs.setSwipeStartToEnd(action) }
+                                        },
+                                        onEndActionChange = { action ->
+                                            scope.launch { interactionPrefs.setSwipeEndToStart(action) }
+                                        },
+                                        startActions = interactionState.swipeStartToEndRevealActions,
+                                        endActions = interactionState.swipeEndToStartRevealActions,
+                                        onRevealActionsChange = { startActions, endActions ->
+                                            scope.launch {
+                                                interactionPrefs.setSwipeRevealActions(startActions, endActions)
+                                            }
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Security)) {
+                    item(key = "security") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Security.routeKey,
+                            materialSymbolName = SettingsSectionKey.Security.iconName,
+                            title = stringResource(SettingsSectionKey.Security.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            LockSection(
+                                lockState = lockState,
+                                lockPrefs = lockPrefs,
+                                biometricAvailable = biometricAvailable,
+                                deviceCredentialAvailable = deviceCredentialAvailable,
+                                snackbarHostState = snackbarHostState,
+                                scope = scope,
+                            )
+                        }
+                    }
+                }
+
+                if (BuildConfig.WEB_COMPANION_ENABLED && includeSettingsSection(SettingsSectionKey.DevicePairing)) {
+                    item(key = "device_pairing") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.DevicePairing.routeKey,
+                            materialSymbolName = SettingsSectionKey.DevicePairing.iconName,
+                            title = stringResource(SettingsSectionKey.DevicePairing.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            DevicePairingSection(
+                                prefsState = devicePairingPrefsState,
+                                runtimeState = devicePairingRuntimeState,
+                                webCompanionPrefs = devicePairingPrefs,
+                                webCompanionController = devicePairingController,
+                                snackbarHostState = snackbarHostState,
+                                scope = scope,
+                                lockState = lockState,
+                                verifyLockPin = { pin -> lockPrefs.verify(pin) },
+                            )
+                        }
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.Backup)) {
+                    item(key = "backup") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Backup.routeKey,
+                            materialSymbolName = SettingsSectionKey.Backup.iconName,
+                            title = stringResource(SettingsSectionKey.Backup.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            BackupSection(
+                                backupState = backupState,
+                                backupPrefs = backupPrefs,
+                                backupIo = backupIo,
+                                snackbarHostState = snackbarHostState,
+                                scope = scope,
+                                onPickLocalFolder = {
+                                    pendingBackupFolderTarget = BackupFolderTarget.Local
+                                    folderLauncher.launch(null)
+                                },
+                                onPickCloudFolder = {
+                                    pendingBackupFolderTarget = BackupFolderTarget.Cloud
+                                    folderLauncher.launch(null)
+                                },
+                                onLaunchImportMerge = {
+                                    importMergeLauncher.launch(
+                                        arrayOf("application/zip", "application/json"),
+                                    )
+                                },
+                                onLaunchImportReplace = {
+                                    importReplaceLauncher.launch(
+                                        arrayOf("application/zip", "application/json"),
+                                    )
                                 },
                             )
-                        RememberFilledTonalIconButton(
-                            onClick = {
-                                updateCollapsedSettingsSectionKeys(
-                                    if (allSettingsSectionsCollapsed) {
-                                        currentCollapsedSectionKeys - settingsExpandableSectionKeys
-                                    } else {
-                                        currentCollapsedSectionKeys + settingsExpandableSectionKeys
-                                    },
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .size(actionButtonSize)
-                                    .semantics {
-                                        contentDescription = expandCollapseAllLabel
-                                    },
-                            tooltipLabel = expandCollapseAllLabel,
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = if (allSettingsSectionsCollapsed) "unfold_more" else "unfold_less",
-                                size = actionIconSize,
-                                weight = FontWeight.Medium,
-                            )
                         }
+                    }
+                }
+
+                if (showsUpdatesSection(singleList) && includeSettingsSection(SettingsSectionKey.Updates)) {
+                    item(key = "updates") {
+                        SettingsExpandableSection(
+                            sectionKey = SettingsSectionKey.Updates.routeKey,
+                            materialSymbolName = SettingsSectionKey.Updates.iconName,
+                            title = stringResource(SettingsSectionKey.Updates.titleRes),
+                            collapsedSectionKeys = visibleCollapsedSectionKeys,
+                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
+                            showHeader = showSectionHeaders,
+                            highlightedSectionKey = activeSectionHighlightKey,
+                        ) {
+                            GroupedListColumn {
+                                if (BuildConfig.CHECK_UPDATES) {
+                                    GroupedListItem(position = GroupPosition.FIRST) {
+                                        UpdateCheckScheduleDropdown(
+                                            selected = updateState.updateCheckSchedule,
+                                            onSelect = { schedule ->
+                                                scope.launch {
+                                                    updatePrefs.setUpdateCheckSchedule(schedule)
+                                                    updateCheckWorkScheduler.syncFromPreferences()
+                                                }
+                                            },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    }
+                                    if (BuildConfig.FLAVOR == "github") {
+                                        GroupedListItem(position = GroupPosition.MIDDLE) {
+                                            UpdateSettingsToggleItem(
+                                                title = stringResource(R.string.settings_save_update_apk_to_downloads),
+                                                checked = updateState.saveUpdateApkToDownloads,
+                                                onCheckedChange = { enabled ->
+                                                    scope.launch { updatePrefs.setSaveUpdateApkToDownloads(enabled) }
+                                                },
+                                            )
+                                        }
+                                    }
+                                    GroupedListItem(position = GroupPosition.MIDDLE) {
+                                        UpdateSettingsToggleItem(
+                                            title = stringResource(R.string.settings_notify_new_updates),
+                                            checked = updateState.notifyOnNewUpdates,
+                                            onCheckedChange = { enabled ->
+                                                when {
+                                                    !enabled -> {
+                                                        pendingEnableUpdateNotificationsAfterPermission = false
+                                                        scope.launch { updatePrefs.setNotifyOnNewUpdates(false) }
+                                                    }
+                                                    updateState.updateCheckSchedule == UpdateCheckSchedule.NEVER -> {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                resources.getString(R.string.settings_notify_updates_need_auto_check),
+                                                            )
+                                                        }
+                                                    }
+                                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                        ContextCompat.checkSelfPermission(
+                                                            context,
+                                                            Manifest.permission.POST_NOTIFICATIONS,
+                                                        ) != PackageManager.PERMISSION_GRANTED -> {
+                                                        pendingEnableUpdateNotificationsAfterPermission = true
+                                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                    }
+                                                    !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
+                                                        scope.launch {
+                                                            snackbarHostState.showSnackbar(
+                                                                resources.getString(R.string.settings_notify_updates_enable_notifications),
+                                                            )
+                                                        }
+                                                        context.startActivity(notificationsAppSettingsIntent(context))
+                                                    }
+                                                    else -> scope.launch { updatePrefs.setNotifyOnNewUpdates(true) }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    GroupedListItem(position = checkForUpdatesRowPosition()) {
+                                        CheckForUpdatesRow(
+                                            availableUpdate = updateInfo,
+                                            onClick = { beginUpdateCheck(true) },
+                                        )
+                                    }
+                                }
+                                TrackUpdatesViaObtainXItem()
+                            }
+                        }
+                    }
+                }
+
+                if (showsStandaloneObtainXCard(singleList)) {
+                    item(key = "track_updates_via_obtainx") {
+                        StandaloneTrackUpdatesViaObtainXCard()
+                    }
+                }
+
+                if (devModeEnabled && selectedSectionKey == null) {
+                    item(key = "dev_options_entry") {
+                        DevOptionsSettingsEntry(
+                            onClick = onOpenDevOptions,
+                        )
+                    }
+                }
+
+                if (includeSettingsSection(SettingsSectionKey.About)) {
+                    item(key = "about") {
+                        AboutSection(
+                            modifier = Modifier.padding(top = aboutSectionTopPadding(singleList, devModeEnabled)),
+                            onOpenIntro = onOpenIntro,
+                            devModeEnabled = devModeEnabled,
+                            onDevModeActivated = {
+                                scope.launch { devModePrefs.setEnabled(true) }
+                                onOpenDevOptions()
+                            },
+                            onLaunchPlayReview = { onFlowFinished ->
+                                val hostActivity = context as? ComponentActivity
+                                if (hostActivity != null) {
+                                    appReviewLauncher.tryLaunchInAppReview(hostActivity, onFlowFinished)
+                                } else {
+                                    onFlowFinished()
+                                }
+                            },
+                            showHeader = showAboutHeader,
+                            showHeaderTitle = showAboutHeaderTitle,
+                        )
+                    }
+                }
+            }
+            if (showTopActions) {
+                Row(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .statusBarsPadding()
+                            .padding(top = 8.dp, end = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val actionButtonSize = rememberResponsiveActionButtonSize()
+                    val actionIconSize = rememberResponsiveActionIconSize()
+                    val openHelpLabel = stringResource(R.string.settings_open_help_cd)
+                    RememberFilledTonalIconButton(
+                        onClick = onOpenHelp,
+                        modifier =
+                            Modifier
+                                .size(actionButtonSize)
+                                .semantics {
+                                    contentDescription = openHelpLabel
+                                },
+                        tooltipLabel = openHelpLabel,
+                    ) {
+                        Text(
+                            text = "?",
+                            style =
+                                MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.Normal,
+                                    fontSize = actionIconSize.value.sp,
+                                    lineHeight = actionIconSize.value.sp,
+                                ),
+                        )
+                    }
+                    val expandCollapseAllLabel =
+                        stringResource(
+                            if (allSettingsSectionsCollapsed) {
+                                R.string.settings_expand_all_sections_cd
+                            } else {
+                                R.string.settings_collapse_all_sections_cd
+                            },
+                        )
+                    RememberFilledTonalIconButton(
+                        onClick = {
+                            updateCollapsedSettingsSectionKeys(
+                                if (allSettingsSectionsCollapsed) {
+                                    currentCollapsedSectionKeys - settingsExpandableSectionKeys
+                                } else {
+                                    currentCollapsedSectionKeys + settingsExpandableSectionKeys
+                                },
+                            )
+                        },
+                        modifier =
+                            Modifier
+                                .size(actionButtonSize)
+                                .semantics {
+                                    contentDescription = expandCollapseAllLabel
+                                },
+                        tooltipLabel = expandCollapseAllLabel,
+                    ) {
+                        RememberMaterialRoundedSymbol(
+                            name = if (allSettingsSectionsCollapsed) "unfold_more" else "unfold_less",
+                            size = actionIconSize,
+                            weight = FontWeight.Medium,
+                        )
                     }
                 }
             }

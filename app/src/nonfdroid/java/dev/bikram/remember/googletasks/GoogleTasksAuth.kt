@@ -146,18 +146,20 @@ object GoogleTasksAuth {
         accountEmail: String?,
         accessToken: String? = null,
     ) {
-        runCatching {
-            CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
-        }
+        val _ =
+            runCatching {
+                CredentialManager.create(context).clearCredentialState(ClearCredentialStateRequest())
+            }
         val account = accountEmail?.takeIf { it.isNotBlank() }?.let { Account(it, GOOGLE_ACCOUNT_TYPE) }
         if (account != null) {
             revokeGrantedScopes(context, account)
         } else if (!accessToken.isNullOrBlank()) {
             revokeToken(accessToken)
         }
-        runCatching {
-            Identity.getSignInClient(context).signOut().await()
-        }
+        val _ =
+            runCatching {
+                Identity.getSignInClient(context).signOut().await()
+            }
     }
 
     /**
@@ -207,15 +209,16 @@ object GoogleTasksAuth {
         context: Context,
         account: Account,
     ) {
-        runCatching {
-            val request =
-                RevokeAccessRequest
-                    .builder()
-                    .setAccount(account)
-                    .setScopes(requestedScopes)
-                    .build()
-            Identity.getAuthorizationClient(context).revokeAccess(request).await()
-        }
+        val _ =
+            runCatching {
+                val request =
+                    RevokeAccessRequest
+                        .builder()
+                        .setAccount(account)
+                        .setScopes(requestedScopes)
+                        .build()
+                Identity.getAuthorizationClient(context).revokeAccess(request).await()
+            }
     }
 
     private suspend fun AuthorizationResult.toAuthorizationResult(): GoogleTasksAuthorizationResult {

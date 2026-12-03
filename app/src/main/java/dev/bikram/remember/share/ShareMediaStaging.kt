@@ -86,7 +86,7 @@ internal object ShareMediaStaging {
                             mimeType = effectiveMimeType,
                         )
                 } else {
-                    runCatching { targetFile.delete() }
+                    val _ = runCatching { targetFile.delete() }
                     failedCount++
                 }
             }
@@ -118,7 +118,7 @@ internal object ShareMediaStaging {
     }
 
     fun removeStagedImage(image: StagedShareImage) {
-        runCatching { image.file.delete() }
+        val _ = runCatching { image.file.delete() }
     }
 
     fun deleteSession(
@@ -126,11 +126,12 @@ internal object ShareMediaStaging {
         sessionId: String,
     ) {
         val dir = sessionDirectory(cacheDir, sessionId)
-        runCatching {
-            if (dir.exists()) {
-                dir.deleteRecursively()
+        val _ =
+            runCatching {
+                if (dir.exists()) {
+                    dir.deleteRecursively()
+                }
             }
-        }
     }
 
     fun deleteOrphanSessionsOnce(
@@ -142,7 +143,7 @@ internal object ShareMediaStaging {
         if (!root.isDirectory) return
         root.listFiles()?.forEach { child ->
             if (child.name != keepSessionId) {
-                runCatching { child.deleteRecursively() }
+                val _ = runCatching { child.deleteRecursively() }
             }
         }
     }

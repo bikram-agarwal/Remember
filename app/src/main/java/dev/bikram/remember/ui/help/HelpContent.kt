@@ -68,6 +68,7 @@ fun parseHelpContent(markdown: String): List<HelpSection> {
 /** Focus ids other screens pass to open Help at one subsection; see `Routes.help`. */
 const val HELP_FOCUS_VISIBILITY = "visibility"
 const val HELP_FOCUS_IMPORTANCE = "importance"
+const val HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES = "device_pairing_certificates"
 
 /**
  * The subsection each focus id opens, keyed by title like [helpSubsectionActions]. Renaming one
@@ -77,6 +78,8 @@ val helpFocusSubsectionTitles: Map<String, String> =
     mapOf(
         HELP_FOCUS_VISIBILITY to "Visibility: Normal, Private, and Secret",
         HELP_FOCUS_IMPORTANCE to "Importance: Low, Normal, High, and Critical",
+        // The Certificates card in Settings → Device pairing: why there are certificates, and the two ways to deal with them.
+        HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES to "HTTP vs. HTTPS",
     )
 
 /** Where a subsection sits in [HelpScreen]'s list, and the key that expands it. */

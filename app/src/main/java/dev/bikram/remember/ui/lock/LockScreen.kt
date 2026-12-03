@@ -47,13 +47,15 @@ fun LockScreen(
     pinLength: Int = LockPrefs.MAX_PIN_LENGTH,
     verify: suspend (String) -> Boolean,
     onUnlocked: () -> Unit,
+    /** Heading and system-prompt title; the app's own unlock keeps the default, a re-check for one action says what it is for. */
+    title: String = stringResource(R.string.lock_title_unlock),
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val requiredDigits = pinLength.coerceIn(LockPrefs.MIN_PIN_LENGTH, LockPrefs.MAX_PIN_LENGTH)
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf(false) }
-    val unlockTitle = stringResource(R.string.lock_title_unlock)
+    val unlockTitle = title
 
     fun tryUnlock() {
         scope.launch {

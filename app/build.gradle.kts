@@ -17,8 +17,8 @@ val rememberCompileSdk = 37
 val rememberCompileSdkMinor = 2
 val rememberMinSdk = 31
 val rememberTargetSdk = 37
-val versionCode = 12200
-val versionName = "1.22.0"
+val versionCode = 13000
+val versionName = "1.30.0"
 
 kotlin {
     jvmToolchain(
@@ -175,6 +175,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
         create("fdroid") {
             dimension = "distribution"
@@ -182,6 +183,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
         create("offline") {
             dimension = "distribution"
@@ -189,12 +191,14 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "CHECK_UPDATES", "false")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "false")
         }
         create("playstore") {
             dimension = "distribution"
             buildConfigField("Boolean", "CHECK_UPDATES", "true")
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "true")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
+            buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
         }
     }
 
@@ -337,6 +341,7 @@ dependencies {
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit4)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.androidx.test.ext.junit)

@@ -28,7 +28,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 
@@ -65,7 +64,7 @@ internal fun BackupFolderSettingsToggleItem(
                     } else {
                         onCheckedChange(!checked)
                     }
-                }.padding(horizontal = 16.dp, vertical = 10.dp),
+                }.settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -118,12 +117,15 @@ internal fun SettingsInfoDropdown(
     bulletItems: List<String> = emptyList(),
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
+    // As tall as a title's line, and no taller: it sits beside the title, and a bigger button would stretch that line
+    // (and the row) beyond a plain one. PARITY: FilePipe's SettingsInfoDropdown does the same.
+    val buttonSize = settingsInlineIconButtonSize()
     Box(modifier = modifier) {
         IconButton(
             onClick = {
                 menuExpanded = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(buttonSize),
         ) {
             RememberMaterialRoundedSymbol(
                 name = "info",
@@ -195,7 +197,7 @@ internal fun BackupFolderPickerItem(
             Modifier
                 .fillMaxWidth()
                 .appCombinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(
@@ -212,7 +214,7 @@ internal fun BackupFolderPickerItem(
             )
         }
         Spacer(Modifier.width(16.dp))
-        RememberOutlinedButton(onClick = {
+        SettingsRowOutlinedButton(onClick = {
             onClick()
         }) {
             RememberMaterialRoundedSymbol(

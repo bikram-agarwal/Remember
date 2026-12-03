@@ -1,0 +1,609 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Remember: Notes &amp; Reminders</title>
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icon.png" type="image/png" />
+  <!-- Apply the saved theme and the last-seen phone accent and pure-black setting before first paint (no flash of the wrong colours). -->
+  <script>
+    (function () {
+      try {
+        var theme = localStorage.getItem("remember_companion_theme");
+        if (theme !== "dark" && theme !== "light") {
+          theme = window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        }
+        document.documentElement.setAttribute("data-theme", theme);
+        var accent = localStorage.getItem("remember_companion_accent");
+        if (accent) document.documentElement.style.setProperty("--accent", accent);
+        if (localStorage.getItem("remember_companion_black") === "1") document.documentElement.setAttribute("data-black", "");
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen hidden">
+    <div class="auth-center">
+      <div class="auth-card">
+        <img src="/icon.png" alt="Remember" class="auth-logo" />
+        <h1>Remember</h1>
+        <p class="auth-subtitle">Enter the 6-digit PIN from <strong>Settings &rarr; Device pairing</strong> on your phone</p>
+        <form id="auth-form" class="auth-form">
+          <input
+            id="pin-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            maxlength="7"
+            placeholder="000 000"
+            aria-label="Pairing PIN"
+            required
+          />
+          <button type="submit" class="btn btn-primary btn-lg">Connect</button>
+        </form>
+        <p id="auth-error" class="auth-error hidden"></p>
+        <!-- Or scan: the QR code holds a remember:// link for the phone's camera; the phone then asks its owner to Connect. -->
+        <div id="auth-qr" class="auth-qr hidden">
+          <div class="auth-divider"><span>or scan with your phone's camera</span></div>
+          <div id="auth-qr-image" class="auth-qr-image" role="img" aria-label="QR code for pairing with your phone"></div>
+          <p class="auth-qr-help">
+            Open the scanned link on your phone and confirm code
+            <strong id="auth-qr-code" class="auth-qr-code"></strong>
+          </p>
+          <p id="auth-qr-status" class="auth-qr-status hidden"></p>
+          <button id="auth-qr-refresh" type="button" class="btn btn-tonal hidden">New QR code</button>
+        </div>
+      </div>
+      <!-- Just under the card: the same pill and About window as the sidebar's (any [data-about-open] opens it). -->
+      <button id="auth-about-pill" type="button" class="byline-pill" data-about-open aria-haspopup="dialog" aria-controls="about-modal" title="About Remember">
+        <img src="/about/author.webp" alt="" class="byline-avatar" width="28" height="28" />
+        <span>by Bikram Agarwal</span>
+      </button>
+    </div>
+    <!-- One line under the card: what the connection is, and the link that opens the security help (see initSecurityHelp in app.js). -->
+    <p id="auth-footer" class="auth-footer">
+      <svg class="footer-icon icon-locked" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z"/></svg>
+      <svg class="footer-icon icon-open" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z"/></svg>
+      <span id="auth-footer-text"></span> &middot; <a id="security-help-link" href="#security-help"></a>
+    </p>
+  </div>
+
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="brand">
+        <img src="/icon.png" alt="Remember" class="brand-icon" />
+        <div>
+          <div class="brand-name">Remember</div>
+          <div id="connection-status" class="status-pill status-connecting">
+            <span class="status-dot"></span>
+            <span class="status-text">Connecting…</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Where you are looking: one at a time. -->
+      <nav class="nav-list" aria-label="Places">
+        <button class="nav-item active" data-shelf="active">
+          <span class="nav-icon">&#128221;</span>
+          <span>Notes</span>
+        </button>
+        <button class="nav-item" data-shelf="archived">
+          <span class="nav-icon">&#128230;</span>
+          <span>Archive</span>
+        </button>
+        <button class="nav-item" data-shelf="trashed">
+          <span class="nav-icon">&#128465;</span>
+          <span>Trash</span>
+        </button>
+      </nav>
+
+      <!-- Which notes to show: any number at once, and a note must match all that are on. Same five filters
+           and wording as the phone's "Others" menu (the order is deliberate: Pinned and Starred first). -->
+      <div class="sidebar-section sidebar-filters">
+        <div class="sidebar-heading-row">
+          <div class="sidebar-heading" id="filters-heading">Filters</div>
+          <button id="clear-filters-btn" type="button" class="link-btn hidden" title="Clear every filter, the type and the tag">Clear</button>
+        </div>
+        <div class="filter-list" role="group" aria-labelledby="filters-heading">
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="pinned">
+            <span class="nav-icon">&#128204;</span>
+            <span>Pinned</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="starred">
+            <span class="nav-icon">&#11088;</span>
+            <span>Starred</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="reminder">
+            <span class="nav-icon">&#9200;</span>
+            <span>Has reminder</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="picture">
+            <span class="nav-icon">&#128444;</span>
+            <span>Has picture</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="filter-item" role="checkbox" aria-checked="false" data-filter="attachment">
+            <span class="nav-icon">&#128206;</span>
+            <span>Has attachment</span>
+            <span class="check" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Tags work like Filters: tick as many as you like, and a note must carry every ticked tag (the phone's
+           rule). The rows are drawn by renderTags(). -->
+      <div class="sidebar-section">
+        <div class="sidebar-heading" id="tags-heading">Tags</div>
+        <div id="tag-list" class="filter-list" role="group" aria-labelledby="tags-heading"></div>
+      </div>
+
+      <!-- Theme and sign-out sit just above the divider; below it, this build's version and who made it. The pill
+           opens the About window (#about-modal), the phone's Settings -> About. -->
+      <div class="sidebar-bottom">
+        <div class="sidebar-actions">
+          <div id="theme-switch" class="segmented-group theme-switch" role="radiogroup" aria-label="Theme">
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme" aria-label="Light theme">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.5" fill="currentColor"></circle>
+                <path d="M12 1.5v2.5M12 20v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M1.5 12H4M20 12h2.5M4.2 19.8L6 18M18 6l1.8-1.8"></path>
+              </svg>
+            </button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme" aria-label="Dark theme">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </button>
+          </div>
+          <button id="sign-out-btn" class="btn btn-text btn-sm" title="Disconnect this browser">Sign out</button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="about-pill" type="button" class="byline-pill" data-about-open aria-haspopup="dialog" aria-controls="about-modal" title="About Remember">
+            <img src="/about/author.webp" alt="" class="byline-avatar" width="28" height="28" />
+            <span>by Bikram Agarwal</span>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main-pane">
+      <header id="topbar" class="topbar">
+        <div class="search-wrap">
+          <input
+            id="search-input"
+            type="search"
+            placeholder="Search notes, checklists, tags… (press /)"
+            aria-label="Search notes"
+          />
+        </div>
+        <div class="topbar-actions">
+          <!-- Only shown where the browser allows desktop notifications (HTTPS) and hasn't been asked yet. -->
+          <button
+            id="notify-btn"
+            type="button"
+            class="btn btn-text btn-sm hidden"
+            title="Show due reminders as notifications on this device"
+          >
+            &#128276; Enable notifications
+          </button>
+          <button id="new-note-btn" class="btn btn-primary">+ Note</button>
+          <button id="new-list-btn" class="btn btn-tonal">+ List</button>
+          <button id="empty-trash-btn" class="btn btn-danger hidden">Empty trash</button>
+        </div>
+
+        <!-- Replaces the search/new buttons while notes are selected. Buttons are filled in by app.js. -->
+        <div id="bulk-bar" class="bulk-bar hidden" role="toolbar" aria-label="Selected notes">
+          <span id="bulk-count" class="bulk-count"></span>
+          <div id="bulk-actions" class="bulk-actions"></div>
+          <button id="bulk-select-all-btn" type="button" class="btn btn-text btn-sm">Select all</button>
+          <button id="bulk-clear-btn" type="button" class="btn btn-text btn-sm" title="Clear selection (Esc)">Clear</button>
+        </div>
+      </header>
+
+      <div class="filter-bar" aria-label="Filter and sort controls">
+        <div class="segmented-group" role="group" aria-label="Type filter">
+          <button type="button" class="seg-btn active" data-type="ALL">All</button>
+          <button type="button" class="seg-btn" data-type="NOTE">Notes</button>
+          <button type="button" class="seg-btn" data-type="LIST">Lists</button>
+        </div>
+
+        <label class="toolbar-select-wrap">
+          <span>Group</span>
+          <select id="group-by-select" aria-label="Group by">
+            <option value="DATE">Date</option>
+            <option value="NONE">None</option>
+            <option value="TAG">Tag</option>
+            <option value="TYPE">Type</option>
+            <option value="IMPORTANCE">Importance</option>
+          </select>
+        </label>
+
+        <div class="toolbar-sort-wrap">
+          <label class="toolbar-select-wrap">
+            <span>Sort</span>
+            <select id="sort-by-select" aria-label="Sort by">
+              <option value="REMINDER">Reminder</option>
+              <option value="LAST_MODIFIED">Last modified</option>
+              <option value="CREATED">Created</option>
+              <option value="ALPHABETICAL">Alphabetical</option>
+              <option value="IMPORTANCE">Importance</option>
+            </select>
+          </label>
+          <button id="sort-dir-btn" type="button" class="chip-btn" title="Toggle sort direction" aria-label="Toggle sort direction">&#8593;</button>
+        </div>
+      </div>
+
+      <section id="notes-container" class="notes-container"></section>
+    </main>
+  </div>
+
+  <div id="viewer-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="viewer-modal" class="editor-modal viewer-modal">
+      <div class="editor-header">
+        <div id="viewer-kind-badge" class="badge">Note</div>
+        <div class="editor-header-actions">
+          <button id="viewer-complete-btn" type="button" class="icon-btn" data-act="toggle-done" title="Mark done">&#10003;</button>
+          <button id="viewer-pin-btn" type="button" class="icon-btn" data-act="toggle-pin" title="Pin">&#128204;</button>
+          <button id="viewer-star-btn" type="button" class="icon-btn" data-act="toggle-star" title="Star">&#9734;</button>
+          <button id="viewer-edit-btn" type="button" class="btn btn-primary btn-sm" data-act="edit">Edit</button>
+          <button id="viewer-close-btn" type="button" class="icon-btn" title="Close (Esc)">&#10005;</button>
+        </div>
+      </div>
+
+      <div class="editor-body viewer-body">
+        <!-- The cover picture; a click opens it full size (openPhoto in app.js). -->
+        <button id="viewer-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
+          <span class="hero-frame"><img id="viewer-hero" alt="" /></span>
+        </button>
+        <h2 id="viewer-title" class="viewer-title"></h2>
+        <div id="viewer-badges" class="note-badges"></div>
+        <!-- Archived / trashed notes are read-only, like on the phone; this says why and what to do. -->
+        <div id="viewer-shelf-notice" class="shelf-notice hidden" role="status">
+          <span id="viewer-shelf-notice-icon" class="shelf-notice-icon" aria-hidden="true"></span>
+          <div>
+            <div id="viewer-shelf-notice-title" class="shelf-notice-title"></div>
+            <div id="viewer-shelf-notice-body" class="shelf-notice-body"></div>
+          </div>
+        </div>
+        <div id="viewer-markdown" class="viewer-markdown hidden"></div>
+        <div id="viewer-checklist" class="viewer-checklist hidden"></div>
+        <div id="viewer-attachments-wrap" class="meta-field hidden">
+          <span>Attachments</span>
+          <div id="viewer-attachments" class="attachments-list"></div>
+        </div>
+      </div>
+
+      <div class="editor-footer">
+        <div class="editor-footer-left">
+          <button id="viewer-snooze-btn" type="button" class="btn btn-tonal btn-sm hidden" data-act="snooze">Snooze 15m</button>
+          <button id="viewer-archive-btn" type="button" class="btn btn-text btn-sm hidden" data-act="toggle-archive">Archive</button>
+          <button id="viewer-trash-btn" type="button" class="btn btn-text btn-sm danger-text hidden" data-act="trash">Move to trash</button>
+          <button id="viewer-restore-btn" type="button" class="btn btn-tonal btn-sm hidden" data-act="restore">Restore</button>
+          <button id="viewer-delete-btn" type="button" class="btn btn-danger btn-sm hidden" data-act="delete">Delete forever</button>
+        </div>
+        <div class="editor-footer-right">
+          <button id="viewer-done-close-btn" type="button" class="btn btn-text">Close</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div id="editor-modal" class="editor-modal">
+      <div class="editor-header">
+        <div class="editor-kind-switch">
+          <button id="kind-note-btn" type="button" class="pill-tab active">Note</button>
+          <button id="kind-list-btn" type="button" class="pill-tab">Checklist</button>
+        </div>
+        <div class="editor-header-actions">
+          <button id="editor-pin-btn" type="button" class="icon-btn" title="Pin">&#128204;</button>
+          <button id="editor-star-btn" type="button" class="icon-btn" title="Star">&#9734;</button>
+          <button id="editor-close-btn" type="button" class="icon-btn" title="Close (Esc)">&#10005;</button>
+        </div>
+      </div>
+
+      <div class="editor-body">
+        <!-- The cover picture, shown as in the viewer. Picking or removing one waits for Save (renderEditorMedia in app.js). -->
+        <button id="editor-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
+          <span class="hero-frame"><img id="editor-hero" alt="" /></span>
+        </button>
+        <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" />
+
+        <!-- The add-photo button sits in the bottom-right corner of whatever holds the content (text box or checklist). -->
+        <div id="editor-content" class="editor-content">
+        <div id="note-body-wrap" class="note-body-wrap">
+          <div class="md-toolbar">
+            <button id="md-live-tab" type="button" class="pill-tab active">Live preview</button>
+            <button id="md-source-tab" type="button" class="pill-tab">Markdown</button>
+          </div>
+          <div id="format-bar" class="format-bar" role="toolbar" aria-label="Formatting"></div>
+          <!-- Live preview (the default): the note as it will look, editable in place. The textarea is the
+               same text as raw Markdown; the two always hold the same content. -->
+          <div id="live-editor" class="live-editor" spellcheck="true" data-placeholder="Write your note (Markdown supported)…"></div>
+          <textarea id="editor-body" class="editor-textarea hidden" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
+        </div>
+
+        <div id="list-items-wrap" class="list-items-wrap hidden">
+          <div id="editor-checklist" class="editor-checklist"></div>
+          <div class="list-tools">
+            <button id="add-checklist-item-btn" type="button" class="btn btn-tonal btn-sm">+ Add item</button>
+            <button id="check-all-btn" type="button" class="btn btn-text btn-sm">Check all</button>
+            <button id="uncheck-all-btn" type="button" class="btn btn-text btn-sm">Uncheck all</button>
+          </div>
+        </div>
+
+        <button id="add-photo-btn" type="button" class="add-photo-btn" title="Add cover picture" aria-label="Add cover picture">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 7v2.99s-1.99.01-2 0V7h-3s.01-1.99 0-2h3V2h2v3h3v2h-3zm-3 4V8h-3V5H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8h-3zM5 19l3-4 2 3 3-4 4 5H5z"/></svg>
+        </button>
+        </div>
+
+        <div class="meta-field">
+          <span>Reminders</span>
+          <div id="editor-reminders" class="editor-reminders"></div>
+          <div>
+            <button id="add-reminder-btn" type="button" class="btn btn-tonal btn-sm">+ Add reminder</button>
+          </div>
+        </div>
+
+        <div class="editor-meta-grid">
+          <label class="meta-field">
+            <span>Importance</span>
+            <!-- Same names and descriptions as the phone. Where the browser supports customisable selects
+                 (Chromium 135+) each item is two lines and the closed box shows just the name; elsewhere
+                 the markup collapses to a one-line "Name — description". -->
+            <select id="editor-importance">
+              <button><selectedcontent></selectedcontent></button>
+              <option value="LOW"><span class="opt-text"><span class="opt-label">Low</span><span class="opt-sep"> — </span><span class="opt-desc">Silent. No status bar icon or vibration.</span></span></option>
+              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Standard sound and vibration.</span></span></option>
+              <option value="HIGH"><span class="opt-text"><span class="opt-label">High</span><span class="opt-sep"> — </span><span class="opt-desc">Pops up on screen as a heads-up alert. Treated as alarm.</span></span></option>
+              <option value="CRITICAL"><span class="opt-text"><span class="opt-label">Critical</span><span class="opt-sep"> — </span><span class="opt-desc">Rings like an alarm, even on silent, then again every 15 minutes until marked done.</span></span></option>
+            </select>
+          </label>
+
+          <label class="meta-field">
+            <span>Visibility</span>
+            <select id="editor-visibility">
+              <button><selectedcontent></selectedcontent></button>
+              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Show title and content.</span></span></option>
+              <option value="PRIVATE"><span class="opt-text"><span class="opt-label">Private</span><span class="opt-sep"> — </span><span class="opt-desc">Show title, redact content.</span></span></option>
+              <option value="SECRET"><span class="opt-text"><span class="opt-label">Secret</span><span class="opt-sep"> — </span><span class="opt-desc">Redact all info. Don't show in widgets.</span></span></option>
+            </select>
+          </label>
+        </div>
+        <p id="editor-visibility-hint" class="field-hint hidden">
+          Secret notes only show on this page while “Include secret notes” is on in the phone's web companion settings.
+        </p>
+
+        <div class="meta-field">
+          <label for="editor-tags">Tags (click existing or type comma-separated)</label>
+          <input id="editor-tags" type="text" placeholder="work, ideas, errands" />
+          <div id="editor-tag-suggestions" class="editor-tag-suggestions"></div>
+        </div>
+
+        <!-- Picked files wait here until Save (renderEditorMedia in app.js): Cancel still means cancel. -->
+        <div class="meta-field">
+          <span>Attachments</span>
+          <div id="editor-attachments" class="attachments-list"></div>
+          <div>
+            <button id="attach-file-btn" type="button" class="btn btn-tonal btn-sm">+ Attach file</button>
+          </div>
+        </div>
+        <input id="hero-file-input" type="file" accept="image/*" class="hidden" tabindex="-1" />
+        <input id="attach-file-input" type="file" multiple class="hidden" tabindex="-1" />
+      </div>
+
+      <div class="editor-footer">
+        <div class="editor-footer-left">
+          <button id="editor-archive-btn" type="button" class="btn btn-text hidden" data-act="toggle-archive">Archive</button>
+          <button id="editor-trash-btn" type="button" class="btn btn-text danger-text hidden" data-act="trash">Move to trash</button>
+          <button id="editor-restore-btn" type="button" class="btn btn-tonal hidden" data-act="restore">Restore</button>
+          <button id="editor-delete-btn" type="button" class="btn btn-danger hidden" data-act="delete">Delete forever</button>
+        </div>
+        <div class="editor-footer-right">
+          <button id="editor-cancel-btn" type="button" class="btn btn-text">Cancel</button>
+          <button id="editor-save-btn" type="button" class="btn btn-primary">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Security help, opened from the login screen's footer link. initSecurityHelp (app.js) shows only the block that fits:
+       http or https (data-help), and for https the install steps for the device (data-platform). -->
+  <div id="security-help" class="modal-backdrop hidden">
+    <div class="editor-modal help-modal" role="dialog" aria-modal="true" aria-labelledby="security-help-title">
+      <div class="help-header">
+        <span id="security-help-badge" class="help-badge" aria-hidden="true">
+          <svg class="icon-locked" viewBox="0 0 24 24"><path d="M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM9 8V6c0-1.66 1.34-3 3-3s3 1.34 3 3v2H9z"/></svg>
+          <svg class="icon-open" viewBox="0 0 24 24"><path d="M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm0 12H6V10h12v10z"/></svg>
+        </span>
+        <h2 id="security-help-title"></h2>
+        <button id="security-help-close" type="button" class="icon-btn" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+        </button>
+      </div>
+
+      <div class="help-body">
+        <!-- The connection is plain HTTP -->
+        <div data-help="http" class="help-section hidden">
+          <section class="help-card">
+            <h3>Why does my browser say &ldquo;Not secure&rdquo;?</h3>
+            <p>This page uses HTTP, so what travels between your phone and this browser isn&rsquo;t encrypted. That&rsquo;s fine on a home Wi-Fi you trust, but on a shared network others may be able to read your notes and PIN.</p>
+          </section>
+          <section class="help-card">
+            <h3>How to secure the connection?</h3>
+            <ol class="help-steps">
+              <li>On your phone, open Remember &rarr; <strong>Settings</strong> &rarr; <strong>Device pairing</strong>.</li>
+              <li>Turn on <strong>Secure connection (HTTPS)</strong>.</li>
+              <li>Copy the new address shown on your phone, and open it in this browser.</li>
+            </ol>
+          </section>
+        </div>
+
+        <!-- The connection is HTTPS -->
+        <div data-help="https" class="help-section hidden">
+          <section class="help-card">
+            <h3>Verify this connection</h3>
+            <p>Your connection is encrypted with a certificate your phone generated. To make sure you are connecting to your phone, compare fingerprints:</p>
+            <ol class="help-steps">
+              <li>Click the icon on the left side of the address bar (a padlock, a settings icon, or <strong>Not secure</strong>), then open the connection details and the certificate (<strong>Certificate details</strong>, <strong>View Certificate</strong>, <strong>Show Certificate</strong>&hellip;). <span class="help-hint">Names vary by browser.</span></li>
+              <li>Find the <strong>SHA-256</strong> fingerprint. <span class="help-hint">Chrome and Edge show it on the <strong>General</strong> tab, at the bottom.</span></li>
+              <li>Match it with <strong>Server fingerprint</strong> in Remember &rarr; Settings &rarr; Device pairing &rarr; Certificates (ignore spaces and uppercase/lowercase differences).</li>
+            </ol>
+          </section>
+
+          <section class="help-card">
+            <h3>Trust this phone on your computer</h3>
+            <p>Install Remember&rsquo;s root certificate on this device once so this browser trusts your phone automatically without security warnings. Already installed? You&rsquo;re all set.</p>
+
+            <div data-platform="firefox" class="hidden">
+              <p class="help-platform">Firefox</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Open Firefox <strong>Settings</strong> &rarr; <strong>Privacy &amp; Security</strong> &rarr; <strong>Certificates</strong> &rarr; <strong>View Certificates</strong> &rarr; <strong>Authorities</strong> &rarr; <strong>Import</strong>, and choose the file.</li>
+                <li>Check <strong>Trust this CA to identify websites</strong>, then restart Firefox.</li>
+              </ol>
+            </div>
+
+            <div data-platform="windows" class="hidden">
+              <p class="help-platform">Windows &middot; Chrome, Edge, Brave</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Double-click the file &rarr; <strong>Install Certificate</strong> &rarr; <strong>Local Machine</strong> &rarr; <strong>Next</strong>.</li>
+                <li>Choose <strong>Place all certificates in the following store</strong> &rarr; <strong>Browse</strong> &rarr; <strong>Trusted Root Certification Authorities</strong>.</li>
+                <li>Finish, then restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="macos" class="hidden">
+              <p class="help-platform">macOS &middot; Safari, Chrome, Edge</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Double-click the file to open <strong>Keychain Access</strong>.</li>
+                <li>Double-click the Remember certificate and expand <strong>Trust</strong>.</li>
+                <li>Set <strong>When using this certificate</strong> to <strong>Always Trust</strong>, close the window, and restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="android" class="hidden">
+              <p class="help-platform">Android</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Open <strong>Settings</strong> &rarr; <strong>Security</strong> &rarr; <strong>Encryption &amp; credentials</strong> &rarr; <strong>Install a certificate</strong> &rarr; <strong>CA certificate</strong>. <span class="help-hint">Menu names vary by device.</span></li>
+                <li>Select the downloaded file, then restart your browser.</li>
+              </ol>
+            </div>
+
+            <div data-platform="other" class="hidden">
+              <p class="help-platform">Other devices &middot; Linux, iPhone, iPad</p>
+              <ol class="help-steps">
+                <li class="help-step-action"><a class="btn btn-primary btn-sm" href="/ca.crt" download="remember-root-ca.crt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></svg>Download root certificate</a><span class="help-hint">Browser says the file &ldquo;could harm your device&rdquo;? That&rsquo;s expected for certificate files. Choose <strong>Keep</strong>.</span></li>
+                <li>Import it into your system&rsquo;s or browser&rsquo;s <strong>Trusted Root / Authorities</strong> certificate store.</li>
+                <li>Restart your browser.</li>
+              </ol>
+            </div>
+          </section>
+
+          <p class="help-fineprint">Only install it on devices you trust. It covers private network addresses only, never public websites.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A cover picture at full size, over the viewer or the editor (openPhoto in app.js). Replace and Delete are left out when the note can't be changed. -->
+  <div id="photo-backdrop" class="modal-backdrop photo-backdrop hidden">
+    <div class="editor-modal photo-modal" role="dialog" aria-modal="true" aria-label="Cover picture">
+      <button id="photo-close" type="button" class="icon-btn photo-close" title="Close (Esc)" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+      <img id="photo-image" class="photo-image" alt="Cover picture" />
+      <div id="photo-actions" class="photo-actions">
+        <button id="photo-replace-btn" type="button" class="btn btn-tonal">Replace</button>
+        <button id="photo-delete-btn" type="button" class="btn btn-danger">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- About: what the phone's Settings -> About shows (minus the diagnostics button and the intro, which belong to the
+       phone). The version and the links are filled in from /api/about by initAbout (app.js), so they follow the build. -->
+  <div id="about-modal" class="modal-backdrop hidden">
+    <div class="editor-modal help-modal about-modal" role="dialog" aria-modal="true" aria-labelledby="about-heading">
+      <button id="about-close" type="button" class="icon-btn about-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+
+      <div class="help-body about-body">
+        <div id="about-heading" class="about-heading">Remember</div>
+        <div class="about-tagline">Notes, tasks, reminders - done right</div>
+
+        <div class="about-faces">
+          <!-- The app icon is the link to the website. -->
+          <a id="about-website" class="about-app-link" target="_blank" rel="noopener noreferrer" title="Remember website">
+            <img src="/icon.png" alt="Remember" class="about-app-icon" />
+          </a>
+          <a id="about-author" class="about-author-link" target="_blank" rel="noopener noreferrer" title="Bikram Agarwal">
+            <img src="/about/author.webp" alt="Bikram Agarwal" class="about-author-photo" />
+          </a>
+        </div>
+        <div class="about-byline">Made with &#10084;&#65039; by Bikram Agarwal</div>
+
+        <div id="about-pills" class="about-pills hidden">
+          <a id="about-play" class="about-pill hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M325.3 234.3 104.6 13 385.4 174.2 325.3 234.3ZM47 0C34 6.8 25.3 19.2 25.3 35.3V476.6C25.3 492.7 34 505.1 47 511.9L303.6 255.9 47 0ZM472.2 225.6 413.3 191.5 347.6 256 413.3 320.5 473.4 286.4C491.4 272.1 491.4 239.9 472.2 225.6ZM104.6 499 385.4 337.8 325.3 277.7 104.6 499Z"/></svg>
+            Rate on Play Store
+          </a>
+          <a id="about-github" class="about-pill hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02.8-.22 1.65-.33 2.5-.33.85 0 1.7.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.16.59.67.5C19.14 20.17 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>
+            Star on GitHub
+          </a>
+        </div>
+
+        <div id="about-more" class="about-more hidden">
+          <div class="about-more-heading">More from Bikram</div>
+          <a id="about-filepipe" class="about-app hidden" style="--about-app-accent: #5967d8" href="#" target="_blank" rel="noopener noreferrer">
+            <img src="/about/filepipe.png" alt="" class="about-app-logo" />
+            <span class="about-app-text">
+              <span class="about-app-name">FilePipe</span>
+              <span class="about-app-tagline">Organize your files automatically</span>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+          </a>
+          <a id="about-obtainx" class="about-app hidden" style="--about-app-accent: #7c55d9" href="#" target="_blank" rel="noopener noreferrer">
+            <img src="/about/obtainx.png" alt="" class="about-app-logo" />
+            <span class="about-app-text">
+              <span class="about-app-name">ObtainX</span>
+              <span class="about-app-tagline">Get app updates straight from the source</span>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+          </a>
+        </div>
+
+        <div id="about-links" class="about-links hidden">
+          <a id="about-privacy" href="#" target="_blank" rel="noopener noreferrer">Privacy policy</a>
+          <span aria-hidden="true">&bull;</span>
+          <a id="about-terms" href="#" target="_blank" rel="noopener noreferrer">Terms</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="alert-stack" class="alert-stack" role="region" aria-label="Due reminders"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <script src="/mdsyntax.js"></script>
+  <script src="/mdinline.js"></script>
+  <script src="/markdown.js"></script>
+  <script src="/mdformat.js"></script>
+  <script src="/liveedit.js"></script>
+  <script src="/qrcodegen.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

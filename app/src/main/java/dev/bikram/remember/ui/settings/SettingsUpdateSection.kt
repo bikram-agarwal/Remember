@@ -29,8 +29,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,7 +64,6 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberOutlinedButton
-import dev.bikram.remember.ui.components.RememberSwitch
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -745,7 +742,7 @@ internal fun UpdateCheckScheduleDropdown(
         modifier =
             modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -754,7 +751,7 @@ internal fun UpdateCheckScheduleDropdown(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        RememberOutlinedButton(onClick = { expanded = true }) {
+        SettingsRowOutlinedButton(onClick = { expanded = true }) {
             Text(updateScheduleSummaryBeforeColon(selected))
             DropdownMenu(
                 expanded = expanded,
@@ -786,7 +783,7 @@ internal fun UpdateSettingsToggleItem(
             Modifier
                 .fillMaxWidth()
                 .appClickable { onCheckedChange(!checked) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -795,7 +792,7 @@ internal fun UpdateSettingsToggleItem(
             modifier = Modifier.weight(1f),
         )
         Spacer(Modifier.width(16.dp))
-        RememberSwitch(
+        SettingsRowSwitch(
             checked = checked,
             onCheckedChange = onCheckedChange,
             thumbContent =
@@ -829,16 +826,20 @@ internal fun CheckForUpdatesRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    ListItem(
-        leadingContent = {
-            RememberMaterialRoundedSymbol(
-                name = "new_releases",
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        },
-        modifier = modifier.appClickable(onClick = onClick),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+    // A plain row like the others, not a Material ListItem: that brings its own 56 dp minimum and padding.
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .appClickable(onClick = onClick)
+                .settingsRowPadding(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        RememberMaterialRoundedSymbol(
+            name = "new_releases",
+            tint = MaterialTheme.colorScheme.primary,
+        )
         Text(
             text =
                 if (availableUpdate != null) {
@@ -908,7 +909,7 @@ internal fun TrackUpdatesViaObtainXRow(modifier: Modifier = Modifier) {
             modifier
                 .fillMaxWidth()
                 .appClickable { trackUpdatesViaObtainX(context) }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .settingsRowPadding(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(

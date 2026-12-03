@@ -716,7 +716,7 @@ fun DevOptionsRoute(
                                                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                                     clipData = ClipData.newUri(context.contentResolver, diagnosticsFile.name, diagnosticsUri)
                                                 }
-                                            runCatching { context.startActivity(Intent.createChooser(shareIntent, resources.getString(R.string.dev_options_export_logs_chooser))) }
+                                            val _ = runCatching { context.startActivity(Intent.createChooser(shareIntent, resources.getString(R.string.dev_options_export_logs_chooser))) }
                                         }
                                     },
                                 )

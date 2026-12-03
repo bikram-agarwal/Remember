@@ -32,6 +32,7 @@ import dev.bikram.remember.googletasks.GoogleTasksRepository
 import dev.bikram.remember.reminders.ReminderScheduler
 import dev.bikram.remember.ui.lock.AppLockSession
 import dev.bikram.remember.update.UpdateCheckWorkScheduler
+import dev.bikram.remember.webcompanion.WebCompanionPrefs
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -154,6 +155,12 @@ object RememberModule {
     fun provideBackupPrefs(
         @ApplicationContext context: Context,
     ): BackupPrefs = BackupPrefs(context)
+
+    @Provides
+    @Singleton
+    fun provideWebCompanionPrefs(
+        @ApplicationContext context: Context,
+    ): WebCompanionPrefs = WebCompanionPrefs(context)
 
     @Provides
     @Singleton
