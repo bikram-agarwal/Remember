@@ -16,6 +16,7 @@ import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.data.UpdatePreferencesState
 import dev.bikram.remember.data.UpdatePrefs
+import dev.bikram.remember.notifications.NotificationGroup
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,7 +29,7 @@ class UpdateAvailableNotifier
     ) {
         fun ensureNotificationChannel() {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            if (manager.getNotificationChannel(CHANNEL_ID) != null) return
+            // Created every time, not only the first: that is what moves an existing channel into its group (see NotificationGroup).
             val channel =
                 NotificationChannel(
                     CHANNEL_ID,
@@ -37,7 +38,7 @@ class UpdateAvailableNotifier
                 ).apply {
                     description = context.getString(R.string.notification_channel_updates_description)
                 }
-            manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(NotificationGroup.APP.assign(context, channel))
         }
 
         suspend fun notifyIfNewUpdateAvailable(

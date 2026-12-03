@@ -126,7 +126,8 @@ class WebCompanionTls internal constructor(
     /**
      * The server certificate for connections to [required]: the saved one if it names all of them and isn't about to
      * expire, otherwise a new one, signed by the same authority, naming those, every address the phone has now, and
-     * `localhost`. A new authority is made only if there is none, it can't be used, or it is about to run out.
+     * `localhost`. A new authority is made only if there is none, it can't be used, it carries an older name, or it is
+     * about to run out.
      */
     internal fun ensure(required: Collection<InetAddress>): TlsIdentity =
         synchronized(lock) {
@@ -134,7 +135,10 @@ class WebCompanionTls internal constructor(
             val saved = identity()
             if (saved != null && isCurrent(saved, required, now)) return@synchronized saved
             val named = (required + localAddresses() + LOOPBACK).distinct()
-            val authority = saved?.takeIf { identity -> identity.authority.notAfter.time - now > RENEW_BEFORE_MS }
+            val authority =
+                saved?.takeIf { identity ->
+                    identity.authority.notAfter.time - now > RENEW_BEFORE_MS && LocalCertificates.isCurrentAuthority(identity.authority)
+                }
             val fresh =
                 if (authority != null) {
                     issue(authority.authorityKey, authority.authority, authority.keyPair, named, now)
@@ -161,7 +165,8 @@ class WebCompanionTls internal constructor(
         required: Collection<InetAddress>,
         now: Long,
     ): Boolean =
-        required.filter { address -> LocalCertificates.permits(saved.authority, address) }.all(saved::covers) &&
+        LocalCertificates.isCurrentAuthority(saved.authority) &&
+            required.filter { address -> LocalCertificates.permits(saved.authority, address) }.all(saved::covers) &&
             saved.addresses.all { address -> LocalCertificates.permits(saved.authority, address) } &&
             saved.certificate.notAfter.time - now > RENEW_BEFORE_MS
 

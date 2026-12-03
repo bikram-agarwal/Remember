@@ -24,6 +24,8 @@ import dev.bikram.remember.data.ThemePrefs
 import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.canonicalFileInsideBaseDirectoryOrNull
 import dev.bikram.remember.diagnostics.DiagnosticLog
+import dev.bikram.remember.notifications.NotificationGroup
+import dev.bikram.remember.ui.settings.SettingsSectionKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -61,6 +63,15 @@ class WebCompanionService : Service() {
     private var notesObserverJob: Job? = null
     private var startJob: Job? = null
 
+    // What the notification was last built from. "Share PIN" carries the PIN itself (an action can't read it later: the
+    // system won't let a service open the share sheet), and a pairing replaces the PIN, so the notification is rebuilt
+    // whenever the PIN differs from [notifiedPin].
+    @Volatile private var notifiedUrl: String? = null
+
+    @Volatile private var notifiedClients = 0
+
+    @Volatile private var notifiedPin = ""
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(
@@ -80,7 +91,7 @@ class WebCompanionService : Service() {
             return START_STICKY
         }
         ensureNotificationChannel(this)
-        val initialNotification = buildNotification(url = null, connectedClients = 0)
+        val initialNotification = buildNotification(url = null, connectedClients = 0, pin = "")
         startAsForeground(initialNotification)
 
         // Two quick start requests (e.g. app start + foreground) must not race two servers onto one port.
@@ -138,7 +149,10 @@ class WebCompanionService : Service() {
         prefsObserverJob?.cancel()
         prefsObserverJob =
             serviceScope.launch {
-                webCompanionPrefs.state.collect { updated -> publish(updated) }
+                webCompanionPrefs.state.collect { updated ->
+                    publish(updated)
+                    if (httpServer != null && latestPrefs.get().pin != notifiedPin) updateNotification(notifiedUrl, notifiedClients)
+                }
             }
 
         val creds = latestPrefs.get()
@@ -315,12 +329,17 @@ class WebCompanionService : Service() {
         connectedClients: Int,
     ) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification(url, connectedClients))
+        val pin = latestPrefs.get().pin
+        notifiedUrl = url
+        notifiedClients = connectedClients
+        notifiedPin = pin
+        manager.notify(NOTIFICATION_ID, buildNotification(url, connectedClients, pin))
     }
 
     private fun buildNotification(
         url: String?,
         connectedClients: Int,
+        pin: String,
     ): Notification {
         val openIntent =
             PendingIntent.getActivity(
@@ -328,6 +347,8 @@ class WebCompanionService : Service() {
                 REQUEST_CODE_OPEN,
                 Intent(this, MainActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    // Tapping the notification opens Settings at Device pairing, where the address, PIN and browsers are.
+                    putExtra(MainActivity.EXTRA_OPEN_SETTINGS_SECTION, SettingsSectionKey.DevicePairing.routeKey)
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
@@ -350,21 +371,46 @@ class WebCompanionService : Service() {
             } else {
                 getString(R.string.web_companion_notif_starting)
             }
-        return NotificationCompat
-            .Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_stat_remember)
-            .setContentTitle(getString(R.string.web_companion_notif_title))
-            .setContentText(contentText)
-            .setContentIntent(openIntent)
-            .setOngoing(true)
-            .setSilent(true)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .addAction(
+        val builder =
+            NotificationCompat
+                .Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_remember)
+                .setContentTitle(getString(R.string.web_companion_notif_title))
+                .setContentText(contentText)
+                .setContentIntent(openIntent)
+                .setOngoing(true)
+                .setSilent(true)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .addAction(0, getString(R.string.web_companion_stop_action), stopIntent)
+        if (url != null) {
+            builder.addAction(
                 0,
-                getString(R.string.web_companion_stop_action),
-                stopIntent,
-            ).build()
+                getString(R.string.web_companion_share_url_action),
+                shareAction(REQUEST_CODE_SHARE_URL, url, R.string.device_pairing_share_url_chooser_title),
+            )
+        }
+        if (pin.isNotBlank()) {
+            builder.addAction(
+                0,
+                getString(R.string.web_companion_share_pin_action),
+                shareAction(REQUEST_CODE_SHARE_PIN, pin, R.string.device_pairing_share_pin_chooser_title),
+            )
+        }
+        return builder.build()
     }
+
+    /** Opens the share sheet for [text] straight from the notification (an activity, not a service, so Android allows it). */
+    private fun shareAction(
+        requestCode: Int,
+        text: String,
+        chooserTitleRes: Int,
+    ): PendingIntent =
+        PendingIntent.getActivity(
+            this,
+            requestCode,
+            sharePlainTextChooser(text, getString(chooserTitleRes)),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
     companion object {
         const val ACTION_START = "dev.bikram.remember.webcompanion.START"
@@ -374,12 +420,14 @@ class WebCompanionService : Service() {
         private const val NOTIFICATION_ID = 0x57454201
         private const val REQUEST_CODE_OPEN = 0x57454202
         private const val REQUEST_CODE_STOP = 0x57454203
+        private const val REQUEST_CODE_SHARE_URL = 0x57454204
+        private const val REQUEST_CODE_SHARE_PIN = 0x57454205
         private const val BROADCAST_DEBOUNCE_MS = 150L
 
         fun ensureNotificationChannel(context: Context) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            val existing = manager.getNotificationChannel(CHANNEL_ID)
-            if (existing != null) return
+            // Always (re)create: for a channel that exists this only refreshes its name and description (nothing the user
+            // changed in the channel's settings), so renamed strings, or another language, reach the system's list.
             val channel =
                 NotificationChannel(
                     CHANNEL_ID,
@@ -389,7 +437,7 @@ class WebCompanionService : Service() {
                     description = context.getString(R.string.web_companion_channel_desc)
                     setShowBadge(false)
                 }
-            manager.createNotificationChannel(channel)
+            manager.createNotificationChannel(NotificationGroup.APP.assign(context, channel))
         }
     }
 }

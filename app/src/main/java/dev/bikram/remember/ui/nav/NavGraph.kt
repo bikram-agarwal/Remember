@@ -538,6 +538,10 @@ fun RememberNavGraph(
                             openSettingsUpdatesRequest += 1
                             updateVm.requestOpenSheet()
                         }
+                        is LaunchAction.OpenSettingsSection -> {
+                            settingsHighlightSection = action.routeKey
+                            openSettingsRoot()
+                        }
                         is LaunchAction.OpenTaskImport -> {
                             pendingImportJsonText = action.jsonText
                             navController.navigate(Routes.GOOGLE_TASKS_IMPORT) {

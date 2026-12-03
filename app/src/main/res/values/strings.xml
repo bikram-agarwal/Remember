@@ -38,6 +38,9 @@
     <string name="notification_posted_hint">Notification posted · Long-press Notify to pin it</string>
     <string name="notification_pinned_hint">Notification pinned · Tap Notify to dismiss it</string>
     <string name="notification_removed">Notification removed</string>
+    <string name="notification_group_reminders">Reminders</string>
+    <string name="notification_group_capture">Capture</string>
+    <string name="notification_group_app">App</string>
     <string name="notification_channel_reminders_low">Reminders (Low)</string>
     <string name="notification_channel_reminders_low_desc">Silent note reminders</string>
     <string name="notification_channel_reminders_normal">Reminders (Normal)</string>
@@ -1429,17 +1432,19 @@
         screen uses device_pairing_*; the foreground service, Quick Settings tile and notification keep web_companion_*.
     -->
     <string name="settings_section_device_pairing">Device pairing</string>
-    <string name="web_companion_tile_label">Web app</string>
-    <string name="web_companion_channel_name">Web app</string>
-    <string name="web_companion_channel_desc">Shows when the local Wi-Fi web server is running</string>
-    <string name="web_companion_notif_title">Remember web app</string>
-    <string name="web_companion_notif_starting">Starting local Wi-Fi server…</string>
-    <string name="web_companion_notif_running">Open %1$s on your PC</string>
+    <string name="web_companion_tile_label">Device pairing</string>
+    <string name="web_companion_channel_name">Device pairing</string>
+    <string name="web_companion_channel_desc">Shows when the local device pairing server is running</string>
+    <string name="web_companion_notif_title">Remember Device Pairing</string>
+    <string name="web_companion_notif_starting">Starting local device pairing server…</string>
+    <string name="web_companion_notif_running">Open %1$s on your other device</string>
     <string name="web_companion_notif_running_clients">%1$s · %2$d connected</string>
     <string name="web_companion_stop_action">Stop</string>
+    <string name="web_companion_share_url_action">Share URL</string>
+    <string name="web_companion_share_pin_action">Share PIN</string>
     <string name="web_companion_status_running">Running</string>
     <string name="web_companion_status_stopped">Off</string>
-    <string name="web_companion_error_start_failed">Could not start local web server</string>
+    <string name="web_companion_error_start_failed">Could not start local device pairing server</string>
     <string name="device_pairing_toggle_title">Access from other devices</string>
     <string name="device_pairing_toggle_subtitle_off">Connect to Remember from another device on your network.</string>
     <plurals name="device_pairing_toggle_subtitle_on">
@@ -1447,7 +1452,7 @@
         <item quantity="other">%d devices connected</item>
     </plurals>
     <string name="device_pairing_address_title">Browser address</string>
-    <string name="device_pairing_address_no_wifi">Connect to Wi-Fi to get a local address</string>
+    <string name="device_pairing_address_no_wifi">Connect to a network to get a local address</string>
     <string name="device_pairing_change_port_cd">Change server port</string>
     <string name="device_pairing_share_url_cd">Share browser address</string>
     <string name="device_pairing_share_url_chooser_title">Share browser address</string>

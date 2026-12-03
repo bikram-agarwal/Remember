@@ -177,6 +177,9 @@ class MainActivity : FragmentActivity() {
          */
         const val EXTRA_OPEN_NOTE_EXTERNAL_LAUNCH = "open_note_exit_on_back"
         const val EXTRA_OPEN_SETTINGS_UPDATES = "extra_open_settings_updates"
+
+        /** A Settings section's `routeKey`: opens Settings at that section (the device pairing notification uses it). */
+        const val EXTRA_OPEN_SETTINGS_SECTION = "extra_open_settings_section"
     }
 
     @OptIn(ExperimentalMaterial3AdaptiveApi::class)
@@ -285,6 +288,12 @@ class MainActivity : FragmentActivity() {
         if (intent.getBooleanExtra(EXTRA_OPEN_SETTINGS_UPDATES, false)) {
             pendingLaunch.value = LaunchAction.OpenSettingsUpdates
             intent.removeExtra(EXTRA_OPEN_SETTINGS_UPDATES)
+            return
+        }
+        intent.getStringExtra(EXTRA_OPEN_SETTINGS_SECTION)?.let { routeKey ->
+            // Used up here, so an activity that is recreated (rotation) doesn't jump back to the section.
+            intent.removeExtra(EXTRA_OPEN_SETTINGS_SECTION)
+            pendingLaunch.value = LaunchAction.OpenSettingsSection(routeKey)
             return
         }
         when (intent.action) {

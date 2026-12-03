@@ -111,6 +111,11 @@
     alertTimer: null,
     flashTimer: null,
     audioCtx: null,
+    desktopNotices: new Map(), // alert key -> the plain desktop Notification shown for it (no service worker)
+    swReg: null, // the service worker's registration, once notifications are allowed and the browser runs one
+    swPending: null, // the registration in progress; notifications wait for it
+    digestPending: false, // say what's overdue as soon as the reminder list is next loaded
+    lastDigestSignature: "", // which notes the last "N overdue" alert covered
   };
 
   const $ = (id) => document.getElementById(id);
@@ -130,7 +135,9 @@
     tagList: $("tag-list"),
     searchWrap: document.querySelector(".search-wrap"),
     searchInput: $("search-input"),
+    topbar: document.getElementById("topbar"),
     topbarActions: document.querySelector(".topbar-actions"),
+    notifyBtn: $("notify-btn"),
     newNoteBtn: $("new-note-btn"),
     newListBtn: $("new-list-btn"),
     emptyTrashBtn: $("empty-trash-btn"),
@@ -809,8 +816,12 @@
       appState.wsFailures = 0;
       appState.wsReconnectDelay = 1000;
       setConnectionStatus("online", "Live on Wi-Fi");
-      // Anything that changed while we were disconnected was never pushed, so catch up.
-      if (appState.wsEverOpened) onNotesChanged();
+      // Anything that changed while we were disconnected was never pushed, so catch up (and say what became overdue
+      // meanwhile, e.g. while the computer slept).
+      if (appState.wsEverOpened) {
+        appState.digestPending = true;
+        onNotesChanged();
+      }
       appState.wsEverOpened = true;
     };
 
@@ -1066,6 +1077,7 @@
     const group = node("section");
     const isCollapsed = Boolean(heading) && appState.collapsedSections.has(sectionKey);
     group.className = `section-group${isCollapsed ? " collapsed" : ""}`;
+    group.dataset.section = sectionKey;
     if (heading) {
       const headerBtn = node("button", "section-header-btn");
       headerBtn.type = "button";
@@ -1994,15 +2006,29 @@
   }
 
   // ---------------------------------------------------------------------------------------------
-  // In-tab reminder alerts
+  // Reminder alerts
   //
-  // Browsers only allow real desktop notifications from HTTPS/localhost, and this page is served
-  // over plain HTTP on the LAN. So while the tab is open (foreground or background) a due reminder
-  // raises a banner, flashes the tab title and plays a short chime. The phone still rings too.
+  // While the tab is open (foreground or background) a due reminder raises a banner, flashes the tab
+  // title and plays a short chime; the phone still rings too. Reminders that came due longer ago than
+  // ALERT_WINDOW_MS aren't announced one by one: a single "N overdue" alert sums them up when the page
+  // opens and when it reconnects.
+  //
+  // Browsers only allow real desktop notifications from a secure context, so when the phone serves
+  // HTTPS the page also offers them (after one click on "Enable notifications"), shown only while this
+  // tab isn't the one in front of you. Plain HTTP on the LAN is not a secure context, so there the
+  // banner is all there is. Where the browser also trusts the certificate (it runs service workers),
+  // a reminder's notification has Done and Snooze buttons that work even after the tab is closed
+  // (see sw.js); otherwise it is a plain notification that needs the tab to stay open.
   // ---------------------------------------------------------------------------------------------
+
+  const DIGEST_KEY = "overdue-digest";
 
   function updateReminderIndex(notes) {
     appState.reminderNotes = notes;
+    if (appState.digestPending) {
+      appState.digestPending = false;
+      announceOverdueBacklog();
+    }
     checkDueReminders();
   }
 
@@ -2066,28 +2092,214 @@
       if (await snoozeNote(note.id)) dismissBanner(banner);
     });
     add("Open", "btn-text", async () => {
-      setShelf("active");
-      await loadNotes();
-      const fresh = findNote(note.id);
-      if (fresh) openViewer(fresh);
+      await openNoteFromAlert(note.id);
       dismissBanner(banner);
     });
     add("✕", "btn-text", () => dismissBanner(banner));
     banner.appendChild(buttons);
     elements.alertStack.appendChild(banner);
 
+    showDesktopNotice({
+      key,
+      noteId: note.id,
+      title: note.title || "(Untitled reminder)",
+      body: `Due ${formatDateTime(reminder.reminderAt)}`,
+    });
     playChime();
     updateTitleFlash();
   }
 
+  async function openNoteFromAlert(noteId) {
+    setShelf("active");
+    await loadNotes();
+    const fresh = findNote(noteId);
+    if (fresh) openViewer(fresh);
+  }
+
+  function findBanner(key) {
+    return elements.alertStack.querySelector(`[data-key="${CSS.escape(key)}"]`);
+  }
+
+  // A notification (or its banner) was clicked: show what it is about, and drop the banner.
+  async function openFromNotice(key, noteId) {
+    if (key === DIGEST_KEY) {
+      await showOverdue();
+    } else if (noteId) {
+      await openNoteFromAlert(noteId);
+    }
+    const banner = findBanner(key);
+    if (banner) dismissBanner(banner);
+  }
+
   function dismissBanner(banner) {
+    closeDesktopNotice(banner.dataset.key);
     banner.remove();
     updateTitleFlash();
+  }
+
+  // The active list with its Overdue section open and scrolled to, if the list has one.
+  async function showOverdue() {
+    setShelf("active");
+    await loadNotes();
+    const group = elements.notesContainer.querySelector('[data-section="OVERDUE"]');
+    if (!group) return;
+    group.classList.remove("collapsed");
+    group.querySelector(".section-header-btn")?.setAttribute("aria-expanded", "true");
+    // The top bar (search, + Note, + List) is sticky, so stop below it rather than under it.
+    const top = group.getBoundingClientRect().top + window.scrollY - elements.topbar.offsetHeight - 8;
+    window.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+  }
+
+  // Reminders that came due longer ago than the alert window, and are still waiting.
+  function overdueBacklog() {
+    const cutoff = Date.now() - ALERT_WINDOW_MS;
+    return appState.reminderNotes.filter(
+      (note) =>
+        !note.completedAt && !note.archived && !note.trashed && remindersOf(note).some((reminder) => reminder.reminderAt < cutoff),
+    );
+  }
+
+  // One alert for everything overdue, instead of one per reminder. Said again only when the set has changed since
+  // the last time (a Wi-Fi blip that reconnects shouldn't repeat itself).
+  function announceOverdueBacklog() {
+    const backlog = overdueBacklog();
+    if (backlog.length === 0) return;
+    const signature = backlog
+      .map((note) => note.id)
+      .sort((a, b) => a - b)
+      .join(",");
+    if (signature === appState.lastDigestSignature) return;
+    appState.lastDigestSignature = signature;
+
+    const count = backlog.length;
+    const title = `${count} overdue reminder${count === 1 ? "" : "s"}`;
+    const names = backlog.slice(0, 3).map((note) => note.title || "Untitled");
+    const body = names.join(", ") + (count > 3 ? ` and ${count - 3} more` : "");
+
+    findBanner(DIGEST_KEY)?.remove();
+    const banner = node("div", "alert-banner");
+    banner.dataset.key = DIGEST_KEY;
+    banner.appendChild(node("div", "alert-title", title));
+    banner.appendChild(node("div", "alert-sub", body));
+    const buttons = node("div", "alert-actions");
+    const view = node("button", "btn btn-sm btn-primary", "View");
+    view.type = "button";
+    view.addEventListener("click", () => openFromNotice(DIGEST_KEY));
+    const close = node("button", "btn btn-sm btn-text", "✕");
+    close.type = "button";
+    close.addEventListener("click", () => dismissBanner(banner));
+    buttons.append(view, close);
+    banner.appendChild(buttons);
+    elements.alertStack.appendChild(banner);
+
+    showDesktopNotice({ key: DIGEST_KEY, title, body });
+    updateTitleFlash();
+  }
+
+  // Desktop notifications exist only in a secure context, i.e. when the phone serves HTTPS.
+  function desktopNotificationsAvailable() {
+    return window.isSecureContext && "Notification" in window;
+  }
+
+  // The "Enable notifications" button is there only until the browser has been asked (a granted or blocked
+  // answer is the browser's to change, in its site settings).
+  function updateNotifyButton() {
+    const askable = desktopNotificationsAvailable() && Notification.permission === "default";
+    elements.notifyBtn.classList.toggle("hidden", !askable);
+  }
+
+  async function enableDesktopNotifications() {
+    try {
+      await Notification.requestPermission(); // must come from a click, which this is
+    } catch (_) {}
+    updateNotifyButton();
+    if (Notification.permission === "granted") {
+      showToast("Notifications are on");
+      registerNotificationWorker();
+    }
+  }
+
+  // The service worker (sw.js) is what gives a notification Done and Snooze buttons, and lets it be answered with no
+  // tab open. Browsers run one only over HTTPS with a certificate they trust, so where it can't be registered
+  // `swReg` stays null and notifications are the plain kind, handled by this page.
+  // `swPending` lets a notification that is due the moment the page opens wait for the worker rather than going out
+  // as a plain one without buttons.
+  function registerNotificationWorker() {
+    if (appState.swPending || !desktopNotificationsAvailable() || !("serviceWorker" in navigator)) return;
+    if (Notification.permission !== "granted") return;
+    appState.swPending = (async () => {
+      try {
+        await navigator.serviceWorker.register("/sw.js");
+        appState.swReg = await navigator.serviceWorker.ready;
+      } catch (_) {}
+    })();
+  }
+
+  // The banner is enough while this tab is in front of you, so the desktop notification is for when it isn't. It stays
+  // until dismissed (like the phone's reminder), and goes by itself when the banner does (done or snoozed elsewhere).
+  // `spec`: { key, title, body, noteId? }. A reminder (with a noteId) gets Done / Snooze buttons where the browser
+  // allows buttons; the overdue summary has none, a click on it shows the list.
+  async function showDesktopNotice(spec) {
+    if (!desktopNotificationsAvailable() || Notification.permission !== "granted") return;
+    if (!document.hidden && document.hasFocus()) return;
+    const options = { body: spec.body, tag: spec.key, icon: "/icon.png", requireInteraction: true, renotify: true };
+    try {
+      if (appState.swPending) await appState.swPending;
+      if (appState.swReg) {
+        const buttons = spec.noteId
+          ? [
+              { action: "done", title: "Done" },
+              { action: "snooze", title: `Snooze ${SNOOZE_MINUTES}m` },
+            ].slice(0, Notification.maxActions || 0)
+          : [];
+        await appState.swReg.showNotification(
+          spec.title,
+          Object.assign(options, {
+            actions: buttons,
+            data: { key: spec.key, noteId: spec.noteId, token: appState.token, snoozeMinutes: SNOOZE_MINUTES },
+          }),
+        );
+        return;
+      }
+      const notice = new Notification(spec.title, options);
+      notice.onclick = () => {
+        window.focus();
+        notice.close();
+        openFromNotice(spec.key, spec.noteId);
+      };
+      notice.onclose = () => {
+        if (appState.desktopNotices.get(spec.key) === notice) appState.desktopNotices.delete(spec.key);
+      };
+      appState.desktopNotices.set(spec.key, notice);
+    } catch (_) {
+      // Some browsers (Chrome on Android) only show notifications through a service worker; the banner remains.
+    }
+  }
+
+  // Closes the notification for [key], or every notification when no key is given.
+  function closeDesktopNotice(key) {
+    const plain = key === undefined ? Array.from(appState.desktopNotices.keys()) : [key];
+    plain.forEach((one) => {
+      const notice = appState.desktopNotices.get(one);
+      if (!notice) return;
+      appState.desktopNotices.delete(one);
+      notice.close();
+    });
+    if (appState.swReg) {
+      appState.swReg
+        .getNotifications(key === undefined ? {} : { tag: key })
+        .then((list) => list.forEach((notice) => notice.close()))
+        .catch(() => {});
+    }
   }
 
   // A banner goes away on its own once the phone (or this page) handled the reminder.
   function pruneDueBanners() {
     elements.alertStack.querySelectorAll(".alert-banner").forEach((banner) => {
+      if (banner.dataset.key === DIGEST_KEY) {
+        if (overdueBacklog().length === 0) dismissBanner(banner);
+        return;
+      }
       const note = appState.reminderNotes.find((candidate) => candidate.id === Number(banner.dataset.noteId));
       const stillDue = note && !note.completedAt && remindersOf(note).some((reminder) => alertKey(note, reminder) === banner.dataset.key);
       if (!stillDue) dismissBanner(banner);
@@ -2144,6 +2356,7 @@
     clearInterval(appState.alertTimer);
     appState.alertTimer = null;
     elements.alertStack.innerHTML = "";
+    closeDesktopNotice();
     appState.reminderNotes = [];
     updateTitleFlash();
   }
@@ -2406,6 +2619,7 @@
       appState.searchTimer = setTimeout(loadNotes, 180);
     });
 
+    elements.notifyBtn.addEventListener("click", enableDesktopNotifications);
     elements.newNoteBtn.addEventListener("click", () => openEditor(null, "NOTE"));
     elements.newListBtn.addEventListener("click", () => openEditor(null, "LIST"));
 
@@ -2592,9 +2806,34 @@
     securityHelp.close(); // signing in by QR can happen while the help is open
     elements.authScreen.classList.add("hidden");
     elements.appShell.classList.remove("hidden");
+    appState.digestPending = true; // opening the page says what is already overdue
     connectWebSocket();
     loadNotes();
     startDueAlerts();
+    updateNotifyButton();
+    registerNotificationWorker();
+    openFromAddress();
+  }
+
+  // A click on a notification, or its button, with no tab open starts the page at `#note=ID` or `#overdue` (see sw.js).
+  // Like the pairing PIN, it's in the fragment, which never reaches the server, and it is used once.
+  function openFromAddress() {
+    const note = /^#note=(\d+)$/.exec(location.hash);
+    if (!note && location.hash !== "#overdue") return;
+    history.replaceState(null, "", location.pathname + location.search);
+    if (note) {
+      openNoteFromAlert(Number(note[1]));
+    } else {
+      showOverdue();
+    }
+  }
+
+  // The service worker, when a tab is open, hands a notification click to it.
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.onmessage = (event) => {
+      const message = event.data || {};
+      if (message.type === "open" && message.key) openFromNotice(message.key, message.noteId);
+    };
   }
 
   // The login screen's footer says what the connection is (HTTPS: Settings -> Device pairing -> Secure connection).

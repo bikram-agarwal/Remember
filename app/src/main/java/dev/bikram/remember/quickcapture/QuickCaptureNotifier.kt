@@ -13,6 +13,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
+import dev.bikram.remember.notifications.NotificationGroup
 
 /**
  * Manages the always-visible "New note" notification that the user can tap from anywhere on the
@@ -29,8 +30,7 @@ object QuickCaptureNotifier {
     /** Called once on app start to ensure the channel exists before any notify() call. */
     fun ensureChannel(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val existing = nm.getNotificationChannel(CHANNEL_ID)
-        if (existing != null) return
+        // Created every time, not only the first: that is what moves an existing channel into its group (see NotificationGroup).
         val channel =
             NotificationChannel(
                 CHANNEL_ID,
@@ -42,7 +42,7 @@ object QuickCaptureNotifier {
                 enableVibration(false)
                 enableLights(false)
             }
-        nm.createNotificationChannel(channel)
+        nm.createNotificationChannel(NotificationGroup.CAPTURE.assign(context, channel))
     }
 
     fun show(context: Context) {

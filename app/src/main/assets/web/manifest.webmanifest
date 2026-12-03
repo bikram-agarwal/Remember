@@ -1,7 +1,7 @@
 {
-  "name": "Remember",
+  "name": "Remember: Notes & Reminders",
   "short_name": "Remember",
-  "description": "Local Wi-Fi desktop companion for Remember",
+  "description": "Your Remember notes and reminders, from a browser on your local network",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#141218",

@@ -31,8 +31,8 @@ import java.util.TimeZone
  * those addresses, so the one thing a person trusted keeps working through every address change.
  */
 internal object LocalCertificates {
-    const val SERVER_COMMON_NAME = "Remember web app"
-    private const val AUTHORITY_COMMON_NAME = "Remember web app CA"
+    const val SERVER_COMMON_NAME = "Remember Device Pairing"
+    private const val AUTHORITY_COMMON_NAME = "Remember Device Pairing CA"
 
     /** Long: the authority is trusted once and only replaced if it is lost or runs out. */
     const val AUTHORITY_VALID_DAYS = 7300L
@@ -66,10 +66,11 @@ internal object LocalCertificates {
     fun createAuthority(
         key: CaKey,
         now: Long,
+        commonName: String = AUTHORITY_COMMON_NAME,
     ): X509Certificate {
         val keyId = keyIdentifier(key.publicKey)
         // The key's own short id in the name tells two phones' authorities apart in a computer's list.
-        val name = nameOf("$AUTHORITY_COMMON_NAME ${keyId.take(3).joinToString("") { value -> "%02X".format(value.toInt() and 0xFF) }}")
+        val name = nameOf("$commonName ${keyId.take(3).joinToString("") { value -> "%02X".format(value.toInt() and 0xFF) }}")
         return build(
             issuer = name,
             subject = name,
@@ -93,7 +94,7 @@ internal object LocalCertificates {
      * and [dnsNames]. It never outlives the authority.
      *
      * [dnsNames] should always hold `localhost`: Windows (and OpenSSL-based verifiers) check a certificate's subject
-     * name against the authority's DNS constraint when it has no DNS name of its own, and "Remember web app" is not
+     * name against the authority's DNS constraint when it has no DNS name of its own, and "Remember device pairing" is not
      * `localhost`. Measured against Windows' real verifier: without a DNS name the certificate is refused.
      */
     fun createServerCertificate(
@@ -126,6 +127,12 @@ internal object LocalCertificates {
             signer = authorityKey,
         )
     }
+
+    /**
+     * Whether [certificate] carries the authority name this app uses now. An authority is kept for years, so one made
+     * under an earlier name would otherwise show that name for good; it is replaced instead (and has to be trusted again).
+     */
+    fun isCurrentAuthority(certificate: X509Certificate): Boolean = certificate.subjectX500Principal.name.startsWith("CN=$AUTHORITY_COMMON_NAME ")
 
     fun parse(der: ByteArray): X509Certificate = CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der)) as X509Certificate
 

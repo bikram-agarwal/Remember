@@ -223,6 +223,12 @@ trust certificate -> Install the certificate to avoid warnings
 download certificate -> Install the certificate to avoid warnings
 share certificate -> Install the certificate to avoid warnings
 warning again -> Install the certificate to avoid warnings | Troubleshooting
+desktop notification -> Reminder alerts in the browser
+browser notification -> Reminder alerts in the browser
+enable notifications -> Reminder alerts in the browser
+computer notification -> Reminder alerts in the browser
+reminder on computer -> Reminder alerts in the browser
+reminder in browser -> Reminder alerts in the browser
 certificate changed -> Troubleshooting
 new certificate -> Troubleshooting
 

@@ -23,6 +23,11 @@ sealed interface LaunchAction {
 
     data object OpenSettingsUpdates : LaunchAction
 
+    /** Open Settings with the section whose `SettingsSectionKey.routeKey` is [routeKey] expanded, scrolled to and highlighted. */
+    data class OpenSettingsSection(
+        val routeKey: String,
+    ) : LaunchAction
+
     data class OpenTaskImport(
         val jsonText: String,
     ) : LaunchAction

@@ -577,6 +577,21 @@ Installing a root certificate establishes trust in certificates issued by it. On
 
 If you no longer want to use device pairing ever, you can remove the installed certificate from the device's trusted certificate store.
 
+### Reminder alerts on co
+
+While Remember is open in a browser tab (your phone will still alert you too):
+- **Due reminders** show an in-page banner ( with **Done**, **Snooze**, **Open** buttons), flash the tab title, and play a soft chime.
+- **Overdue reminders** found when you open or reconnect the page show a single summary banner with a **View** button that jumps to the Overdue section.
+
+**Desktop notifications (HTTPS only)**
+
+Browsers block desktop notifications over unencrypted HTTP. On an HTTPS connection:
+1. Click **Enable notifications** at the top of the page and allow permission.
+2. When the tab is in the background or behind other windows, due and overdue reminders trigger persistent desktop notifications. Click a notification to open the note (or the Overdue section).
+
+- **Action buttons:** If you installed Remember's root certificate (see *Install the certificate to avoid warnings* above), notifications include **Done** and **Snooze** buttons that work even if you close the tab afterward. Otherwise, notifications have no buttons and simply open the note when clicked.
+- **Good to know:** Keep the tab open to receive new alerts. Closing the tab severes the device pairing too.
+
 ### Troubleshooting
 
 **My browser says "Not secure".**

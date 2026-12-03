@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Remember — Desktop Companion</title>
+  <title>Remember: Notes &amp; Reminders</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" type="image/png" />
   <!-- Apply the saved theme and the last-seen phone accent before first paint (no flash of the wrong colours). -->
@@ -167,6 +167,15 @@
           />
         </div>
         <div class="topbar-actions">
+          <!-- Only shown where the browser allows desktop notifications (HTTPS) and hasn't been asked yet. -->
+          <button
+            id="notify-btn"
+            type="button"
+            class="btn btn-text btn-sm hidden"
+            title="Show due reminders as notifications on this device"
+          >
+            &#128276; Enable notifications
+          </button>
           <button id="new-note-btn" class="btn btn-primary">+ Note</button>
           <button id="new-list-btn" class="btn btn-tonal">+ List</button>
           <button id="empty-trash-btn" class="btn btn-danger hidden">Empty trash</button>

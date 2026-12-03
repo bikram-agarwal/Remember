@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -74,6 +73,7 @@ import dev.bikram.remember.webcompanion.WebCompanionController
 import dev.bikram.remember.webcompanion.WebCompanionPrefs
 import dev.bikram.remember.webcompanion.WebCompanionPrefsState
 import dev.bikram.remember.webcompanion.WebCompanionRuntimeState
+import dev.bikram.remember.webcompanion.sharePlainTextChooser
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -871,10 +871,5 @@ private fun shareText(
     text: String,
     chooserTitle: String,
 ) {
-    val send =
-        Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-    context.startActivity(Intent.createChooser(send, chooserTitle))
+    context.startActivity(sharePlainTextChooser(text, chooserTitle))
 }

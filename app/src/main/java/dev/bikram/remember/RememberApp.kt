@@ -20,6 +20,7 @@ import dev.bikram.remember.data.UpdatePrefs
 import dev.bikram.remember.di.AppStartupWarmup
 import dev.bikram.remember.di.ApplicationScope
 import dev.bikram.remember.diagnostics.DiagnosticLog
+import dev.bikram.remember.notifications.NotificationGroup
 import dev.bikram.remember.quickcapture.QuickCaptureNotifier
 import dev.bikram.remember.reminders.ReminderScheduler
 import dev.bikram.remember.reminders.observeNoteRefreshes
@@ -119,7 +120,7 @@ class RememberApp :
             }
         }
         RememberTrashSweepWork.ensureScheduled(this)
-        // Bring the Web app server back if the user had it on (see WebCompanionController).
+        // Bring the device pairing server back if the user had it on (see WebCompanionController).
         webCompanionController.restoreIfEnabled()
     }
 
@@ -171,7 +172,7 @@ class RememberApp :
                 getString(R.string.notification_channel_reminders_low),
                 NotificationManager.IMPORTANCE_LOW,
             ).apply { description = getString(R.string.notification_channel_reminders_low_desc) }
-        notificationManager.createNotificationChannel(lowChannel)
+        notificationManager.createNotificationChannel(NotificationGroup.REMINDERS.assign(this, lowChannel))
 
         val defaultChannel =
             NotificationChannel(
@@ -179,7 +180,7 @@ class RememberApp :
                 getString(R.string.notification_channel_reminders_normal),
                 NotificationManager.IMPORTANCE_DEFAULT,
             ).apply { description = getString(R.string.notification_channel_reminders_normal_desc) }
-        notificationManager.createNotificationChannel(defaultChannel)
+        notificationManager.createNotificationChannel(NotificationGroup.REMINDERS.assign(this, defaultChannel))
 
         // For Android to flip on the per-channel "Pop on screen" (heads-up) toggle
         // automatically, the channel must be IMPORTANCE_HIGH AND have a non-null
@@ -221,7 +222,7 @@ class RememberApp :
                 setSound(null, null)
                 enableVibration(false)
             }
-        notificationManager.createNotificationChannel(summaryChannel)
+        notificationManager.createNotificationChannel(NotificationGroup.REMINDERS.assign(this, summaryChannel))
     }
 
     private fun alertingReminderChannel(
@@ -232,6 +233,7 @@ class RememberApp :
         soundUsage: Int,
     ): NotificationChannel =
         NotificationChannel(id, name, NotificationManager.IMPORTANCE_HIGH).apply {
+            NotificationGroup.REMINDERS.assign(this@RememberApp, this)
             this.description = description
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 250, 200, 250)

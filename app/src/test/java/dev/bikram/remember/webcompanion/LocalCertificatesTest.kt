@@ -44,7 +44,7 @@ class LocalCertificatesTest {
         cert.verify(authorityKey.publicKey) // signed by its own key: throws if the signature or encoding is wrong
         assertEquals(3, cert.version)
         assertEquals(cert.subjectX500Principal, cert.issuerX500Principal)
-        assertTrue(cert.subjectX500Principal.name, cert.subjectX500Principal.name.matches(Regex("CN=Remember web app CA [0-9A-F]{6}")))
+        assertTrue(cert.subjectX500Principal.name, cert.subjectX500Principal.name.matches(Regex("CN=Remember Device Pairing CA [0-9A-F]{6}")))
         assertEquals("1.2.840.10045.4.3.2", cert.sigAlgOID) // ecdsa-with-SHA256
         assertEquals(authorityKey.publicKey, cert.publicKey)
         assertEquals(1, cert.serialNumber.signum())
@@ -93,7 +93,7 @@ class LocalCertificatesTest {
 
         cert.verify(authority.publicKey)
         assertEquals(authority.subjectX500Principal, cert.issuerX500Principal)
-        assertEquals("CN=Remember web app", cert.subjectX500Principal.name)
+        assertEquals("CN=Remember Device Pairing", cert.subjectX500Principal.name)
         assertTrue(cert.subjectX500Principal != cert.issuerX500Principal)
         assertEquals(serverKeys.public, cert.publicKey)
         // Its own key is not the one that signed it.

@@ -246,6 +246,24 @@ class WebCompanionTlsTest {
     }
 
     @Test
+    fun `an authority made under an older name is replaced so the new name shows`() {
+        val directory = File(temp.root, "tls")
+        val first = store(directory).prepare()
+        val older = LocalCertificates.createAuthority(first.authorityKey, now, commonName = "Remember web app CA")
+        val file = File(directory, "identity.json")
+        val field = Regex("\"authority\":\"[^\"]+\"")
+        file.writeText(file.readText().replace(field, "\"authority\":\"${Base64.getEncoder().encodeToString(older.encoded)}\""))
+        assertFalse(LocalCertificates.isCurrentAuthority(older))
+
+        val replaced = store(directory).prepare()
+
+        assertTrue(replaced.authority.subjectX500Principal.name, LocalCertificates.isCurrentAuthority(replaced.authority))
+        assertNotEquals(first.authorityFingerprint, replaced.authorityFingerprint)
+        assertEquals(2, keys.created)
+        assertTrue(accepted(replaced, replaced.authority))
+    }
+
+    @Test
     fun `no more than a dozen addresses go into one certificate`() {
         phone = (1..30).map { index -> ip("10.0.0.$index") }
         val identity = store().prepare()

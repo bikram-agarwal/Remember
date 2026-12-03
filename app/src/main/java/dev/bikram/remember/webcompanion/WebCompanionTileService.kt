@@ -6,19 +6,46 @@ import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
 import dev.bikram.remember.di.WebCompanionEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 
 class WebCompanionTileService : TileService() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var following: Job? = null
+
     override fun onStartListening() {
         super.onStartListening()
-        syncTileState()
+        if (!BuildConfig.WEB_COMPANION_ENABLED) {
+            syncTileState()
+            return
+        }
+        // Starting or stopping the server takes a moment and happens in the service, so the tile follows the server's
+        // state for as long as it is on screen rather than reading it once at the tap (when it is still the old one).
+        following =
+            scope.launch {
+                entryPoint().webCompanionController().state.collect { syncTileState() }
+            }
+    }
+
+    override fun onStopListening() {
+        following?.cancel()
+        following = null
+        super.onStopListening()
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        super.onDestroy()
     }
 
     override fun onClick() {
         super.onClick()
         if (!BuildConfig.WEB_COMPANION_ENABLED) return
-        val controller = entryPoint().webCompanionController()
-        controller.toggleServer()
-        syncTileState()
+        entryPoint().webCompanionController().toggleServer()
     }
 
     private fun syncTileState() {
