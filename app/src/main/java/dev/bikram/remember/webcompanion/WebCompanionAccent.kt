@@ -37,3 +37,10 @@ internal fun webAccentHex(
         }
     return "#%06X".format(accent.toArgb() and 0xFFFFFF)
 }
+
+/**
+ * Whether the page should use the phone's pure-black dark theme: the "Use pure black dark theme" switch, which the
+ * phone itself only honours while its UI is dark and its theme mode isn't Light. The browser has its own light/dark
+ * switch, so the page applies this only while it is in dark mode; here it is asked as "if dark".
+ */
+internal fun webPureBlack(themeState: ThemeState): Boolean = themeState.blackThemeActive(isDarkTheme = true)

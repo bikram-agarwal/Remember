@@ -6,7 +6,7 @@
   <title>Remember: Notes &amp; Reminders</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" type="image/png" />
-  <!-- Apply the saved theme and the last-seen phone accent before first paint (no flash of the wrong colours). -->
+  <!-- Apply the saved theme and the last-seen phone accent and pure-black setting before first paint (no flash of the wrong colours). -->
   <script>
     (function () {
       try {
@@ -17,6 +17,7 @@
         document.documentElement.setAttribute("data-theme", theme);
         var accent = localStorage.getItem("remember_companion_accent");
         if (accent) document.documentElement.style.setProperty("--accent", accent);
+        if (localStorage.getItem("remember_companion_black") === "1") document.documentElement.setAttribute("data-black", "");
       } catch (e) {}
     })();
   </script>
@@ -24,39 +25,46 @@
 </head>
 <body>
   <div id="auth-screen" class="auth-screen hidden">
-    <div class="auth-card">
-      <img src="/icon.png" alt="Remember" class="auth-logo" />
-      <h1>Remember</h1>
-      <p class="auth-subtitle">Enter the 6-digit PIN from <strong>Settings &rarr; Device pairing</strong> on your phone</p>
-      <form id="auth-form" class="auth-form">
-        <input
-          id="pin-input"
-          type="text"
-          inputmode="numeric"
-          autocomplete="one-time-code"
-          data-1p-ignore
-          data-lpignore="true"
-          data-bwignore="true"
-          data-form-type="other"
-          maxlength="7"
-          placeholder="000 000"
-          aria-label="Pairing PIN"
-          required
-        />
-        <button type="submit" class="btn btn-primary btn-lg">Connect</button>
-      </form>
-      <p id="auth-error" class="auth-error hidden"></p>
-      <!-- Or scan: the QR code holds a remember:// link for the phone's camera; the phone then asks its owner to Connect. -->
-      <div id="auth-qr" class="auth-qr hidden">
-        <div class="auth-divider"><span>or scan with your phone's camera</span></div>
-        <div id="auth-qr-image" class="auth-qr-image" role="img" aria-label="QR code for pairing with your phone"></div>
-        <p class="auth-qr-help">
-          Open the scanned link on your phone and confirm code
-          <strong id="auth-qr-code" class="auth-qr-code"></strong>
-        </p>
-        <p id="auth-qr-status" class="auth-qr-status hidden"></p>
-        <button id="auth-qr-refresh" type="button" class="btn btn-tonal hidden">New QR code</button>
+    <div class="auth-center">
+      <div class="auth-card">
+        <img src="/icon.png" alt="Remember" class="auth-logo" />
+        <h1>Remember</h1>
+        <p class="auth-subtitle">Enter the 6-digit PIN from <strong>Settings &rarr; Device pairing</strong> on your phone</p>
+        <form id="auth-form" class="auth-form">
+          <input
+            id="pin-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            data-1p-ignore
+            data-lpignore="true"
+            data-bwignore="true"
+            data-form-type="other"
+            maxlength="7"
+            placeholder="000 000"
+            aria-label="Pairing PIN"
+            required
+          />
+          <button type="submit" class="btn btn-primary btn-lg">Connect</button>
+        </form>
+        <p id="auth-error" class="auth-error hidden"></p>
+        <!-- Or scan: the QR code holds a remember:// link for the phone's camera; the phone then asks its owner to Connect. -->
+        <div id="auth-qr" class="auth-qr hidden">
+          <div class="auth-divider"><span>or scan with your phone's camera</span></div>
+          <div id="auth-qr-image" class="auth-qr-image" role="img" aria-label="QR code for pairing with your phone"></div>
+          <p class="auth-qr-help">
+            Open the scanned link on your phone and confirm code
+            <strong id="auth-qr-code" class="auth-qr-code"></strong>
+          </p>
+          <p id="auth-qr-status" class="auth-qr-status hidden"></p>
+          <button id="auth-qr-refresh" type="button" class="btn btn-tonal hidden">New QR code</button>
+        </div>
       </div>
+      <!-- Just under the card: the same pill and About window as the sidebar's (any [data-about-open] opens it). -->
+      <button id="auth-about-pill" type="button" class="byline-pill" data-about-open aria-haspopup="dialog" aria-controls="about-modal" title="About Remember">
+        <img src="/about/author.webp" alt="" class="byline-avatar" width="28" height="28" />
+        <span>by Bikram Agarwal</span>
+      </button>
     </div>
     <!-- One line under the card: what the connection is, and the link that opens the security help (see initSecurityHelp in app.js). -->
     <p id="auth-footer" class="auth-footer">
@@ -138,21 +146,32 @@
         <div id="tag-list" class="filter-list" role="group" aria-labelledby="tags-heading"></div>
       </div>
 
-      <div class="sidebar-footer">
-        <div id="theme-switch" class="segmented-group theme-switch" role="radiogroup" aria-label="Theme">
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme" aria-label="Light theme">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4.5" fill="currentColor"></circle>
-              <path d="M12 1.5v2.5M12 20v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M1.5 12H4M20 12h2.5M4.2 19.8L6 18M18 6l1.8-1.8"></path>
-            </svg>
-          </button>
-          <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme" aria-label="Dark theme">
-            <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
+      <!-- Theme and sign-out sit just above the divider; below it, this build's version and who made it. The pill
+           opens the About window (#about-modal), the phone's Settings -> About. -->
+      <div class="sidebar-bottom">
+        <div class="sidebar-actions">
+          <div id="theme-switch" class="segmented-group theme-switch" role="radiogroup" aria-label="Theme">
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="light" title="Light theme" aria-label="Light theme">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="4.5" fill="currentColor"></circle>
+                <path d="M12 1.5v2.5M12 20v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M1.5 12H4M20 12h2.5M4.2 19.8L6 18M18 6l1.8-1.8"></path>
+              </svg>
+            </button>
+            <button type="button" class="seg-btn" role="radio" aria-checked="false" data-theme-choice="dark" title="Dark theme" aria-label="Dark theme">
+              <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+              </svg>
+            </button>
+          </div>
+          <button id="sign-out-btn" class="btn btn-text btn-sm" title="Disconnect this browser">Sign out</button>
+        </div>
+
+        <div class="sidebar-footer">
+          <button id="about-pill" type="button" class="byline-pill" data-about-open aria-haspopup="dialog" aria-controls="about-modal" title="About Remember">
+            <img src="/about/author.webp" alt="" class="byline-avatar" width="28" height="28" />
+            <span>by Bikram Agarwal</span>
           </button>
         </div>
-        <button id="sign-out-btn" class="btn btn-text btn-sm" title="Disconnect this browser">Sign out</button>
       </div>
     </aside>
 
@@ -474,6 +493,69 @@
           </section>
 
           <p class="help-fineprint">Only install it on devices you trust. It covers private network addresses only, never public websites.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- About: what the phone's Settings -> About shows (minus the diagnostics button and the intro, which belong to the
+       phone). The version and the links are filled in from /api/about by initAbout (app.js), so they follow the build. -->
+  <div id="about-modal" class="modal-backdrop hidden">
+    <div class="editor-modal help-modal about-modal" role="dialog" aria-modal="true" aria-labelledby="about-heading">
+      <button id="about-close" type="button" class="icon-btn about-close" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+
+      <div class="help-body about-body">
+        <div id="about-heading" class="about-heading">Remember</div>
+        <div class="about-tagline">Notes, tasks, reminders - done right</div>
+
+        <div class="about-faces">
+          <!-- The app icon is the link to the website. -->
+          <a id="about-website" class="about-app-link" target="_blank" rel="noopener noreferrer" title="Remember website">
+            <img src="/icon.png" alt="Remember" class="about-app-icon" />
+          </a>
+          <a id="about-author" class="about-author-link" target="_blank" rel="noopener noreferrer" title="Bikram Agarwal">
+            <img src="/about/author.webp" alt="Bikram Agarwal" class="about-author-photo" />
+          </a>
+        </div>
+        <div class="about-byline">Made with &#10084;&#65039; by Bikram Agarwal</div>
+
+        <div id="about-pills" class="about-pills hidden">
+          <a id="about-play" class="about-pill hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 512 512" aria-hidden="true"><path d="M325.3 234.3 104.6 13 385.4 174.2 325.3 234.3ZM47 0C34 6.8 25.3 19.2 25.3 35.3V476.6C25.3 492.7 34 505.1 47 511.9L303.6 255.9 47 0ZM472.2 225.6 413.3 191.5 347.6 256 413.3 320.5 473.4 286.4C491.4 272.1 491.4 239.9 472.2 225.6ZM104.6 499 385.4 337.8 325.3 277.7 104.6 499Z"/></svg>
+            Rate on Play Store
+          </a>
+          <a id="about-github" class="about-pill hidden" href="#" target="_blank" rel="noopener noreferrer">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2A10 10 0 0 0 2 12c0 4.42 2.87 8.17 6.84 9.5.5.08.66-.23.66-.5v-1.69c-2.77.6-3.36-1.34-3.36-1.34-.46-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.89 1.52 2.34 1.08 2.91.83.09-.65.35-1.09.63-1.34-2.22-.25-4.55-1.11-4.55-4.94 0-1.09.39-1.98 1.03-2.68-.1-.25-.45-1.27.1-2.65 0 0 .84-.27 2.75 1.02.8-.22 1.65-.33 2.5-.33.85 0 1.7.11 2.5.33 1.91-1.29 2.75-1.02 2.75-1.02.55 1.38.2 2.4.1 2.65.64.7 1.03 1.59 1.03 2.68 0 3.85-2.34 4.68-4.57 4.93.36.31.68.92.68 1.85v2.74c0 .27.16.59.67.5C19.14 20.17 22 16.42 22 12A10 10 0 0 0 12 2z"/></svg>
+            Star on GitHub
+          </a>
+        </div>
+
+        <div id="about-more" class="about-more hidden">
+          <div class="about-more-heading">More from Bikram</div>
+          <a id="about-filepipe" class="about-app hidden" style="--about-app-accent: #5967d8" href="#" target="_blank" rel="noopener noreferrer">
+            <img src="/about/filepipe.png" alt="" class="about-app-logo" />
+            <span class="about-app-text">
+              <span class="about-app-name">FilePipe</span>
+              <span class="about-app-tagline">Organize your files automatically</span>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+          </a>
+          <a id="about-obtainx" class="about-app hidden" style="--about-app-accent: #7c55d9" href="#" target="_blank" rel="noopener noreferrer">
+            <img src="/about/obtainx.png" alt="" class="about-app-logo" />
+            <span class="about-app-text">
+              <span class="about-app-name">ObtainX</span>
+              <span class="about-app-tagline">Get app updates straight from the source</span>
+            </span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>
+          </a>
+        </div>
+
+        <div id="about-links" class="about-links hidden">
+          <a id="about-privacy" href="#" target="_blank" rel="noopener noreferrer">Privacy policy</a>
+          <span aria-hidden="true">&bull;</span>
+          <a id="about-terms" href="#" target="_blank" rel="noopener noreferrer">Terms</a>
         </div>
       </div>
     </div>

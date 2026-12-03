@@ -4,8 +4,8 @@
   "description": "Your Remember notes and reminders, from a browser on your local network",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#141218",
-  "theme_color": "#6750a4",
+  "background_color": "#10170e",
+  "theme_color": "#10170e",
   "icons": [
     {
       "src": "/icon.png",

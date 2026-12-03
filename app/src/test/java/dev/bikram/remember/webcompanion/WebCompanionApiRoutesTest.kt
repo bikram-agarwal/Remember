@@ -3,6 +3,7 @@ package dev.bikram.remember.webcompanion
 import androidx.compose.ui.graphics.Color
 import dev.bikram.remember.data.AttachmentDao
 import dev.bikram.remember.data.ColorSource
+import dev.bikram.remember.data.ThemeMode
 import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.ChecklistItemDao
 import dev.bikram.remember.data.ChecklistItemEntity
@@ -468,6 +469,24 @@ class WebCompanionApiRoutesTest {
     }
 
     @Test
+    fun `the list tells the page whether the phone uses pure black`() =
+        runBlocking {
+            assertTrue(json.decodeFromString<WebNotesResponse>(Harness(pureBlack = true).get("/api/notes").text()).pureBlack)
+            assertFalse(json.decodeFromString<WebNotesResponse>(Harness().get("/api/notes").text()).pureBlack)
+        }
+
+    @Test
+    fun `pure black follows the phone's switch and is never on in Light mode`() {
+        // On, in the modes where the phone itself can be dark (the page decides for itself when it is dark).
+        assertTrue(webPureBlack(ThemeState(themeMode = ThemeMode.DARK, useBlackTheme = true)))
+        assertTrue(webPureBlack(ThemeState(themeMode = ThemeMode.SYSTEM, useBlackTheme = true)))
+        // Off when the switch is off...
+        assertFalse(webPureBlack(ThemeState(themeMode = ThemeMode.DARK, useBlackTheme = false)))
+        // ...and in Light mode, where the phone hides the switch and ignores whatever it was left at.
+        assertFalse(webPureBlack(ThemeState(themeMode = ThemeMode.LIGHT, useBlackTheme = true)))
+    }
+
+    @Test
     fun `a browser pairs by QR code once the owner taps Connect`() =
         runBlocking {
             val harness = Harness()
@@ -597,13 +616,58 @@ class WebCompanionApiRoutesTest {
             assertEquals(404, harness.getWithToken("/ca.crt", token = null, method = "PUT").statusCode)
         }
 
+    @Test
+    fun `the About window's links are open to the sign-in page but the version goes to a paired browser only`() =
+        runBlocking {
+            val about =
+                webAboutDto(
+                    flavor = "github",
+                    version = "3.2.1",
+                    githubRepo = "someone/Remember",
+                    playStoreUrl = "https://play.example/remember",
+                    authorUrl = "https://author.example/",
+                    websiteUrl = "https://site.example/",
+                    privacyUrl = "https://site.example/privacy/",
+                    termsUrl = "https://site.example/terms/",
+                    filePipeWebsiteUrl = "https://site.example/filepipe",
+                    filePipePlayStoreUrl = "https://play.example/filepipe",
+                    obtainXWebsiteUrl = "https://site.example/obtainx",
+                )
+            val harness = Harness(about = about)
+
+            // The sign-in page has no token (or a stale one): same links, no version, and never a "sign in again".
+            listOf(null, "not-a-token").forEach { token ->
+                val response = harness.getWithToken("/api/about", token = token)
+                assertEquals(200, response.statusCode)
+                assertEquals(about.copy(version = null), json.decodeFromString<WebAboutDto>(response.text()))
+                assertFalse(response.text(), response.text().contains("3.2.1"))
+            }
+
+            val response = harness.getWithToken("/api/about", token = TOKEN)
+            assertEquals(200, response.statusCode)
+            assertEquals(about, json.decodeFromString<WebAboutDto>(response.text()))
+            assertEquals("3.2.1", json.decodeFromString<WebAboutDto>(response.text()).version)
+        }
+
+    @Test
+    fun `there is no About endpoint when the build gives none, and it cannot be posted to`() =
+        runBlocking {
+            assertEquals(404, Harness(about = null).getWithToken("/api/about", token = TOKEN).statusCode)
+            assertEquals(404, Harness(about = null).getWithToken("/api/about", token = null).statusCode)
+
+            val harness = Harness(about = webAboutDto("github", "1", "a/b", "", "", "", "", "", "", "", ""))
+            assertEquals(404, harness.getWithToken("/api/about", token = TOKEN, method = "POST").statusCode)
+        }
+
     // -- harness ------------------------------------------------------------------------------
 
     private inner class Harness(
         clock: () -> Long = { 10_000L },
         accent: String? = null,
+        pureBlack: Boolean = false,
         mediaReader: (String) -> Pair<ByteArray, String>? = { null },
         rootCertificate: String? = null,
+        about: WebAboutDto? = null,
     ) {
         val store = InMemoryStore()
         val pairingRequests = PairingRequests(clock)
@@ -625,9 +689,11 @@ class WebCompanionApiRoutesTest {
                 assetReader = { null },
                 mediaReader = mediaReader,
                 accentProvider = { accent },
+                pureBlackProvider = { pureBlack },
                 clock = clock,
                 pairingRequests = pairingRequests,
                 rootCertificateProvider = { rootCertificate },
+                aboutProvider = { about },
             )
 
         fun tokenFrom(response: HttpResponse): String = json.decodeFromString<WebAuthResponse>(response.text()).token

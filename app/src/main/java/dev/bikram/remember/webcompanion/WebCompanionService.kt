@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.net.toUri
 import dagger.hilt.android.AndroidEntryPoint
+import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.data.AppMediaStorage
@@ -166,12 +167,14 @@ class WebCompanionService : Service() {
                 mediaReader = ::readMediaUri,
                 viewOptionsProvider = { viewOptionsPrefs.state.first() },
                 accentProvider = { webAccentHex(themePrefs.state.first(), ::wallpaperPrimaryOrNull) },
+                pureBlackProvider = { webPureBlack(themePrefs.state.first()) },
                 headerLabelResolver = { header ->
                     header.labelRes?.let { resId -> getString(resId) } ?: header.label
                 },
                 pairingRequests = webCompanionController.pairingRequests,
                 // Only over HTTPS: a browser has nothing to trust on plain HTTP, so there the download does not exist.
                 rootCertificateProvider = { if (secure) withContext(Dispatchers.IO) { webCompanionTls.certificatePem() } else null },
+                aboutProvider = ::aboutInfo,
             )
 
         val server =
@@ -207,7 +210,7 @@ class WebCompanionService : Service() {
                         noteRepository.observeArchived().drop(1),
                         noteRepository.observeTrashed().drop(1),
                         viewOptionsPrefs.state.drop(1),
-                        // A new accent colour on the phone reaches open pages the same way note edits do.
+                        // A new accent colour (or pure black) on the phone reaches open pages the same way note edits do.
                         themePrefs.state.drop(1),
                     ).debounce(BROADCAST_DEBOUNCE_MS)
                         .collect {
@@ -257,23 +260,43 @@ class WebCompanionService : Service() {
     }
 
     /**
-     * Pages are served from assets/web, plus the two Material Symbols fonts the phone already ships
-     * in res/font, so the browser draws note icons from the very same glyph files.
+     * Pages are served from assets/web, plus what the phone already ships in its resources: the two Material
+     * Symbols fonts (so the browser draws note icons from the very same glyph files) and the pictures in the About
+     * window, so each exists once.
      */
     private fun readWebAsset(relativePath: String): ByteArray? =
         runCatching {
-            val fontResId =
+            val sharedResId =
                 when (relativePath) {
                     "fonts/material_symbols_rounded.ttf" -> R.font.material_symbols_rounded
                     "fonts/material_symbols_rounded_outlined.ttf" -> R.font.material_symbols_rounded_outlined
+                    "about/author.webp" -> R.drawable.me_600
+                    "about/filepipe.png" -> R.drawable.logo_filepipe
+                    "about/obtainx.png" -> R.drawable.logo_obtainx
                     else -> null
                 }
-            if (fontResId != null) {
-                resources.openRawResource(fontResId).use { stream -> stream.readBytes() }
+            if (sharedResId != null) {
+                resources.openRawResource(sharedResId).use { stream -> stream.readBytes() }
             } else {
                 assets.open("web/$relativePath").use { stream -> stream.readBytes() }
             }
         }.getOrNull()
+
+    /** The About window's version and links, from the same strings the phone's About section opens. */
+    private fun aboutInfo(): WebAboutDto =
+        webAboutDto(
+            flavor = BuildConfig.FLAVOR,
+            version = BuildConfig.VERSION_NAME,
+            githubRepo = BuildConfig.GITHUB_REPO,
+            playStoreUrl = BuildConfig.PLAY_STORE_URL,
+            authorUrl = getString(R.string.about_author_github_profile_url),
+            websiteUrl = getString(R.string.settings_about_remember_website_url),
+            privacyUrl = getString(R.string.settings_about_remember_privacy_url),
+            termsUrl = getString(R.string.settings_about_remember_terms_url),
+            filePipeWebsiteUrl = getString(R.string.settings_about_filepipe_website_url),
+            filePipePlayStoreUrl = getString(R.string.settings_about_filepipe_play_store_url),
+            obtainXWebsiteUrl = getString(R.string.settings_about_obtainx_website_url),
+        )
 
     /** Material You's primary (from the wallpaper); null below Android 12, where the phone itself falls back. */
     private fun wallpaperPrimaryOrNull(): Color? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) dynamicLightColorScheme(this).primary else null

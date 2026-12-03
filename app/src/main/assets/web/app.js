@@ -9,6 +9,7 @@
   const COLLAPSED_SECTIONS_KEY = "remember_companion_collapsed_sections";
   const FIRED_ALERTS_KEY = "remember_companion_fired_alerts";
   const ACCENT_KEY = "remember_companion_accent";
+  const BLACK_KEY = "remember_companion_black";
 
   const BASE_TITLE = document.title;
   const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
@@ -255,6 +256,27 @@
     const theme = saved === "dark" || saved === "light" ? saved : osDark ? "dark" : "light";
     document.documentElement.setAttribute("data-theme", theme);
     syncThemeSwitch();
+    syncTitleBarColor();
+  }
+
+  // An installed app's title bar takes its colour from <meta name="theme-color">. Keep it the page's own background,
+  // which already follows the theme and the phone's accent, so the bar and the page read as one surface.
+  function syncTitleBarColor() {
+    const probe = document.createElement("canvas").getContext("2d");
+    const sentinel = "#010203";
+    probe.fillStyle = sentinel;
+    probe.fillStyle = getComputedStyle(document.body).backgroundColor; // modern colour syntax; canvas turns it into plain sRGB
+    if (probe.fillStyle === sentinel) return; // the browser couldn't read the colour: leave the last one alone
+    probe.fillRect(0, 0, 1, 1);
+    const [red, green, blue] = probe.getImageData(0, 0, 1, 1).data;
+    const hex = `#${[red, green, blue].map((channel) => channel.toString(16).padStart(2, "0")).join("")}`;
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) {
+      meta = document.createElement("meta");
+      meta.name = "theme-color";
+      document.head.appendChild(meta);
+    }
+    meta.content = hex;
   }
 
   function isDarkMode() {
@@ -266,6 +288,15 @@
     if (!/^#[0-9a-f]{6}$/i.test(hex || "")) return;
     document.documentElement.style.setProperty("--accent", hex);
     localStorage.setItem(ACCENT_KEY, hex);
+    syncTitleBarColor();
+  }
+
+  // The phone's "Use pure black dark theme". The page only turns the attribute on; the CSS applies it while the page is
+  // in dark mode, so the light/dark switch in the sidebar still works the way it did.
+  function applyPureBlack(on) {
+    document.documentElement.toggleAttribute("data-black", Boolean(on));
+    localStorage.setItem(BLACK_KEY, on ? "1" : "0");
+    syncTitleBarColor();
   }
 
   // The sun | moon switch always shows the theme actually in effect (the OS choice until you pick one).
@@ -518,8 +549,6 @@
     const badge = $("security-help-badge");
     const title = $("security-help-title");
     const closeButton = $("security-help-close");
-    let returnFocusTo = null;
-    let pressedOnBackdrop = false;
 
     // Footer + modal content for the connection and browser at hand.
     function refresh() {
@@ -537,41 +566,12 @@
       }
     }
 
-    function isOpen() {
-      return !backdrop.classList.contains("hidden");
-    }
-
-    function open() {
-      if (isOpen()) return;
-      refresh();
-      returnFocusTo = document.activeElement;
-      backdrop.classList.remove("hidden");
-      document.body.style.overflow = "hidden";
-      closeButton.focus();
-    }
-
-    function close() {
-      if (!isOpen()) return;
-      backdrop.classList.add("hidden");
-      document.body.style.overflow = "";
-      if (location.hash === SECURITY_HELP_HASH) history.replaceState(null, "", location.pathname + location.search);
-      if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
-    }
-
-    // Keeps Tab inside the dialog while it is open.
-    function trapFocus(event) {
-      const items = Array.from(dialog.querySelectorAll("a[href], button")).filter((el) => el.offsetParent !== null);
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
+    const modal = createDialog(backdrop, closeButton, {
+      onOpen: refresh,
+      onClose: () => {
+        if (location.hash === SECURITY_HELP_HASH) history.replaceState(null, "", location.pathname + location.search);
+      },
+    });
 
     // The page fetches the download and saves it from memory. A plain download link is a new request, and Chrome and
     // Edge refuse those while the certificate warning has only been clicked through (they allow the page's own
@@ -600,8 +600,56 @@
 
     link.addEventListener("click", (event) => {
       event.preventDefault();
-      open();
+      modal.open();
     });
+
+    refresh();
+    return { refresh, open: modal.open, close: modal.close, isOpen: modal.isOpen };
+  }
+
+  // A centred dialog over a dimmed backdrop. The close button, Escape and a click on the backdrop dismiss it, Tab stays
+  // inside it, and focus goes back to where it was. `onOpen` runs first (to fill it in); `onClose` after it is hidden.
+  function createDialog(backdrop, closeButton, { onOpen = () => {}, onClose = () => {} } = {}) {
+    const dialog = backdrop.querySelector(".editor-modal");
+    let returnFocusTo = null;
+    let pressedOnBackdrop = false;
+
+    function isOpen() {
+      return !backdrop.classList.contains("hidden");
+    }
+
+    function open() {
+      if (isOpen()) return;
+      onOpen();
+      returnFocusTo = document.activeElement;
+      backdrop.classList.remove("hidden");
+      document.body.style.overflow = "hidden";
+      closeButton.focus();
+    }
+
+    function close() {
+      if (!isOpen()) return;
+      backdrop.classList.add("hidden");
+      document.body.style.overflow = "";
+      onClose();
+      if (returnFocusTo && returnFocusTo.focus) returnFocusTo.focus();
+    }
+
+    // Keeps Tab inside the dialog while it is open.
+    function trapFocus(event) {
+      const items = Array.from(dialog.querySelectorAll("a[href], button")).filter((el) => el.offsetParent !== null);
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
     closeButton.addEventListener("click", close);
     // Close on a click that both started and ended on the backdrop, so dragging a text selection out of the dialog doesn't.
     backdrop.addEventListener("pointerdown", (event) => {
@@ -620,8 +668,82 @@
       }
     });
 
-    refresh();
-    return { refresh, open, close, isOpen };
+    return { open, close, isOpen };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // About: the phone's Settings -> About in a window, opened from the "by ..." pill (in the sidebar, and under the
+  // sign-in card: any [data-about-open]). Its words and pictures are in index.html; where the links go (and, once
+  // signed in, the version) come from the phone (/api/about), so they match the build you are connected to (the Play
+  // Store build, for one, rates on Play first and leaves ObtainX out).
+  // ---------------------------------------------------------------------------------------------
+
+  function initAbout() {
+    let info = null;
+    let infoFor = null; // "" for the sign-in page, else the token it was asked with
+    let loading = null;
+    let loadingFor = null;
+
+    const dialog = createDialog($("about-modal"), $("about-close"));
+
+    function show(element, url) {
+      element.classList.toggle("hidden", !url);
+      if (url) element.href = url;
+    }
+
+    function fill() {
+      // Signed out, the phone tells the links but not the version.
+      $("about-heading").textContent = info.version ? `Remember v${info.version}` : "Remember";
+
+      // Both pills are always there; the build decides which one is the filled one.
+      show($("about-play"), info.playStoreUrl);
+      show($("about-github"), info.githubUrl);
+      $("about-play").classList.toggle("about-pill-filled", !info.githubPrimary);
+      $("about-github").classList.toggle("about-pill-filled", info.githubPrimary);
+      $("about-pills").classList.remove("hidden");
+
+      // The two pictures are links (the icon to the website, the photo to the author's page); with no address they are just pictures.
+      if (info.websiteUrl) $("about-website").href = info.websiteUrl;
+      if (info.authorUrl) $("about-author").href = info.authorUrl;
+      show($("about-filepipe"), info.filePipeUrl);
+      show($("about-obtainx"), info.obtainXUrl);
+      $("about-more").classList.remove("hidden");
+
+      show($("about-privacy"), info.privacyUrl);
+      show($("about-terms"), info.termsUrl);
+      $("about-links").classList.remove("hidden");
+    }
+
+    // On opening, and once after signing in so the window opens complete. The sign-in page gets the links only; a
+    // signed-in browser also gets the version, so what was fetched for one isn't reused for the other.
+    function load() {
+      const who = appState.token || "";
+      if (info && infoFor === who) return Promise.resolve();
+      if (loading && loadingFor === who) return loading;
+      loadingFor = who;
+      const request = apiFetch("/api/about")
+        .then((data) => {
+          if (who !== (appState.token || "")) return; // signed in or out meanwhile: that asks again
+          info = data;
+          infoFor = who;
+          fill();
+        })
+        .catch(() => {})
+        .finally(() => {
+          if (loading === request) loading = null;
+        });
+      loading = request;
+      return request;
+    }
+
+    for (const trigger of document.querySelectorAll("[data-about-open]")) {
+      trigger.addEventListener("click", () => {
+        dialog.open();
+        load();
+      });
+    }
+
+    return { load, isOpen: dialog.isOpen, close: dialog.close };
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -930,6 +1052,7 @@
         saveViewPrefs();
       }
       applyAccent(data.accent);
+      applyPureBlack(data.pureBlack);
       if (data.viewOptions) {
         if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
         if (!appState.sortKey) appState.sortKey = data.viewOptions.sortKey;
@@ -2760,6 +2883,7 @@
 
     document.addEventListener("keydown", (event) => {
       const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
+      if (about.isOpen()) return; // its own handler takes Escape and Tab; no shortcut should fire behind it
       if (!elements.editorBackdrop.classList.contains("hidden")) {
         // Escape belongs to an open dropdown first (it closes the list, not the whole editor).
         const inDropdown = event.target.closest && event.target.closest("select");
@@ -2804,6 +2928,7 @@
   function enterApp() {
     stopQrPairing();
     securityHelp.close(); // signing in by QR can happen while the help is open
+    about.close(); // ...or the About window
     elements.authScreen.classList.add("hidden");
     elements.appShell.classList.remove("hidden");
     appState.digestPending = true; // opening the page says what is already overdue
@@ -2812,6 +2937,7 @@
     startDueAlerts();
     updateNotifyButton();
     registerNotificationWorker();
+    about.load();
     openFromAddress();
   }
 
@@ -2837,6 +2963,8 @@
   }
 
   // The login screen's footer says what the connection is (HTTPS: Settings -> Device pairing -> Secure connection).
+  const about = initAbout();
+
   const securityHelp = initSecurityHelp(() => ({
     secure: location.protocol === "https:",
     platform: detectPlatform(navigator.userAgent, navigator.maxTouchPoints),

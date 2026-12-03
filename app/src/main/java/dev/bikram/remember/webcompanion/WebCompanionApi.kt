@@ -179,6 +179,8 @@ data class WebNotesResponse(
     val tagColors: Map<String, String> = emptyMap(),
     /** The phone's accent colour ("#RRGGBB"); the page derives its whole palette from it. */
     val accent: String? = null,
+    /** The phone's "Use pure black dark theme" (see [webPureBlack]); the page applies it while it is in dark mode. */
+    val pureBlack: Boolean = false,
     val serverTime: Long,
 )
 
@@ -261,12 +263,15 @@ class WebCompanionApi(
     private val mediaReader: (String) -> Pair<ByteArray, String>?,
     private val viewOptionsProvider: suspend () -> ViewOptions = { ViewOptions() },
     private val accentProvider: suspend () -> String? = { null },
+    private val pureBlackProvider: suspend () -> Boolean = { false },
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
     private val mediaSigner: MediaUrlSigner = MediaUrlSigner(clock = clock),
     private val pairingRequests: PairingRequests = PairingRequests(clock),
     /** The phone's root certificate (PEM, certificate only), or null while Device pairing runs over plain HTTP. */
     private val rootCertificateProvider: suspend () -> String? = { null },
+    /** The About window's version and links ([WebAboutDto]); null leaves the endpoint out. */
+    private val aboutProvider: () -> WebAboutDto? = { null },
 ) {
     private val json =
         Json {
@@ -336,6 +341,9 @@ class WebCompanionApi(
         if (path == "/api/pair/status" && request.method == "POST") {
             return handlePairStatus(request)
         }
+        if (path == "/api/about" && request.method == "GET") {
+            return handleAbout(request)
+        }
 
         // Only an Authorization header counts. The one exception is a media file fetched with a signed link
         // (`exp` + `sig` for that exact path), which is how <img> and download links work without a header.
@@ -382,6 +390,16 @@ class WebCompanionApi(
             path.startsWith("/api/notes/") -> handleNoteSubRoute(request, path.removePrefix("/api/notes/"))
             else -> HttpResponse.error(404, "Endpoint not found")
         }
+    }
+
+    /**
+     * The About window's links, for the sign-in page as much as for a paired browser: they are only the app's own
+     * store, website and policy pages. The version is left out unless the request comes from a paired browser.
+     */
+    private fun handleAbout(request: HttpRequest): HttpResponse {
+        val about = aboutProvider() ?: return HttpResponse.error(404, "Endpoint not found")
+        val paired = sessionFor(request.bearerToken()) != null
+        return HttpResponse.json(json.encodeToString(if (paired) about else about.copy(version = null)))
     }
 
     /**
@@ -591,6 +609,7 @@ class WebCompanionApi(
                 tags = tags,
                 tagColors = resolveTagColors(visibleNotes.flatMap { note -> note.tags } + tags),
                 accent = accentProvider(),
+                pureBlack = pureBlackProvider(),
                 serverTime = clock(),
             )
         return HttpResponse.json(json.encodeToString(payload))

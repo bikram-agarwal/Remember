@@ -143,6 +143,23 @@
   }
 }
 
+/* The phone's "Use pure black dark theme" (data-black, from /api/notes): in dark mode only, the blacks the phone uses
+   (ThemeColorAdjustments.toOled) instead of the accent-tinted dark, and no coloured glow behind the page. */
+:root[data-theme="dark"][data-black] {
+  --bg: #000;
+  --surface: #050505;
+  --surface-strong: #242424;
+  --surface-container: #1a1a1a;
+  --surface-container-high: #242424;
+  --modal-fill: #1a1a1a;
+  --card-fill: #111;
+  --card-fill-hover: #1a1a1a;
+}
+
+:root[data-theme="dark"][data-black] body {
+  background-image: none;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -269,6 +286,16 @@ a.btn svg {
   grid-template-rows: 1fr auto;
   place-items: center;
   padding: 24px;
+}
+
+/* The card with the "by ..." pill just under it; the two are centred together. */
+.auth-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  width: 100%;
+  max-width: 400px;
 }
 
 .auth-card {
@@ -688,15 +715,67 @@ a.btn svg {
   gap: 6px;
 }
 
-.sidebar-footer {
+/* The bottom of the sidebar: theme and sign-out, a divider, then this build's version and who made the app. */
+.sidebar-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sidebar-actions {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding-top: 8px;
+}
+
+.sidebar-footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 12px;
   border-top: 1px solid var(--outline);
 }
 
-/* Light / dark switch: the same segmented control as All | Notes | Lists, with icons. */
+/* The phone's "by Bikram Agarwal" pill (its title screen): avatar, then the byline, on a tonal pill. */
+.byline-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 14px 5px 5px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--surface-container-high);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.byline-pill:hover {
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-container-high));
+  color: var(--text);
+}
+
+.byline-pill:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.byline-avatar {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Light / dark switch: the same segmented control as All | Notes | Lists, with icons, but borderless on the same
+   tonal fill as the "by ..." pill under it. (Two classes, so it beats .segmented-group wherever that is.) */
+.segmented-group.theme-switch {
+  border: 0;
+  background: var(--surface-container-high);
+}
+
 .theme-switch .seg-btn {
   display: inline-flex;
   align-items: center;
@@ -1293,6 +1372,219 @@ a.btn svg {
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.5;
+}
+
+/* About (the pill at the bottom of the sidebar): the phone's Settings -> About. Must stay below .help-modal. */
+.about-modal {
+  position: relative;
+  max-width: 440px;
+}
+
+/* The only thing in the corner: quiet until you reach for it. */
+.about-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  color: color-mix(in srgb, var(--text-muted) 70%, transparent);
+}
+
+.about-close:hover {
+  color: var(--text);
+}
+
+.about-close svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.about-body {
+  align-items: center;
+  gap: 0;
+  padding-top: 28px;
+  text-align: center;
+}
+
+.about-heading {
+  font-size: 28px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.about-tagline {
+  margin-top: 8px;
+  color: var(--text-muted);
+  font-size: 15px;
+}
+
+.about-faces {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  margin-top: 20px;
+}
+
+.about-app-icon,
+.about-author-photo {
+  display: block;
+  width: 84px;
+  height: 84px;
+}
+
+.about-app-icon {
+  border-radius: 28px;
+}
+
+.about-app-link,
+.about-author-link {
+  display: block;
+  line-height: 0;
+}
+
+.about-app-link {
+  border-radius: 28px;
+}
+
+.about-author-link {
+  border-radius: 16px;
+}
+
+.about-author-photo {
+  border-radius: 16px;
+  object-fit: cover;
+  background: var(--surface-container-high);
+}
+
+.about-byline {
+  margin-top: 20px;
+  font-size: 14px;
+}
+
+.about-pills {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.about-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 18px;
+  border: 1px solid var(--outline);
+  border-radius: 999px;
+  color: var(--primary);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.about-pill:hover {
+  background: var(--tonal-bg);
+}
+
+.about-pill svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+/* The build decides which of the two is the filled one. */
+.about-pill-filled {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.about-pill-filled:hover {
+  background: var(--primary-hover);
+}
+
+.about-more {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 24px;
+  text-align: left;
+}
+
+.about-more-heading {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.about-app {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--about-app-accent) 16%, transparent);
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--about-app-accent) 13%, transparent);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.about-app:hover {
+  background: color-mix(in srgb, var(--about-app-accent) 20%, transparent);
+}
+
+.about-app-logo {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 12px;
+}
+
+.about-app-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.about-app-name {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.about-app-tagline {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.about-app svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: var(--about-app-accent);
+  opacity: 0.86;
+}
+
+.about-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px 10px;
+  margin-top: 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.about-links a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.about-links a:hover {
+  text-decoration: underline;
 }
 
 .editor-header {
