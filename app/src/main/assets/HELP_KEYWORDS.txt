@@ -231,6 +231,33 @@ reminder on computer -> Reminder alerts in the browser
 reminder in browser -> Reminder alerts in the browser
 certificate changed -> Troubleshooting
 new certificate -> Troubleshooting
+quick settings tile -> What is device pairing?
+server port -> What is device pairing?
+change the port -> What is device pairing?
+pin locked -> What is device pairing? | Troubleshooting
+local network -> What is device pairing? | Troubleshooting
+turn on automatically -> What is device pairing?
+edit in browser -> Using Remember in the browser
+browser features -> Using Remember in the browser
+browser shortcuts -> Using Remember in the browser
+keyboard shortcuts -> Using Remember in the browser
+upload picture -> Using Remember in the browser | Troubleshooting
+upload file -> Using Remember in the browser | Troubleshooting
+file too large -> Troubleshooting
+changed on the phone -> Troubleshooting
+overwrite the phone -> Troubleshooting
+browser sessions -> Paired browsers
+paired browsers -> Paired browsers
+sign out browser -> Paired browsers
+sign out all -> Paired browsers
+remove browser -> Paired browsers
+unpair -> Paired browsers
+pair again -> Paired browsers | Troubleshooting
+include secret notes -> Secret notes in the browser
+secret notes in browser -> Secret notes in the browser
+can't connect -> Troubleshooting
+cannot connect -> Troubleshooting
+pin not working -> Troubleshooting
 
 # --- Widgets ---
 widget not working -> Troubleshooting widgets

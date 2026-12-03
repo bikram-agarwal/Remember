@@ -168,17 +168,19 @@ class SelectedNotesWidgetConfigActivity : ComponentActivity() {
         val glanceId = glanceIdFor(targetAppWidgetId)
         lifecycleScope.launch {
             if (glanceId != null) {
-                runCatching {
-                    updateAppWidgetState(this@SelectedNotesWidgetConfigActivity, glanceId) { prefs ->
-                        prefs[KEY_SELECTED_NOTES_FILTER_TYPE] = filterType.name
-                        prefs[KEY_SELECTED_NOTES_TAG] = tag
+                val _ =
+                    runCatching {
+                        updateAppWidgetState(this@SelectedNotesWidgetConfigActivity, glanceId) { prefs ->
+                            prefs[KEY_SELECTED_NOTES_FILTER_TYPE] = filterType.name
+                            prefs[KEY_SELECTED_NOTES_TAG] = tag
+                        }
+                        SelectedWidget().update(this@SelectedNotesWidgetConfigActivity, glanceId)
                     }
-                    SelectedWidget().update(this@SelectedNotesWidgetConfigActivity, glanceId)
+            }
+            val _ =
+                runCatching {
+                    SelectedWidget().updateAll(this@SelectedNotesWidgetConfigActivity)
                 }
-            }
-            runCatching {
-                SelectedWidget().updateAll(this@SelectedNotesWidgetConfigActivity)
-            }
             notesWidgetUpdater.refreshAll()
 
             val resultValue =

@@ -16,8 +16,8 @@ import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.RememberReservedTags
 import dev.bikram.remember.data.SortDir
 import dev.bikram.remember.data.SortKey
-import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.TagPalette
+import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.data.getActiveReminders
 import dev.bikram.remember.data.normalizeHex
@@ -25,6 +25,7 @@ import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.domain.checklist.ChecklistEditor
 import dev.bikram.remember.domain.checklist.EditableItem
+import dev.bikram.remember.ui.common.HeroFraming
 import dev.bikram.remember.ui.edit.DEFAULT_LIST_HEADER_SYMBOL
 import dev.bikram.remember.ui.edit.DEFAULT_NOTE_HEADER_SYMBOL
 import dev.bikram.remember.ui.edit.NoteIcon
@@ -42,6 +43,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.net.URLDecoder
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -147,12 +149,25 @@ data class WebNoteDto(
     val hasPicture: Boolean,
     /** Signed, expiring link to the note's picture, when it has one. */
     val heroUrl: String? = null,
+    /** Which part of the picture the phone shows as the cover; null is the plain centred crop. */
+    val heroFraming: WebHeroFramingDto? = null,
     val locked: Boolean,
     val icon: WebIconDto? = null,
     val tags: List<String>,
     val reminders: List<WebReminderDto>,
     val items: List<WebChecklistItemDto>,
     val attachments: List<WebAttachmentDto>,
+)
+
+/**
+ * The phone's cover framing, as it stores it ([HeroFraming]): the point of the picture (0..1 across and down) that sits at the
+ * centre of the cover, and how far in it is zoomed (1 = the whole 16:9 window filled, up to 8).
+ */
+@Serializable
+data class WebHeroFramingDto(
+    val x: Float,
+    val y: Float,
+    val zoom: Float,
 )
 
 @Serializable
@@ -181,6 +196,8 @@ data class WebNotesResponse(
     val accent: String? = null,
     /** The phone's "Use pure black dark theme" (see [webPureBlack]); the page applies it while it is in dark mode. */
     val pureBlack: Boolean = false,
+    /** The largest picture or file the browser may upload (bytes); the page checks it before sending anything. */
+    val maxUploadBytes: Long = WebCompanionApi.MAX_UPLOAD_BYTES,
     val serverTime: Long,
 )
 
@@ -272,6 +289,8 @@ class WebCompanionApi(
     private val rootCertificateProvider: suspend () -> String? = { null },
     /** The About window's version and links ([WebAboutDto]); null leaves the endpoint out. */
     private val aboutProvider: () -> WebAboutDto? = { null },
+    /** Where uploaded pictures and files go; null leaves uploading out (the routes answer 404). */
+    private val mediaStore: WebMediaStore? = null,
 ) {
     private val json =
         Json {
@@ -305,6 +324,32 @@ class WebCompanionApi(
         return sessions.any { session -> session.id == sessionId && !WebSessions.isExpired(session, now) }
     }
 
+    /**
+     * What the server does with a request's body, decided from its headers alone. Ordinary requests are small JSON and
+     * are read into memory. A picture or file upload may be far bigger, so it is the one kind written straight to a
+     * temporary file ([BodyPolicy.Spool]); and since that costs the phone real work, it is only accepted from a paired
+     * browser and only up to [MAX_UPLOAD_BYTES], before a byte of it is read.
+     */
+    fun bodyPolicy(request: HttpRequest): BodyPolicy {
+        if (!isUploadRoute(request)) return BodyPolicy.InMemory
+        if (sessionFor(request.bearerToken()) == null) return BodyPolicy.Refuse(HttpResponse.error(401, "Unauthorized"))
+        val length = request.header("content-length")?.toLongOrNull() ?: 0L
+        return when {
+            length <= 0L -> BodyPolicy.Refuse(HttpResponse.error(400, "Nothing was uploaded"))
+            length > MAX_UPLOAD_BYTES -> BodyPolicy.Refuse(HttpResponse.error(413, uploadTooLargeMessage()))
+            else -> BodyPolicy.Spool(MAX_UPLOAD_BYTES)
+        }
+    }
+
+    private fun uploadTooLargeMessage(): String = "That file is larger than ${MAX_UPLOAD_BYTES / (1024 * 1024)} MB"
+
+    /** `PUT /api/notes/{id}/hero` and `POST /api/notes/{id}/attachments`: the two routes whose body is a file. */
+    private fun isUploadRoute(request: HttpRequest): Boolean {
+        val segments = request.path.removePrefix("/").split('/')
+        if (segments.size != 4 || segments[0] != "api" || segments[1] != "notes" || segments[2].toLongOrNull() == null) return false
+        return (request.method == "PUT" && segments[3] == "hero") || (request.method == "POST" && segments[3] == "attachments")
+    }
+
     /** Remembers that this browser is in use, at most once a minute (it is what the paired-browsers list shows). */
     private suspend fun recordActivity(session: WebSession) {
         val now = clock()
@@ -318,7 +363,9 @@ class WebCompanionApi(
                 last
             }
         }
-        if (due) runCatching { sessionStore.touch(session.id, now) }
+        if (due) {
+            val _ = runCatching { sessionStore.touch(session.id, now) }
+        }
     }
 
     suspend fun handle(request: HttpRequest): HttpResponse {
@@ -635,7 +682,11 @@ class WebCompanionApi(
      * keeps the browser from re-implementing the palette and the hash.
      */
     private suspend fun resolveTagColors(names: Collection<String>): Map<String, String> {
-        val stored = noteRepository.tagRepository?.observeTagColorMap()?.first().orEmpty()
+        val stored =
+            noteRepository.tagRepository
+                ?.observeTagColorMap()
+                ?.first()
+                .orEmpty()
         return names.distinct().associateWith { name ->
             val key = normalizeTagName(name)
             stored[key]?.let(::normalizeHex) ?: "#%06X".format(TagPalette.defaultFor(key).toArgb() and 0xFFFFFF)
@@ -744,8 +795,7 @@ class WebCompanionApi(
                 .filter { noteWithItems -> isNoteAccessible(noteWithItems.note, includeSecret) }
         val ids = notes.map { noteWithItems -> noteWithItems.note.id }
 
-        fun idsWhere(predicate: (NoteEntity) -> Boolean): List<Long> =
-            notes.filter { noteWithItems -> predicate(noteWithItems.note) }.map { noteWithItems -> noteWithItems.note.id }
+        fun idsWhere(predicate: (NoteEntity) -> Boolean): List<Long> = notes.filter { noteWithItems -> predicate(noteWithItems.note) }.map { noteWithItems -> noteWithItems.note.id }
 
         val changed: Collection<Long>
         val undo: WebBatchRequest?
@@ -845,6 +895,10 @@ class WebCompanionApi(
         }
 
         val action = segments[1]
+        when (action) {
+            "hero" -> return handleHero(request, existing)
+            "attachments" -> return handleAttachments(request, existing, segments.getOrNull(2))
+        }
         if (request.method != "POST") return HttpResponse.error(405, "Method not allowed")
 
         return when (action) {
@@ -979,6 +1033,95 @@ class WebCompanionApi(
         }
         val updated = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
         return HttpResponse.json(json.encodeToString(updated.toDto(mediaSigner::sign)))
+    }
+
+    /** `PUT` sets (or replaces) the note's cover picture from the request body; `DELETE` takes it off. The answer is the note. */
+    private suspend fun handleHero(
+        request: HttpRequest,
+        existing: NoteWithItems,
+    ): HttpResponse {
+        val noteId = existing.note.id
+        return when (request.method) {
+            "PUT" -> {
+                readOnlyRefusal(existing)?.let { refusal -> return refusal }
+                val store = mediaStore ?: return HttpResponse.error(404, "Endpoint not found")
+                val upload = request.bodyFile ?: return HttpResponse.error(400, "Nothing was uploaded")
+                if (!store.isPicture(upload)) return HttpResponse.error(415, "That isn't a picture the phone can read")
+                val stored =
+                    store.saveHero(upload, uploadMimeType(request))
+                        ?: return HttpResponse.error(500, "The phone couldn't save the picture")
+                // A different picture needs its own crop, so the old one's framing is dropped (the browser has no framing yet).
+                noteRepository.updatePictureUri(noteId, stored, keepFraming = false)
+                noteResponse(noteId)
+            }
+            "DELETE" -> {
+                readOnlyRefusal(existing)?.let { refusal -> return refusal }
+                if (!existing.note.pictureUri.isNullOrBlank()) noteRepository.updatePictureUri(noteId, null)
+                noteResponse(noteId)
+            }
+            else -> HttpResponse.error(405, "Method not allowed")
+        }
+    }
+
+    /** `POST .../attachments` adds the request body as a file (named by `X-File-Name`); `DELETE .../attachments/{id}` removes one. */
+    private suspend fun handleAttachments(
+        request: HttpRequest,
+        existing: NoteWithItems,
+        attachmentSegment: String?,
+    ): HttpResponse {
+        val noteId = existing.note.id
+        return when {
+            request.method == "POST" && attachmentSegment == null -> {
+                readOnlyRefusal(existing)?.let { refusal -> return refusal }
+                val store = mediaStore ?: return HttpResponse.error(404, "Endpoint not found")
+                val upload = request.bodyFile ?: return HttpResponse.error(400, "Nothing was uploaded")
+                val saved =
+                    store.saveAttachment(noteId, upload, uploadFileName(request), uploadMimeType(request))
+                        ?: return HttpResponse.error(500, "The phone couldn't save the file")
+                noteRepository.addAttachment(noteId, saved.uriString, saved.displayName, saved.mimeType)
+                noteResponse(noteId, statusCode = 201)
+            }
+            request.method == "DELETE" && attachmentSegment != null -> {
+                val attachmentId = attachmentSegment.toLongOrNull() ?: return HttpResponse.error(400, "Invalid attachment id")
+                // Only this note's own attachments: an id from another note must not be removable through this one.
+                if (existing.attachments.none { attachment -> attachment.id == attachmentId }) {
+                    return HttpResponse.error(404, "Attachment not found")
+                }
+                readOnlyRefusal(existing)?.let { refusal -> return refusal }
+                noteRepository.removeAttachment(attachmentId)
+                noteResponse(noteId)
+            }
+            else -> HttpResponse.error(405, "Method not allowed")
+        }
+    }
+
+    private suspend fun noteResponse(
+        noteId: Long,
+        statusCode: Int = 200,
+    ): HttpResponse {
+        val note = noteRepository.get(noteId) ?: return HttpResponse.error(404, "Note not found")
+        return HttpResponse.json(json.encodeToString(note.toDto(mediaSigner::sign)), statusCode = statusCode)
+    }
+
+    /** The upload's declared type, if it is a plain `type/subtype` (it is only used to label the file when it is served back). */
+    private fun uploadMimeType(request: HttpRequest): String? =
+        request
+            .header("content-type")
+            ?.substringBefore(';')
+            ?.trim()
+            ?.lowercase(Locale.ROOT)
+            ?.takeIf { type -> type.length <= 100 && UPLOAD_MIME_PATTERN.matches(type) && type != "application/octet-stream" }
+
+    /** The file's name from `X-File-Name` (percent-encoded by the page), with anything path-like or unprintable removed. */
+    private fun uploadFileName(request: HttpRequest): String {
+        val decoded =
+            runCatching { URLDecoder.decode(request.header("x-file-name").orEmpty().replace("+", "%2B"), "UTF-8") }.getOrDefault("")
+        return decoded
+            .filter { char -> !char.isISOControl() && char != '/' && char != '\\' }
+            .trim()
+            .trimStart('.')
+            .take(MAX_UPLOAD_NAME_CHARS)
+            .ifBlank { "attachment" }
     }
 
     private suspend fun handleHeroMedia(noteId: Long): HttpResponse {
@@ -1118,6 +1261,12 @@ class WebCompanionApi(
         /** Same ceiling the phone's own rich-text paste uses (MarkdownPasteClipboard). */
         private const val MAX_PASTED_HTML_CHARS = 2_000_000
 
+        /** The largest picture or attached file taken from the browser. The phone has no limit of its own; this keeps one upload from filling it. */
+        const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
+
+        private const val MAX_UPLOAD_NAME_CHARS = 120
+        private val UPLOAD_MIME_PATTERN = Regex("[a-z0-9][a-z0-9._+-]*/[a-z0-9][a-z0-9._+-]*")
+
         /**
          * Secret notes (visibility = SECRET) show in the browser only when the user turned that on. The old
          * per-note `locked` flag - no screen can set it any more, but older data and backups still carry it -
@@ -1151,11 +1300,9 @@ private fun NoteReminder.toDto(): WebReminderDto = WebReminderDto(reminderAt = r
 
 private fun WebReminderDto.toReminder(): NoteReminder = NoteReminder(reminderAt = reminderAt, recurrence = recurrence, originalReminderAt = originalReminderAt)
 
-private fun NoteCompletionSnapshot.toDto(): WebCompletionSnapshotDto =
-    WebCompletionSnapshotDto(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toDto() })
+private fun NoteCompletionSnapshot.toDto(): WebCompletionSnapshotDto = WebCompletionSnapshotDto(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toDto() })
 
-private fun WebCompletionSnapshotDto.toSnapshot(): NoteCompletionSnapshot =
-    NoteCompletionSnapshot(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toReminder() })
+private fun WebCompletionSnapshotDto.toSnapshot(): NoteCompletionSnapshot = NoteCompletionSnapshot(reminderAt = reminderAt, recurrence = recurrence, reminders = reminders.map { reminder -> reminder.toReminder() })
 
 private fun ChecklistItemEntity.toEditable(): EditableItem =
     EditableItem(
@@ -1201,7 +1348,19 @@ private fun NoteWithItems.toDto(signUrl: (String) -> String): WebNoteDto {
         importance = note.importance.name,
         visibility = note.visibility.name,
         hasPicture = !note.pictureUri.isNullOrBlank(),
-        heroUrl = if (note.pictureUri.isNullOrBlank()) null else signUrl("/api/media/hero/${note.id}"),
+        // `v` only changes when the picture does (a replaced hero keeps its path, and the browser caches that for a while).
+        heroUrl =
+            if (note.pictureUri.isNullOrBlank()) {
+                null
+            } else {
+                signUrl("/api/media/hero/${note.id}") + "&v=" + Integer.toHexString(note.pictureUri.hashCode())
+            },
+        heroFraming =
+            if (note.pictureUri.isNullOrBlank()) {
+                null
+            } else {
+                HeroFraming.fromJsonString(note.pictureHeroFraming)?.let { WebHeroFramingDto(it.focalX, it.focalY, it.zoom) }
+            },
         locked = note.locked,
         icon = note.toIconDto(),
         tags = RememberReservedTags.userVisibleTags(note.tags),

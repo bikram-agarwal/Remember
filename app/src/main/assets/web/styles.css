@@ -1008,11 +1008,11 @@ a.btn svg {
   text-decoration: line-through;
 }
 
-.note-hero {
-  width: 100%;
+/* The strip of cover at the top of a card: the same 16:9 window, but never taller than 150px. */
+.note-card .note-hero {
   max-height: 150px;
-  object-fit: cover;
-  display: block;
+  border-radius: 0;
+  background: none;
 }
 
 .note-card-content {
@@ -1778,11 +1778,26 @@ a.btn svg {
   margin-top: 6px;
 }
 
-.viewer-hero {
+/* A cover picture, drawn the way the phone draws it (placeHero in app.js): a 16:9 window onto the picture. With no
+   framing the picture just fills it, centred; with the phone's framing the script moves and zooms the picture. */
+.hero-frame {
+  position: relative;
+  display: block;
   width: 100%;
-  max-height: 240px;
-  object-fit: cover;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
   border-radius: var(--radius-md);
+  background: var(--surface-container);
+}
+
+.hero-frame img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
 }
 
 .viewer-title {
@@ -1856,6 +1871,156 @@ a.btn svg {
   color: var(--text);
   text-decoration: none;
   font-size: 13px;
+}
+
+/* The cover picture, in the viewer and in the editor alike; a click opens it full size. */
+.hero-open {
+  flex: none;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+
+.hero-open:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Add-photo button: the bottom-right corner of the text box (clear of its resize grip), or of the checklist's button row. */
+.editor-content {
+  position: relative;
+}
+
+.add-photo-btn {
+  position: absolute;
+  right: 22px;
+  bottom: 10px;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--tonal-bg);
+  color: var(--tonal-text);
+  cursor: pointer;
+}
+
+.add-photo-btn:hover {
+  background: color-mix(in srgb, var(--tonal-bg) 78%, var(--primary));
+}
+
+.add-photo-btn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Typing never runs under the button. */
+.editor-content.has-photo-btn .live-editor,
+.editor-content.has-photo-btn .editor-textarea {
+  padding-bottom: 58px;
+}
+
+.editor-content.is-list .add-photo-btn {
+  right: 0;
+  bottom: 0;
+}
+
+.editor-content.is-list.has-photo-btn .list-tools {
+  min-height: 40px;
+  padding-right: 48px;
+}
+
+/* A cover picture at full size. The window is just the picture and its buttons; the dark page behind it is the frame.
+   Above the viewer / editor it opens over, and must stay below .editor-modal. */
+.photo-backdrop {
+  z-index: 110;
+  background: rgb(0 0 0 / 90%);
+}
+
+.photo-modal {
+  width: auto;
+  max-width: calc(100vw - 40px);
+  max-height: none;
+  align-items: center;
+  gap: 16px;
+  background: transparent;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.photo-image {
+  display: block;
+  max-width: calc(100vw - 40px);
+  max-height: calc(100vh - 120px);
+  object-fit: contain;
+  border-radius: var(--radius-md);
+}
+
+.photo-actions {
+  display: flex;
+  gap: 12px;
+}
+
+.photo-close {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  width: 40px;
+  height: 40px;
+  background: rgb(255 255 255 / 14%);
+  color: #fff;
+}
+
+.photo-close:hover {
+  background: rgb(255 255 255 / 26%);
+  color: #fff;
+}
+
+.photo-close svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--surface-container-high);
+}
+
+.attachment-chip .attachment-link {
+  background: transparent;
+  padding-right: 4px;
+}
+
+.attachment-chip.pending .attachment-link {
+  font-style: italic;
+}
+
+.chip-x {
+  width: 26px;
+  height: 26px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chip-x:hover {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
 }
 
 .editor-footer {

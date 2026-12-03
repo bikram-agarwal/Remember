@@ -17,6 +17,7 @@ import java.io.BufferedOutputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -45,6 +46,11 @@ data class HttpRequest(
     val body: ByteArray,
     /** The address the connection really came from (through the HTTPS relay too), or "" where unknown. */
     val peerAddress: String = "",
+    /**
+     * Set instead of [body] when the request's [BodyPolicy] was [BodyPolicy.Spool]: the body as a temporary file, which
+     * the server deletes once the request has been answered.
+     */
+    val bodyFile: File? = null,
 ) {
     fun bodyText(): String = body.toString(StandardCharsets.UTF_8)
 
@@ -128,6 +134,30 @@ data class HttpResponse(
     }
 }
 
+/** Thrown from reading a request whose [BodyPolicy] is [BodyPolicy.Refuse]. */
+private class RefusedBodyException(
+    val response: HttpResponse,
+) : RuntimeException()
+
+/**
+ * What to do with a request's body, decided from the request line and headers alone (the body is not read yet), so a
+ * request that will be turned away never has its body read.
+ */
+sealed interface BodyPolicy {
+    /** Read it into [HttpRequest.body]; anything over the server's ordinary limit (2 MB) is answered 413. */
+    data object InMemory : BodyPolicy
+
+    /** Write it to a temporary file of at most [maxBytes] and hand that over as [HttpRequest.bodyFile] (for uploads). */
+    data class Spool(
+        val maxBytes: Long,
+    ) : BodyPolicy
+
+    /** Answer with [response] without reading the body. */
+    data class Refuse(
+        val response: HttpResponse,
+    ) : BodyPolicy
+}
+
 /**
  * Lightweight, zero-dependency HTTP/1.1 + RFC 6455 WebSocket server for the local network (see [isLocalNetworkAddress]),
  * optionally over TLS (see [TlsServer]).
@@ -143,6 +173,10 @@ class LocalHttpServer(
     private val port: Int,
     private val handleHttp: suspend (HttpRequest) -> HttpResponse,
     private val authorizeWebSocket: (HttpRequest) -> Boolean,
+    /** Asked for every request, with only its line and headers filled in. */
+    private val bodyPolicy: (HttpRequest) -> BodyPolicy = { BodyPolicy.InMemory },
+    /** Where [BodyPolicy.Spool] bodies are written; the system's temporary folder when null. */
+    private val spoolDirectory: File? = null,
     private val onClientCountChanged: (Int) -> Unit = {},
     /** Who may connect at all. Anyone else is dropped without a word, before a byte of their request is read. */
     private val acceptsPeer: (InetAddress?) -> Boolean = ::isLocalNetworkAddress,
@@ -189,7 +223,7 @@ class LocalHttpServer(
                 try {
                     openTlsListener(tls.sslContext)
                 } catch (error: Exception) {
-                    runCatching { publicSocket.close() }
+                    val _ = runCatching { publicSocket.close() }
                     throw error
                 }
             }
@@ -208,7 +242,9 @@ class LocalHttpServer(
             serverScope.launch {
                 acceptLoop(publicSocket) { clientSocket ->
                     when {
-                        !acceptsPeer(clientSocket.inetAddress) -> runCatching { clientSocket.close() }
+                        !acceptsPeer(clientSocket.inetAddress) -> {
+                            val _ = runCatching { clientSocket.close() }
+                        }
                         tlsPort == null -> serverScope.launch { handleClientSocket(clientSocket) }
                         else -> serverScope.launch { routeConnectionToTlsPort(clientSocket, tlsPort) }
                     }
@@ -239,11 +275,11 @@ class LocalHttpServer(
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
-        runCatching { serverSocket?.close() }
+        val _ = runCatching { serverSocket?.close() }
         serverSocket = null
-        runCatching { tlsSocket?.close() }
+        val _ = runCatching { tlsSocket?.close() }
         tlsSocket = null
-        relayedSockets.toList().forEach { socket -> runCatching { socket.close() } }
+        relayedSockets.toList().forEach { socket -> val _ = runCatching { socket.close() } }
         relayedSockets.clear()
         val clientsSnapshot = webSocketClients.toList()
         webSocketClients.clear()
@@ -305,7 +341,7 @@ class LocalHttpServer(
         } catch (_: Exception) {
             // The client went away, or said something that was neither TLS nor HTTP.
         } finally {
-            runCatching { client.close() }
+            val _ = runCatching { client.close() }
             relayedSockets.remove(client)
         }
     }
@@ -335,15 +371,15 @@ class LocalHttpServer(
                 val linger =
                     launch {
                         delay(RELAY_LINGER_MS)
-                        runCatching { client.close() }
-                        runCatching { tlsSide.close() }
+                        val _ = runCatching { client.close() }
+                        val _ = runCatching { tlsSide.close() }
                     }
                 upstream.join()
                 linger.cancel()
             }
         } finally {
             relayPeers.remove(relayPort)
-            runCatching { tlsSide.close() }
+            val _ = runCatching { tlsSide.close() }
             relayedSockets.remove(tlsSide)
         }
     }
@@ -373,10 +409,10 @@ class LocalHttpServer(
                 output.write(buffer, 0, count)
                 output.flush()
             }
-            runCatching { to.shutdownOutput() }
+            val _ = runCatching { to.shutdownOutput() }
         } catch (_: IOException) {
-            runCatching { from.close() }
-            runCatching { to.close() }
+            val _ = runCatching { from.close() }
+            val _ = runCatching { to.close() }
         }
     }
 
@@ -413,20 +449,21 @@ class LocalHttpServer(
                 extraHeaders = mapOf("Location" to location, "Cache-Control" to "no-store"),
             ),
         )
-        runCatching { client.shutdownOutput() }
+        val _ = runCatching { client.shutdownOutput() }
         // Linger: read whatever the browser is still sending until it hangs up. Closing with its request unread would
         // turn into a connection reset, which can swallow the answer we just wrote.
-        runCatching {
-            client.soTimeout = REDIRECT_LINGER_MS
-            val rest = client.getInputStream()
-            val sink = ByteArray(1_024)
-            var drained = 0
-            while (drained < MAX_REDIRECT_DRAIN_BYTES) {
-                val count = rest.read(sink)
-                if (count < 0) break
-                drained += count
+        val _ =
+            runCatching {
+                client.soTimeout = REDIRECT_LINGER_MS
+                val rest = client.getInputStream()
+                val sink = ByteArray(1_024)
+                var drained = 0
+                while (drained < MAX_REDIRECT_DRAIN_BYTES) {
+                    val count = rest.read(sink)
+                    if (count < 0) break
+                    drained += count
+                }
             }
-        }
     }
 
     /** The path and query of a request target (also from an absolute-form one), or "/" if it isn't plain printable ASCII. */
@@ -450,6 +487,10 @@ class LocalHttpServer(
                 (
                     try {
                         readHttpRequest(input)
+                    } catch (refused: RefusedBodyException) {
+                        // Turned away on its headers alone, before its body was read.
+                        writeHttpResponse(output, refused.response)
+                        return
                     } catch (error: IllegalArgumentException) {
                         // Oversize body, over-long header line or a malformed %-escape: answer instead of
                         // silently dropping the connection (the browser would just see a network error).
@@ -473,6 +514,8 @@ class LocalHttpServer(
                         HttpResponse.error(400, throwable.message ?: "Bad request")
                     } catch (_: Exception) {
                         HttpResponse.error(500, "Internal server error")
+                    } finally {
+                        request.bodyFile?.let { spooled -> val _ = runCatching { spooled.delete() } }
                     }
                 }
             writeHttpResponse(output, response)
@@ -480,7 +523,7 @@ class LocalHttpServer(
             // Client disconnected or malformed request.
         } finally {
             if (!handedOffToWebSocket) {
-                runCatching { socket.close() }
+                val _ = runCatching { socket.close() }
             }
         }
     }
@@ -610,24 +653,67 @@ class LocalHttpServer(
             }
         }
 
-        val contentLength = headers["content-length"]?.toIntOrNull()?.coerceAtLeast(0) ?: 0
-        if (contentLength > MAX_HTTP_BODY_BYTES) {
-            throw IllegalArgumentException(PAYLOAD_TOO_LARGE_MESSAGE)
+        // A Long, so an absurd length is "too large" rather than unparseable (and so read as no body at all).
+        val contentLength = headers["content-length"]?.toLongOrNull()?.coerceAtLeast(0) ?: 0L
+        val head =
+            HttpRequest(
+                method = method,
+                path = rawPath,
+                queryParams = queryParams,
+                headers = headers,
+                body = ByteArray(0),
+            )
+        return readBody(input, head, contentLength)
+    }
+
+    /**
+     * Reads the body the way the route's [BodyPolicy] says, having looked only at the headers: turned away unread,
+     * streamed to a file, or held in memory.
+     */
+    private fun readBody(
+        input: BufferedInputStream,
+        head: HttpRequest,
+        contentLength: Long,
+    ): HttpRequest {
+        val policy = bodyPolicy(head)
+        if (policy is BodyPolicy.Refuse) throw RefusedBodyException(policy.response)
+        val limit = if (policy is BodyPolicy.Spool) policy.maxBytes else MAX_HTTP_BODY_BYTES.toLong()
+        if (contentLength > limit) throw IllegalArgumentException(PAYLOAD_TOO_LARGE_MESSAGE)
+        if (policy is BodyPolicy.Spool) {
+            return head.copy(bodyFile = if (contentLength > 0) spoolBody(input, contentLength) else null)
         }
         val body =
             if (contentLength > 0) {
-                ByteArray(contentLength).also { readExactBytes(input, it) }
+                ByteArray(contentLength.toInt()).also { readExactBytes(input, it) }
             } else {
                 ByteArray(0)
             }
+        return head.copy(body = body)
+    }
 
-        return HttpRequest(
-            method = method,
-            path = rawPath,
-            queryParams = queryParams,
-            headers = headers,
-            body = body,
-        )
+    /** Copies exactly [length] bytes of the request body into a new temporary file; nothing is left behind on failure. */
+    private fun spoolBody(
+        input: InputStream,
+        length: Long,
+    ): File {
+        spoolDirectory?.mkdirs()
+        val file = File.createTempFile("upload-", ".part", spoolDirectory)
+        try {
+            file.outputStream().use { output ->
+                val buffer = ByteArray(SPOOL_BUFFER_BYTES)
+                var remaining = length
+                while (remaining > 0) {
+                    val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (count < 0) throw EOFException("Unexpected end of stream")
+                    output.write(buffer, 0, count)
+                    remaining -= count
+                }
+            }
+            return file
+        } catch (error: Throwable) {
+            val _ = runCatching { file.delete() }
+            throw error
+        }
     }
 
     private fun writeHttpResponse(
@@ -714,7 +800,7 @@ class LocalHttpServer(
 
         fun closeQuietly() {
             if (closed.compareAndSet(false, true)) {
-                runCatching { socket.close() }
+                val _ = runCatching { socket.close() }
             }
         }
     }
@@ -732,6 +818,7 @@ class LocalHttpServer(
         private const val MAX_REDIRECT_PATH_CHARS = 2_048
         private val LOOPBACK_ADDRESS: InetAddress = InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1))
         private const val MAX_HTTP_BODY_BYTES = 2 * 1024 * 1024
+        private const val SPOOL_BUFFER_BYTES = 64 * 1024
         private const val PAYLOAD_TOO_LARGE_MESSAGE = "Payload too large"
         private const val MAX_WS_PAYLOAD_BYTES = 64 * 1024
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"

@@ -500,13 +500,23 @@ To connect:
 
 Remember supports both HTTP and HTTPS connections. HTTPS is default & recommended because it encrypts communication between devices.
 
+Device pairing is off until you turn it on, and nothing goes through the internet: your phone serves the page, and your notes stay on your phone. Other ways to start and stop it:
+- The **Device pairing** tile in Quick Settings.
+- The notification Remember shows while it's running. It has **Stop**, **Share URL**, and **Share PIN** buttons.
+
+If you leave it on, Remember turns it back on the next time the app starts or opens, for example after a restart. On newer Android versions, Remember may ask to allow local network access. Allow it, or other devices can't reach your phone.
+
+**The Pairing PIN works once.** After a browser connects, Remember makes a new PIN. To get a new one at any time, use the refresh button next to the PIN. After five wrong PINs in a row, the PIN is locked for 30 seconds, and for longer with each further wrong try (up to five minutes).
+
+The address uses port 8765 unless you change it: use the edit button next to the **Browser address**.
+
 ### Connect with a QR code
 
 Instead of typing the Pairing PIN, you can scan a QR code. There are two ways, depending on which device shows the code.
 
 **Scan your phone's code with the other device**
 
-1. In Remember, open Settings → Device pairing and tap the QR code button next to the **Browser address**.
+1. In Remember, open Settings → Device pairing and tap the QR code button next to the **Browser address** (or next to the **Pairing PIN**, when the address is too long to share its row).
 2. Scan the code with the other device's camera and open the link it finds.
 3. The Browser address opens and signs in with the Pairing PIN automatically.
 
@@ -520,6 +530,60 @@ Instead of typing the Pairing PIN, you can scan a QR code. There are two ways, d
 The browser's QR code expires after two minutes, and the page replaces it with a new one by itself. If your camera app only shows the link as text and won't open it, enter the Pairing PIN instead.
 
 A QR code doesn't remove your browser's certificate warning. If the connection uses HTTPS, see **HTTP vs. HTTPS** below.
+
+### Using Remember in the browser
+
+The browser page is a window onto your phone's notes. Your phone keeps the notes and runs the reminders, so a change made in the browser is saved on your phone right away, and a change made on your phone shows up in the browser at once.
+
+**Find notes**
+- Choose **Notes**, **Archive**, or **Trash** in the sidebar.
+- Search with the box at the top. Press `/` to jump to it.
+- Filter by **Pinned**, **Starred**, **Has reminder**, **Has picture**, **Has attachment**, type (All, Notes, Lists), and tags. A note must match every filter and tag you turn on.
+- Group by date, tag, type, or importance, and sort by reminder, last modified, created, alphabetical, or importance, in either direction.
+
+**Open and change notes**
+- Click a note to read it. Click a task in a note, or an item in a checklist, to tick it off.
+- **Done**, **Pin**, **Star**, **Archive**, **Move to trash**, **Restore**, **Delete forever**, and **Snooze 15m** are in the note. After most actions, an **Undo** button appears on the message at the bottom.
+- Select several notes with the checkbox on each card (or press `Ctrl`/`Cmd` + `A` to select all) and use the bar at the top to act on all of them.
+- Archived and trashed notes can be read but not edited. Use **Unarchive** or **Restore** first, like on your phone.
+
+**Write and edit**
+- Press `n` for a new note or `l` for a new checklist, or use **+ Note** and **+ List**. Press `e` to edit the note you're reading.
+- Notes use a Markdown live preview. Switch to the **Markdown** tab to see the plain text. The formatting bar and `Ctrl`/`Cmd` + `B`, `I`, `U`, and `K` work as you'd expect. Text pasted from a web page keeps its formatting.
+- Checklists support moving items up and down, one level of indenting, **Check all** and **Uncheck all**, and a **Details** field for each item.
+- Set up to three reminders per note. Each can repeat hourly, daily, weekly, monthly, or yearly. A repeat pattern you made on your phone, such as *the last Friday of every month*, shows as **Custom — edit on phone** and is kept as it is.
+- Set the note's importance, visibility, and tags.
+- Press `Ctrl`/`Cmd` + `S` to save. If you close the editor with unsaved changes, the page asks first. If the note changed on your phone while you were editing, it asks whether to overwrite the phone's version.
+
+**Pictures and attachments**
+- Choose the picture button in the corner of the text box to add a cover picture. Click a cover to see it full size, with **Replace** and **Delete** buttons.
+- Choose **+ Attach file** to attach files. A picture or file can be up to 25 MB.
+- In the editor, a picture or file you add or remove is applied when you choose **Save**. In a note you're only reading, it's applied right away.
+- The browser shows a cover the way your phone frames it. Replacing a cover in the browser resets that framing; reposition it on your phone if you want it framed differently.
+
+**Phone only**
+- Note icons, notification actions, and cover framing can be changed only in Remember on your phone. Editing a note in the browser leaves them as they are.
+- Secret notes are hidden from the browser unless you allow them. See **Secret notes in the browser**.
+
+**Look and feel**
+- The page follows your phone's accent color and its pure-black dark theme. Use the sun and moon buttons in the sidebar to switch between light and dark.
+- Click **by Bikram Agarwal** at the bottom of the sidebar to open About, with the version and links.
+
+### Paired browsers
+
+Every browser you pair gets its own sign-in, so you can remove one without affecting the others.
+
+To see them, open Settings → Device pairing → **Browser sessions**. Each shows its name, such as *Edge on Windows*, and when it was last used. Tap the sign-out button next to one, or **Sign out all**. A signed-out browser needs a new Pairing PIN (or QR code) to connect again.
+
+In the browser, **Sign out** in the sidebar does the same for that browser.
+
+A browser stays paired when you close its tab. One that hasn't been used for 30 days is signed out automatically, and Remember keeps at most 20 paired browsers (the one used least recently is removed first). Remember keeps only a scrambled copy of each browser's sign-in, so the list can't be used to get in.
+
+### Secret notes in the browser
+
+Notes with **Secret** visibility are hidden from the browser by default. To show them, turn on **Include secret notes** in Settings → Device pairing. If you use app lock, Remember asks you to unlock first.
+
+While **Secure connection (HTTPS)** is off, the setting warns you that secret notes are visible over a connection that isn't encrypted. Turn HTTPS on to protect them.
 
 ### HTTP vs. HTTPS
 
@@ -590,7 +654,7 @@ Browsers block desktop notifications over unencrypted HTTP. On an HTTPS connecti
 2. When the tab is in the background or behind other windows, due and overdue reminders trigger persistent desktop notifications. Click a notification to open the note (or the Overdue section).
 
 - **Action buttons:** If you installed Remember's root certificate (see *Install the certificate to avoid warnings* above), notifications include **Done** and **Snooze** buttons that work even if you close the tab afterward. Otherwise, notifications have no buttons and simply open the note when clicked.
-- **Good to know:** Keep the tab open to receive new alerts. Closing the tab severs the device pairing too.
+- **Good to know:** Keep the page open in a tab to receive new alerts. Closing the tab stops them, but the browser stays paired. Only a notification that's already on your screen keeps working after you close the tab.
 
 ### Troubleshooting
 
@@ -614,11 +678,32 @@ Restarting the browser may also help.
 
 If Remember generates a new root certificate (e.g. if you clear Remember's data or reinstall it) or server certificate, you may need to download and install the updated root certificate and verify the new server fingerprint.
 
+**I can't open the Browser address.**
+
+Check that both devices are on the same Wi-Fi or network, that **Access from other devices** is on, and that you allowed local network access if Android asked. Some guest and public Wi-Fi networks don't let devices reach each other, so try your home network. If you changed the port, use the new address shown in Remember.
+
+**The Pairing PIN doesn't work.**
+
+The PIN works once, so one that a browser already used is no longer valid. Use the PIN currently shown in Settings → Device pairing, or scan a QR code instead. After several wrong tries the PIN is locked for a while: wait, then try again.
+
+**The browser asks me to pair again.**
+
+The browser was signed out from Remember's **Browser sessions**, or it hadn't been used for 30 days. Pair it again with the current PIN or a QR code.
+
+**A picture or file won't upload.**
+
+Each picture or file can be up to 25 MB. The page tells you when one is too large.
+
+**The browser asks whether to overwrite the phone's version.**
+
+The note changed on your phone while you were editing it in the browser. Choose OK to replace the phone's version with yours, or Cancel to leave the phone's version as it is.
+
 ### Good to know
 
 - The root certificate is limited to private network addresses such as `192.168.x.x`. It can't vouch for public websites. Install it only on devices you own, and remove it if you don't want to use Device pairing.
 - The key that signs the certificates stays on your phone, in the phone's secure storage where available.
 - If you reinstall Remember or clear its data, it creates a new root certificate, and you need to install the new one.
+- Paired browsers and the Pairing PIN belong to this phone. They aren't part of backups, so after restoring on a new phone you pair your browsers again.
 
 ## Offline flavor
 

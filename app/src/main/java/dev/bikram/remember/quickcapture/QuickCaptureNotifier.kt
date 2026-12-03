@@ -82,7 +82,7 @@ object QuickCaptureNotifier {
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .build()
-        runCatching { manager.notify(NOTIFICATION_ID, notification) }
+        val _ = runCatching { manager.notify(NOTIFICATION_ID, notification) }
     }
 
     fun hide(context: Context) {

@@ -119,7 +119,7 @@ private class ExpressiveOverscrollEffect(
         performFling: suspend (Velocity) -> Velocity,
     ) {
         // Let the scrollable consume the fling against its own edges.
-        performFling(velocity)
+        val _ = performFling(velocity)
         // Settle any remaining stretch with the M3 Expressive spatial spring.
         if (offsetState.floatValue != 0f) {
             val releaseAnim = Animatable(offsetState.floatValue)

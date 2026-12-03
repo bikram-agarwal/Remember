@@ -170,33 +170,34 @@ class WebCompanionController
                 val scheme = if (secure) "https" else "http"
                 val preferred = mutableListOf<String>()
                 val fallback = mutableListOf<String>()
-                runCatching {
-                    val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
-                    while (interfaces.hasMoreElements()) {
-                        val networkInterface = interfaces.nextElement()
-                        if (!networkInterface.isUp || networkInterface.isLoopback || networkInterface.isVirtual) {
-                            continue
-                        }
-                        val interfaceName = networkInterface.name.orEmpty().lowercase()
-                        val isPreferredInterface =
-                            interfaceName.startsWith("wlan") ||
-                                interfaceName.startsWith("eth") ||
-                                interfaceName.startsWith("ap")
-                        val addresses = networkInterface.inetAddresses
-                        while (addresses.hasMoreElements()) {
-                            val address = addresses.nextElement()
-                            if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
-                                val hostAddress = address.hostAddress ?: continue
-                                val url = "$scheme://$hostAddress:$port"
-                                if (isPreferredInterface) {
-                                    preferred.add(url)
-                                } else {
-                                    fallback.add(url)
+                val _ =
+                    runCatching {
+                        val interfaces = NetworkInterface.getNetworkInterfaces() ?: return@runCatching
+                        while (interfaces.hasMoreElements()) {
+                            val networkInterface = interfaces.nextElement()
+                            if (!networkInterface.isUp || networkInterface.isLoopback || networkInterface.isVirtual) {
+                                continue
+                            }
+                            val interfaceName = networkInterface.name.orEmpty().lowercase()
+                            val isPreferredInterface =
+                                interfaceName.startsWith("wlan") ||
+                                    interfaceName.startsWith("eth") ||
+                                    interfaceName.startsWith("ap")
+                            val addresses = networkInterface.inetAddresses
+                            while (addresses.hasMoreElements()) {
+                                val address = addresses.nextElement()
+                                if (address is Inet4Address && !address.isLoopbackAddress && !address.isLinkLocalAddress) {
+                                    val hostAddress = address.hostAddress ?: continue
+                                    val url = "$scheme://$hostAddress:$port"
+                                    if (isPreferredInterface) {
+                                        preferred.add(url)
+                                    } else {
+                                        fallback.add(url)
+                                    }
                                 }
                             }
                         }
                     }
-                }
                 return (preferred + fallback).distinct()
             }
         }

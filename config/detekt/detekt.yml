@@ -2,9 +2,6 @@ config:
   validation: true
   warningsAsErrors: false
 
-processors:
-  active: true
-
 console-reports:
   active: true
 
@@ -90,6 +87,9 @@ style:
   MaxLineLength:
     active: false
   ReturnCount:
+    active: false
+  # Its fix (a raw string) can't hold \r\n without literal CRLF line endings, so it only makes the raw-HTTP tests harder to read.
+  StringShouldBeRawString:
     active: false
   UnusedPrivateClass:
     active: true

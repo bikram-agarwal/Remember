@@ -73,6 +73,7 @@ Every manual or scheduled backup is a ZIP file containing `notes.json` and `sett
 - Notification display state
 - Cached or temporary files
 - Google Tasks sync metadata
+- Device pairing: paired browsers, the Pairing PIN, and certificates belong to the phone they were made on
 
 ### File Format
 

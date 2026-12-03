@@ -84,7 +84,7 @@ class AppMediaStorage
                         displayName = finalDisplayName,
                     )
                 } else {
-                    runCatching { destinationFile.delete() }
+                    val _ = runCatching { destinationFile.delete() }
                     MediaCopyResult(
                         uriString = sourceUri.toString(),
                         copiedToAppStorage = false,
@@ -137,7 +137,7 @@ class AppMediaStorage
                             stagedFile.copyTo(destinationFile, overwrite = true)
                         }
                     }
-                runCatching { stagedFile.delete() }
+                val _ = runCatching { stagedFile.delete() }
                 if (copyResult.isSuccess) {
                     MediaCopyResult(
                         uriString = fileProviderUri(destinationFile),
@@ -146,7 +146,7 @@ class AppMediaStorage
                         displayName = finalDisplayName,
                     )
                 } else {
-                    runCatching { destinationFile.delete() }
+                    val _ = runCatching { destinationFile.delete() }
                     MediaCopyResult(
                         uriString = Uri.fromFile(stagedFile).toString(),
                         copiedToAppStorage = false,
@@ -177,11 +177,11 @@ class AppMediaStorage
                             stagedFile.copyTo(destinationFile, overwrite = true)
                         }
                     }
-                runCatching { stagedFile.delete() }
+                val _ = runCatching { stagedFile.delete() }
                 if (copyResult.isSuccess) {
                     fileProviderUri(destinationFile)
                 } else {
-                    runCatching { destinationFile.delete() }
+                    val _ = runCatching { destinationFile.delete() }
                     null
                 }
             }
@@ -201,7 +201,7 @@ class AppMediaStorage
         suspend fun deleteAppStoredMedia(uriString: String) {
             withContext(Dispatchers.IO) {
                 val storedFile = appStoredFileForUri(context, uriString) ?: return@withContext
-                runCatching { storedFile.delete() }
+                val _ = runCatching { storedFile.delete() }
                 runCatching {
                     val parentDirectory = storedFile.parentFile ?: return@runCatching
                     if (parentDirectory.isDirectory && parentDirectory.list().isNullOrEmpty()) {
@@ -231,7 +231,7 @@ class AppMediaStorage
                     sourceFile.copyTo(destinationFile, overwrite = true)
                     fileProviderUri(destinationFile)
                 }.getOrElse {
-                    runCatching { destinationFile.delete() }
+                    val _ = runCatching { destinationFile.delete() }
                     uriString
                 }
             }
@@ -339,7 +339,7 @@ class AppMediaStorage
                     }
                     val sourceSize = sourceSizeBytes(context, sourceUri)
                     if (sourceSize != null && sourceSize > 0 && destinationFile.length() >= sourceSize) {
-                        runCatching { destinationFile.delete() }
+                        val _ = runCatching { destinationFile.delete() }
                         return@withContext false
                     }
                     true
@@ -352,13 +352,14 @@ class AppMediaStorage
                 sourceUri: Uri,
             ): Boolean {
                 var animated = false
-                runCatching {
-                    val source = ImageDecoder.createSource(context.contentResolver, sourceUri)
-                    ImageDecoder.decodeDrawable(source) { _, info, _ ->
-                        animated = info.isAnimated
-                        throw HeaderOnlyAbort()
+                val _ =
+                    runCatching {
+                        val source = ImageDecoder.createSource(context.contentResolver, sourceUri)
+                        ImageDecoder.decodeDrawable(source) { _, info, _ ->
+                            animated = info.isAnimated
+                            throw HeaderOnlyAbort()
+                        }
                     }
-                }
                 return animated
             }
 

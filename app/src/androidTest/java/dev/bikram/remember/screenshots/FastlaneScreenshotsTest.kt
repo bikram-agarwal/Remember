@@ -285,7 +285,7 @@ class FastlaneScreenshotsTest {
                 .onAncestors()
                 .filter(hasScrollAction())
                 .onFirst()
-                .performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, scrollPx) }
+                .performSemanticsAction(SemanticsActions.ScrollBy) { val _ = it(0f, scrollPx) }
             composeRule.waitForIdle()
             captureDeviceScreenshot("tablet_1_home.jpg")
         }
@@ -442,7 +442,7 @@ class FastlaneScreenshotsTest {
 
     /** Scrolls the node's enclosing scroll container (if any) so the tap lands on-screen. */
     private fun scrollIntoViewAndClick(node: SemanticsNodeInteraction) {
-        runCatching { node.performScrollTo() }
+        val _ = runCatching { node.performScrollTo() }
         node.performClick()
     }
 

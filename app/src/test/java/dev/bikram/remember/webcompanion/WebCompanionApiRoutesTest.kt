@@ -2,11 +2,10 @@ package dev.bikram.remember.webcompanion
 
 import androidx.compose.ui.graphics.Color
 import dev.bikram.remember.data.AttachmentDao
-import dev.bikram.remember.data.ColorSource
-import dev.bikram.remember.data.ThemeMode
-import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.ChecklistItemDao
 import dev.bikram.remember.data.ChecklistItemEntity
+import dev.bikram.remember.data.ColorSource
+import dev.bikram.remember.data.MediaCopyResult
 import dev.bikram.remember.data.NoteAttachmentEntity
 import dev.bikram.remember.data.NoteDao
 import dev.bikram.remember.data.NoteEntity
@@ -18,6 +17,8 @@ import dev.bikram.remember.data.NoteTagLink
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.RecurrenceUnit
+import dev.bikram.remember.data.ThemeMode
+import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.Visibility
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -29,6 +30,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** Route-level checks for the web companion API on top of a real [NoteRepository] with in-memory DAOs. */
 class WebCompanionApiRoutesTest {
@@ -80,17 +82,37 @@ class WebCompanionApiRoutesTest {
             harness.store.put(note(1))
 
             harness.put(1, """{"kind":"NOTE","title":"a","body":"","visibility":"PRIVATE"}""")
-            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+            assertEquals(
+                Visibility.PRIVATE,
+                harness.store.notes
+                    .getValue(1)
+                    .visibility,
+            )
 
             harness.put(1, """{"kind":"NOTE","title":"b","body":""}""")
-            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+            assertEquals(
+                Visibility.PRIVATE,
+                harness.store.notes
+                    .getValue(1)
+                    .visibility,
+            )
 
             harness.put(1, """{"kind":"NOTE","title":"c","body":"","visibility":"nonsense"}""")
-            assertEquals(Visibility.PRIVATE, harness.store.notes.getValue(1).visibility)
+            assertEquals(
+                Visibility.PRIVATE,
+                harness.store.notes
+                    .getValue(1)
+                    .visibility,
+            )
 
             // Secret goes through, after which this browser (locked notes off) no longer sees the note.
             assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"d","body":"","visibility":"SECRET"}""").statusCode)
-            assertEquals(Visibility.SECRET, harness.store.notes.getValue(1).visibility)
+            assertEquals(
+                Visibility.SECRET,
+                harness.store.notes
+                    .getValue(1)
+                    .visibility,
+            )
             assertEquals(404, harness.get("/api/notes/1").statusCode)
         }
 
@@ -102,11 +124,21 @@ class WebCompanionApiRoutesTest {
 
             val stale = harness.put(1, """{"kind":"NOTE","title":"mine","baseUpdatedAt":4000}""")
             assertEquals(409, stale.statusCode)
-            assertEquals("t1", harness.store.notes.getValue(1).title)
+            assertEquals(
+                "t1",
+                harness.store.notes
+                    .getValue(1)
+                    .title,
+            )
 
             val current = harness.put(1, """{"kind":"NOTE","title":"mine","baseUpdatedAt":5000}""")
             assertEquals(200, current.statusCode)
-            assertEquals("mine", harness.store.notes.getValue(1).title)
+            assertEquals(
+                "mine",
+                harness.store.notes
+                    .getValue(1)
+                    .title,
+            )
         }
 
     @Test
@@ -124,8 +156,18 @@ class WebCompanionApiRoutesTest {
             val trashed = harness.put(2, """{"kind":"NOTE","title":"mine","body":"x"}""")
             assertEquals(403, trashed.statusCode)
             assertTrue(trashed.text().contains("Restore"))
-            assertEquals("t1", harness.store.notes.getValue(1).title)
-            assertEquals("t2", harness.store.notes.getValue(2).title)
+            assertEquals(
+                "t1",
+                harness.store.notes
+                    .getValue(1)
+                    .title,
+            )
+            assertEquals(
+                "t2",
+                harness.store.notes
+                    .getValue(2)
+                    .title,
+            )
 
             // Ticking a checklist row is a content change too.
             assertEquals(403, harness.post("/api/notes/3/checklist/10/toggle", "{}").statusCode)
@@ -134,7 +176,12 @@ class WebCompanionApiRoutesTest {
             // The way back stays open (moving between shelves is not an edit), and then saving works again.
             assertEquals(200, harness.post("/api/notes/batch", """{"ids":[1],"action":"unarchive"}""").statusCode)
             assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"mine","body":"x"}""").statusCode)
-            assertEquals("mine", harness.store.notes.getValue(1).title)
+            assertEquals(
+                "mine",
+                harness.store.notes
+                    .getValue(1)
+                    .title,
+            )
         }
 
     @Test
@@ -194,7 +241,12 @@ class WebCompanionApiRoutesTest {
             val doneBody = json.decodeFromString<WebBatchResponse>(done.text())
 
             assertEquals(listOf(1L), doneBody.ids)
-            assertTrue("recurring note rolls forward", harness.store.notes.getValue(1).reminderAt!! > nineAm)
+            assertTrue(
+                "recurring note rolls forward",
+                harness.store.notes
+                    .getValue(1)
+                    .reminderAt!! > nineAm,
+            )
             val undo = doneBody.undo ?: error("done should hand back an undo")
             assertEquals("undone", undo.action)
 
@@ -220,7 +272,11 @@ class WebCompanionApiRoutesTest {
             assertEquals(listOf(1L), body.ids)
             assertEquals("unarchive", body.undo?.action)
             assertEquals(listOf(1L), body.undo?.ids)
-            assertTrue(harness.store.notes.getValue(1).archived)
+            assertTrue(
+                harness.store.notes
+                    .getValue(1)
+                    .archived,
+            )
         }
 
     @Test
@@ -267,7 +323,12 @@ class WebCompanionApiRoutesTest {
             val token = harness.tokenFrom(first)
             assertTrue(token != TOKEN)
             assertEquals(200, harness.getWithToken("/api/notes", token).statusCode)
-            assertEquals("Firefox on Windows", harness.sessions.list.first { it.tokenHash == WebSessions.hashToken(token) }.label)
+            assertEquals(
+                "Firefox on Windows",
+                harness.sessions.list
+                    .first { it.tokenHash == WebSessions.hashToken(token) }
+                    .label,
+            )
 
             // The PIN just got used up: the same one is refused, the new one works.
             assertEquals(401, harness.auth("123456").statusCode)
@@ -361,6 +422,25 @@ class WebCompanionApiRoutesTest {
         }
 
     @Test
+    fun `a cover's framing from the phone is passed on, and nothing else is invented`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1, pictureUri = "file:///a.png").copy(pictureHeroFraming = """{"v":1,"fx":0.25,"fy":0.75,"z":2.5}"""))
+            harness.store.put(note(2, pictureUri = "file:///b.png"))
+            harness.store.put(note(3, pictureUri = "file:///c.png").copy(pictureHeroFraming = "not json"))
+            // Out-of-range values are brought back in range the way the phone does, and a framing with no picture is never shown.
+            harness.store.put(note(4, pictureUri = "file:///d.png").copy(pictureHeroFraming = """{"v":1,"fx":3,"fy":-1,"z":99}"""))
+            harness.store.put(note(5).copy(pictureHeroFraming = """{"v":1,"fx":0.1,"fy":0.1,"z":2.0}"""))
+
+            val listed = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text()).notes.associateBy { it.id }
+            assertEquals(WebHeroFramingDto(x = 0.25f, y = 0.75f, zoom = 2.5f), listed.getValue(1).heroFraming)
+            assertNull(listed.getValue(2).heroFraming)
+            assertNull(listed.getValue(3).heroFraming)
+            assertEquals(WebHeroFramingDto(x = 1f, y = 0f, zoom = 8f), listed.getValue(4).heroFraming)
+            assertNull(listed.getValue(5).heroFraming)
+        }
+
+    @Test
     fun `a socket ticket opens one connection, briefly`() =
         runBlocking {
             var now = 10_000L
@@ -408,8 +488,18 @@ class WebCompanionApiRoutesTest {
             val response = harness.put(1, """{"kind":"NOTE","title":"Shopping","body":""}""")
 
             assertEquals(200, response.statusCode)
-            assertEquals("- [ ] milk\n- [x] eggs", harness.store.notes.getValue(1).body)
-            assertEquals(NoteKind.NOTE, harness.store.notes.getValue(1).kind)
+            assertEquals(
+                "- [ ] milk\n- [x] eggs",
+                harness.store.notes
+                    .getValue(1)
+                    .body,
+            )
+            assertEquals(
+                NoteKind.NOTE,
+                harness.store.notes
+                    .getValue(1)
+                    .kind,
+            )
         }
 
     @Test
@@ -421,7 +511,11 @@ class WebCompanionApiRoutesTest {
             val response = harness.put(1, """{"kind":"LIST","title":"Shopping","body":"- milk\n- eggs"}""")
 
             assertEquals(200, response.statusCode)
-            assertEquals(listOf("milk", "eggs"), harness.store.items.values.map { it.text })
+            assertEquals(
+                listOf("milk", "eggs"),
+                harness.store.items.values
+                    .map { it.text },
+            )
         }
 
     @Test
@@ -485,6 +579,165 @@ class WebCompanionApiRoutesTest {
         // ...and in Light mode, where the phone hides the switch and ignores whatever it was left at.
         assertFalse(webPureBlack(ThemeState(themeMode = ThemeMode.LIGHT, useBlackTheme = true)))
     }
+
+    @Test
+    fun `a picture uploaded from the browser becomes the note's cover, with a crop of its own`() =
+        runBlocking {
+            val media = FakeMediaStore()
+            val harness = Harness(mediaStore = media)
+            harness.store.put(note(1, pictureUri = "file:///old.jpg").copy(pictureHeroFraming = """{"v":1,"fx":0.2,"fy":0.2,"z":2.0}"""))
+            val before = json.decodeFromString<WebNoteDto>(harness.get("/api/notes/1").text())
+
+            val response = harness.upload("PUT", "/api/notes/1/hero", byteArrayOf(1, 2, 3), mapOf("content-type" to "image/png"))
+
+            assertEquals(200, response.statusCode)
+            val updated = json.decodeFromString<WebNoteDto>(response.text())
+            assertTrue(updated.hasPicture)
+            val sentHero = media.heroes.single()
+            assertEquals(listOf<Byte>(1, 2, 3), sentHero.bytes.toList())
+            assertEquals("image/png", sentHero.mimeType)
+            assertEquals("file:///stored/hero-1.jpg", harness.stored(1).pictureUri)
+            // The old picture's crop would be wrong for a different picture.
+            assertNull(harness.stored(1).pictureHeroFraming)
+            // The link changes with the picture, so the browser doesn't keep showing the cached old one.
+            assertTrue(updated.heroUrl != before.heroUrl)
+            assertTrue(updated.heroUrl!!.contains("&v="))
+        }
+
+    @Test
+    fun `taking the cover off clears it and its crop`() =
+        runBlocking {
+            val harness = Harness(mediaStore = FakeMediaStore())
+            harness.store.put(note(1, pictureUri = "file:///old.jpg").copy(pictureHeroFraming = """{"v":1,"fx":0.2,"fy":0.2,"z":2.0}"""))
+
+            val response = harness.delete("/api/notes/1/hero")
+
+            assertEquals(200, response.statusCode)
+            assertFalse(json.decodeFromString<WebNoteDto>(response.text()).hasPicture)
+            assertNull(harness.stored(1).pictureUri)
+            assertNull(harness.stored(1).pictureHeroFraming)
+            // Again, with nothing there to take off: still fine.
+            assertEquals(200, harness.delete("/api/notes/1/hero").statusCode)
+        }
+
+    @Test
+    fun `an upload that isn't a picture, or is for a note that can't take it, changes nothing`() =
+        runBlocking {
+            val media = FakeMediaStore(picture = false)
+            val harness = Harness(mediaStore = media)
+            harness.store.put(note(1))
+            harness.store.put(note(2, archived = true))
+            harness.store.put(note(3, trashed = true))
+            harness.store.put(note(4, locked = true))
+            val png = mapOf("content-type" to "image/png")
+
+            assertEquals(415, harness.upload("PUT", "/api/notes/1/hero", byteArrayOf(1), png).statusCode)
+            media.picture = true
+            // Archived and trashed notes are read-only, as on the phone.
+            assertEquals(403, harness.upload("PUT", "/api/notes/2/hero", byteArrayOf(1), png).statusCode)
+            assertEquals(403, harness.upload("PUT", "/api/notes/3/hero", byteArrayOf(1), png).statusCode)
+            assertEquals(403, harness.delete("/api/notes/2/hero").statusCode)
+            // A hidden note answers like a missing one.
+            assertEquals(404, harness.upload("PUT", "/api/notes/4/hero", byteArrayOf(1), png).statusCode)
+            assertEquals(404, harness.upload("PUT", "/api/notes/99/hero", byteArrayOf(1), png).statusCode)
+            // Saving can fail too (disk full): reported, nothing changes.
+            media.fails = true
+            assertEquals(500, harness.upload("PUT", "/api/notes/1/hero", byteArrayOf(1), png).statusCode)
+
+            assertTrue(media.heroes.isEmpty())
+            assertTrue(harness.storedNotes().all { it.pictureUri == null })
+        }
+
+    @Test
+    fun `a file uploaded from the browser is attached under a clean name, and can be removed again`() =
+        runBlocking {
+            val media = FakeMediaStore()
+            val harness = Harness(mediaStore = media)
+            harness.store.put(note(1))
+            harness.store.put(note(2))
+            harness.store.putAttachment(NoteAttachmentEntity(id = 77, noteId = 2, uri = "file:///other", displayName = "other.txt"))
+
+            val response =
+                harness.upload(
+                    "POST",
+                    "/api/notes/1/attachments",
+                    "hello".toByteArray(),
+                    // "../evil/é report+1.pdf", percent-encoded the way the page sends it.
+                    mapOf("content-type" to "application/pdf; charset=binary", "x-file-name" to "..%2Fevil%2F%C3%A9%20report+1.pdf"),
+                )
+
+            assertEquals(201, response.statusCode)
+            val attachment = json.decodeFromString<WebNoteDto>(response.text()).attachments.single()
+            // Path pieces and the leading dots are gone; the + is a plus, not a space.
+            assertEquals("evilé report+1.pdf", attachment.displayName)
+            assertEquals("application/pdf", attachment.mimeType)
+            val sentFile = media.attachments.single()
+            assertEquals("hello", sentFile.bytes.toString(Charsets.UTF_8))
+
+            // A file with no name at all still gets one.
+            val unnamed = harness.upload("POST", "/api/notes/1/attachments", byteArrayOf(9))
+            assertEquals(
+                listOf("evilé report+1.pdf", "attachment"),
+                json.decodeFromString<WebNoteDto>(unnamed.text()).attachments.map { it.displayName },
+            )
+
+            // Another note's attachment can't be removed through this one; this note's own can.
+            assertEquals(404, harness.delete("/api/notes/1/attachments/77").statusCode)
+            assertEquals(1, harness.storedAttachments().count { it.noteId == 2L })
+            assertEquals(200, harness.delete("/api/notes/1/attachments/${attachment.id}").statusCode)
+            assertEquals(listOf("attachment"), json.decodeFromString<WebNoteDto>(harness.get("/api/notes/1").text()).attachments.map { it.displayName })
+        }
+
+    @Test
+    fun `attachments can't be added to or removed from an archived or trashed note`() =
+        runBlocking {
+            val harness = Harness(mediaStore = FakeMediaStore())
+            harness.store.put(note(1, archived = true))
+            harness.store.put(note(2, trashed = true))
+            harness.store.putAttachment(NoteAttachmentEntity(id = 5, noteId = 1, uri = "file:///a", displayName = "a.txt"))
+
+            assertEquals(403, harness.upload("POST", "/api/notes/1/attachments", byteArrayOf(1)).statusCode)
+            assertEquals(403, harness.upload("POST", "/api/notes/2/attachments", byteArrayOf(1)).statusCode)
+            assertEquals(403, harness.delete("/api/notes/1/attachments/5").statusCode)
+            assertEquals(1, harness.store.attachments.size)
+        }
+
+    @Test
+    fun `the server only spools a file upload from a paired browser, and only up to the limit`() {
+        val harness = Harness(mediaStore = FakeMediaStore())
+
+        fun length(bytes: Long) = mapOf("content-length" to bytes.toString())
+
+        // Ordinary JSON requests are read into memory as before, whatever the route.
+        assertEquals(BodyPolicy.InMemory, harness.policy("PUT", "/api/notes/1", length(500)))
+        assertEquals(BodyPolicy.InMemory, harness.policy("POST", "/api/notes", length(500)))
+        assertEquals(BodyPolicy.InMemory, harness.policy("DELETE", "/api/notes/1/hero"))
+        assertEquals(BodyPolicy.InMemory, harness.policy("GET", "/api/notes/1/attachments"))
+
+        // The two upload routes spool, up to the limit.
+        assertEquals(BodyPolicy.Spool(WebCompanionApi.MAX_UPLOAD_BYTES), harness.policy("PUT", "/api/notes/1/hero", length(1_000)))
+        assertEquals(BodyPolicy.Spool(WebCompanionApi.MAX_UPLOAD_BYTES), harness.policy("POST", "/api/notes/1/attachments", length(WebCompanionApi.MAX_UPLOAD_BYTES)))
+
+        // Turned away before a byte is read: not signed in, nothing to read, too big.
+        val signedOut = harness.policy("PUT", "/api/notes/1/hero", length(1_000), token = null) as BodyPolicy.Refuse
+        assertEquals(401, signedOut.response.statusCode)
+        assertEquals(400, (harness.policy("PUT", "/api/notes/1/hero") as BodyPolicy.Refuse).response.statusCode)
+        assertEquals(400, (harness.policy("PUT", "/api/notes/1/hero", length(0)) as BodyPolicy.Refuse).response.statusCode)
+        val tooBig = harness.policy("POST", "/api/notes/1/attachments", length(WebCompanionApi.MAX_UPLOAD_BYTES + 1)) as BodyPolicy.Refuse
+        assertEquals(413, tooBig.response.statusCode)
+        assertTrue(tooBig.response.text().contains("25 MB"))
+    }
+
+    @Test
+    fun `uploading is left out when the phone has nowhere to put the file, and the limit is told to the page`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            assertEquals(404, harness.upload("PUT", "/api/notes/1/hero", byteArrayOf(1)).statusCode)
+            assertEquals(404, harness.upload("POST", "/api/notes/1/attachments", byteArrayOf(1)).statusCode)
+            assertEquals(WebCompanionApi.MAX_UPLOAD_BYTES, json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text()).maxUploadBytes)
+        }
 
     @Test
     fun `a browser pairs by QR code once the owner taps Connect`() =
@@ -668,6 +921,7 @@ class WebCompanionApiRoutesTest {
         mediaReader: (String) -> Pair<ByteArray, String>? = { null },
         rootCertificate: String? = null,
         about: WebAboutDto? = null,
+        mediaStore: WebMediaStore? = null,
     ) {
         val store = InMemoryStore()
         val pairingRequests = PairingRequests(clock)
@@ -678,7 +932,7 @@ class WebCompanionApiRoutesTest {
             NoteRepository(
                 noteDao = FakeNoteDao(store),
                 itemDao = FakeChecklistItemDao(store),
-                attachmentDao = FakeAttachmentDao(),
+                attachmentDao = FakeAttachmentDao(store),
                 clock = clock,
             )
         private val api =
@@ -694,7 +948,53 @@ class WebCompanionApiRoutesTest {
                 pairingRequests = pairingRequests,
                 rootCertificateProvider = { rootCertificate },
                 aboutProvider = { about },
+                mediaStore = mediaStore,
             )
+
+        /** An upload as the server hands it over: the body already written to a temporary file (deleted afterwards, as the server does). */
+        fun upload(
+            method: String,
+            path: String,
+            bytes: ByteArray,
+            headers: Map<String, String> = emptyMap(),
+        ): HttpResponse {
+            val file = File.createTempFile("upload-test", ".part").also { it.writeBytes(bytes) }
+            try {
+                return runBlocking {
+                    api.handle(
+                        HttpRequest(
+                            method = method,
+                            path = path,
+                            queryParams = emptyMap(),
+                            headers = headers + mapOf("authorization" to "Bearer $TOKEN", "content-length" to bytes.size.toString()),
+                            body = ByteArray(0),
+                            bodyFile = file,
+                        ),
+                    )
+                }
+            } finally {
+                file.delete()
+            }
+        }
+
+        /** What the server decides to do with a request's body, from its headers alone. */
+        fun policy(
+            method: String,
+            path: String,
+            headers: Map<String, String> = emptyMap(),
+            token: String? = TOKEN,
+        ): BodyPolicy =
+            api.bodyPolicy(
+                HttpRequest(method, path, emptyMap(), if (token != null) headers + ("authorization" to "Bearer $token") else headers, ByteArray(0)),
+            )
+
+        fun delete(path: String): HttpResponse = call("DELETE", path, "")
+
+        fun stored(id: Long): NoteEntity = store.notes.getValue(id)
+
+        fun storedNotes(): List<NoteEntity> = store.notes.values.toList()
+
+        fun storedAttachments(): List<NoteAttachmentEntity> = store.attachments.values.toList()
 
         fun tokenFrom(response: HttpResponse): String = json.decodeFromString<WebAuthResponse>(response.text()).token
 
@@ -717,8 +1017,7 @@ class WebCompanionApiRoutesTest {
             secret: String,
         ): HttpResponse = call("POST", "/api/pair/status", """{"id":"$id","secret":"$secret"}""", token = null)
 
-        fun pairStatusOf(asked: WebPairRequestResponse): WebPairStatusResponse =
-            json.decodeFromString<WebPairStatusResponse>(pairStatus(asked.id, asked.secret).text())
+        fun pairStatusOf(asked: WebPairRequestResponse): WebPairStatusResponse = json.decodeFromString<WebPairStatusResponse>(pairStatus(asked.id, asked.secret).text())
 
         /** A request with exactly this token (or none) and these query parameters. */
         fun getWithToken(
@@ -875,7 +1174,15 @@ class WebCompanionApiRoutesTest {
     private class InMemoryStore {
         val notes = linkedMapOf<Long, NoteEntity>()
         val items = linkedMapOf<Long, ChecklistItemEntity>()
+        val attachments = linkedMapOf<Long, NoteAttachmentEntity>()
         private var nextItemId = 1_000L
+        private var nextAttachmentId = 5_000L
+
+        fun nextAttachmentId(): Long = nextAttachmentId++
+
+        fun putAttachment(attachment: NoteAttachmentEntity) {
+            attachments[attachment.id] = attachment
+        }
 
         fun put(note: NoteEntity) {
             notes[note.id] = note
@@ -889,7 +1196,12 @@ class WebCompanionApiRoutesTest {
 
         fun itemStates(): List<Boolean> = items.values.sortedBy { it.sortOrder }.map { it.checked }
 
-        fun withItems(note: NoteEntity) = NoteWithItems(note, items.values.filter { it.noteId == note.id }.sortedBy { it.sortOrder })
+        fun withItems(note: NoteEntity) =
+            NoteWithItems(
+                note,
+                items.values.filter { it.noteId == note.id }.sortedBy { it.sortOrder },
+                attachments.values.filter { it.noteId == note.id },
+            )
     }
 
     private class FakeNoteDao(
@@ -899,9 +1211,19 @@ class WebCompanionApiRoutesTest {
 
         override fun observeActive(): Flow<List<NoteWithItems>> = flowOf(active().map(store::withItems))
 
-        override fun observeTrashed(): Flow<List<NoteWithItems>> = flowOf(store.notes.values.filter { it.trashed }.map(store::withItems))
+        override fun observeTrashed(): Flow<List<NoteWithItems>> =
+            flowOf(
+                store.notes.values
+                    .filter { it.trashed }
+                    .map(store::withItems),
+            )
 
-        override fun observeArchived(): Flow<List<NoteWithItems>> = flowOf(store.notes.values.filter { it.archived && !it.trashed }.map(store::withItems))
+        override fun observeArchived(): Flow<List<NoteWithItems>> =
+            flowOf(
+                store.notes.values
+                    .filter { it.archived && !it.trashed }
+                    .map(store::withItems),
+            )
 
         override fun observe(id: Long): Flow<NoteWithItems?> = flowOf(store.notes[id]?.let(store::withItems))
 
@@ -974,9 +1296,15 @@ class WebCompanionApiRoutesTest {
 
         override suspend fun countPictureUri(uri: String): Int = 0
 
-        override suspend fun trashedNoteIds(): List<Long> = store.notes.values.filter { it.trashed }.map { it.id }
+        override suspend fun trashedNoteIds(): List<Long> =
+            store.notes.values
+                .filter { it.trashed }
+                .map { it.id }
 
-        override suspend fun archivedNoteIds(): List<Long> = store.notes.values.filter { it.archived }.map { it.id }
+        override suspend fun archivedNoteIds(): List<Long> =
+            store.notes.values
+                .filter { it.archived }
+                .map { it.id }
 
         override suspend fun trashedNoteIdsOlderThan(cutoff: Long): List<Long> = emptyList()
 
@@ -992,7 +1320,10 @@ class WebCompanionApiRoutesTest {
     private class FakeChecklistItemDao(
         private val store: InMemoryStore,
     ) : ChecklistItemDao {
-        override suspend fun itemsFor(noteId: Long): List<ChecklistItemEntity> = store.items.values.filter { it.noteId == noteId }.sortedBy { it.sortOrder }
+        override suspend fun itemsFor(noteId: Long): List<ChecklistItemEntity> =
+            store.items.values
+                .filter { it.noteId == noteId }
+                .sortedBy { it.sortOrder }
 
         override suspend fun insert(item: ChecklistItemEntity): Long {
             val id = if (item.id == 0L) store.nextItemId() else item.id
@@ -1017,20 +1348,69 @@ class WebCompanionApiRoutesTest {
         }
     }
 
-    private class FakeAttachmentDao : AttachmentDao {
-        override suspend fun attachmentsFor(noteId: Long): List<NoteAttachmentEntity> = emptyList()
+    private class FakeAttachmentDao(
+        private val store: InMemoryStore,
+    ) : AttachmentDao {
+        override suspend fun attachmentsFor(noteId: Long): List<NoteAttachmentEntity> = store.attachments.values.filter { it.noteId == noteId }
 
-        override suspend fun insert(attachment: NoteAttachmentEntity): Long = attachment.id
+        override suspend fun insert(attachment: NoteAttachmentEntity): Long {
+            val stored = if (attachment.id == 0L) attachment.copy(id = store.nextAttachmentId()) else attachment
+            store.attachments[stored.id] = stored
+            return stored.id
+        }
 
-        override suspend fun insertAll(attachments: List<NoteAttachmentEntity>) = Unit
+        override suspend fun insertAll(attachments: List<NoteAttachmentEntity>) {
+            attachments.forEach { attachment -> insert(attachment) }
+        }
 
-        override suspend fun getById(id: Long): NoteAttachmentEntity? = null
+        override suspend fun getById(id: Long): NoteAttachmentEntity? = store.attachments[id]
 
-        override suspend fun countByUri(uri: String): Int = 0
+        override suspend fun countByUri(uri: String): Int = store.attachments.values.count { it.uri == uri }
 
-        override suspend fun deleteById(id: Long) = Unit
+        override suspend fun deleteById(id: Long) {
+            store.attachments.remove(id)
+        }
 
-        override suspend fun deleteForNote(noteId: Long) = Unit
+        override suspend fun deleteForNote(noteId: Long) {
+            store.attachments.values.removeAll { it.noteId == noteId }
+        }
+    }
+
+    /** Stands in for the phone's storage: records what it was given instead of copying anything. */
+    private class FakeMediaStore(
+        var picture: Boolean = true,
+        var fails: Boolean = false,
+    ) : WebMediaStore {
+        class Saved(
+            val bytes: ByteArray,
+            val name: String?,
+            val mimeType: String?,
+        )
+
+        val heroes = mutableListOf<Saved>()
+        val attachments = mutableListOf<Saved>()
+
+        override fun isPicture(file: File): Boolean = picture
+
+        override suspend fun saveHero(
+            file: File,
+            mimeType: String?,
+        ): String? {
+            if (fails) return null
+            heroes += Saved(file.readBytes(), null, mimeType)
+            return "file:///stored/hero-${heroes.size}.jpg"
+        }
+
+        override suspend fun saveAttachment(
+            noteId: Long,
+            file: File,
+            displayName: String,
+            mimeType: String?,
+        ): MediaCopyResult? {
+            if (fails) return null
+            attachments += Saved(file.readBytes(), displayName, mimeType)
+            return MediaCopyResult("file:///stored/$noteId/$displayName", true, mimeType, displayName)
+        }
     }
 
     private companion object {

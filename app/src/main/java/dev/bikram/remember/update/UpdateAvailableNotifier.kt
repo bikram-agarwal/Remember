@@ -75,10 +75,11 @@ class UpdateAvailableNotifier
                     .setAutoCancel(true)
                     .build()
 
-            runCatching {
-                NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
-                updatePrefs.setUpdateLastNotifiedDedupeKey(dedupeKey)
-            }
+            val _ =
+                runCatching {
+                    NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification)
+                    updatePrefs.setUpdateLastNotifiedDedupeKey(dedupeKey)
+                }
         }
 
         companion object {

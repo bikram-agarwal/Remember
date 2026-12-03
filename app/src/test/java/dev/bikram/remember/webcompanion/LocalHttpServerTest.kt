@@ -194,9 +194,184 @@ class LocalHttpServerTest {
         }
     }
 
-    // -- HTTPS ----------------------------------------------------------------------------------
+    // -- Uploads --------------------------------------------------------------------------------
 
     @get:Rule val temp = TemporaryFolder()
+
+    @Test
+    fun aBodyTheApiWantsAsAFileArrivesAsOneAndIsGoneOnceAnswered() {
+        val spool = File(temp.root, "spool")
+        var seen: File? = null
+        var arrivedAs = ""
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { request ->
+                    seen = request.bodyFile
+                    arrivedAs = "${request.body.size} in memory, ${request.bodyFile?.length()} in the file"
+                    HttpResponse.json("""{"ok":true}""")
+                },
+                authorizeWebSocket = { false },
+                bodyPolicy = { head -> if (head.path == "/api/up") BodyPolicy.Spool(10L * 1024 * 1024) else BodyPolicy.InMemory },
+                spoolDirectory = spool,
+            )
+        server.start()
+        try {
+            // Bigger than an ordinary body may be (2 MB), and not a multiple of the copy buffer.
+            val payload = ByteArray(3 * 1024 * 1024 + 123) { index -> (index % 251).toByte() }
+            val connection = URI("http://127.0.0.1:${server.boundPort}/api/up").toURL().openConnection() as HttpURLConnection
+            connection.requestMethod = "PUT"
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { out -> out.write(payload) }
+            assertEquals(200, connection.responseCode)
+
+            assertEquals("0 in memory, ${payload.size} in the file", arrivedAs)
+            // Answered, so the file is already gone, and nothing else is left in the spool folder.
+            assertTrue(seen != null && !seen!!.exists())
+            assertEquals(emptyList<String>(), spool.list()?.toList().orEmpty())
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun aBodyIsDeliveredIntactToTheHandler() {
+        val spool = File(temp.root, "spool")
+        var received = ByteArray(0)
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { request ->
+                    received = request.bodyFile!!.readBytes()
+                    HttpResponse.json("""{"ok":true}""")
+                },
+                authorizeWebSocket = { false },
+                bodyPolicy = { BodyPolicy.Spool(10L * 1024 * 1024) },
+                spoolDirectory = spool,
+            )
+        server.start()
+        try {
+            val payload = ByteArray(300_000) { index -> (index * 7 % 256).toByte() }
+            val connection = URI("http://127.0.0.1:${server.boundPort}/x").toURL().openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.setFixedLengthStreamingMode(payload.size)
+            connection.outputStream.use { out -> out.write(payload) }
+            assertEquals(200, connection.responseCode)
+            assertTrue(payload.contentEquals(received))
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun aRefusedRequestIsAnsweredWithoutItsBodyBeingRead() {
+        var handled = 0
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = {
+                    handled++
+                    HttpResponse.json("{}")
+                },
+                authorizeWebSocket = { false },
+                bodyPolicy = { BodyPolicy.Refuse(HttpResponse.error(401, "Unauthorized")) },
+            )
+        server.start()
+        try {
+            // The headers promise 20 MB and none of it is sent: a server that tried to read it would sit waiting.
+            val started = System.nanoTime()
+            val reply = sendRaw(server.boundPort, "PUT /api/notes/1/hero HTTP/1.1\r\nHost: x\r\nContent-Length: 20971520\r\n\r\n")
+            assertTrue(reply, reply.startsWith("HTTP/1.1 401"))
+            assertTrue("took ${(System.nanoTime() - started) / 1_000_000} ms", System.nanoTime() - started < 3_000_000_000L)
+            assertEquals(0, handled)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun aBodyOverTheSpoolLimitIsAnswered413WithoutBeingRead() {
+        val spool = File(temp.root, "spool")
+        var handled = 0
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = {
+                    handled++
+                    HttpResponse.json("{}")
+                },
+                authorizeWebSocket = { false },
+                bodyPolicy = { BodyPolicy.Spool(1_000L) },
+                spoolDirectory = spool,
+            )
+        server.start()
+        try {
+            val reply = sendRaw(server.boundPort, "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 1001\r\n\r\n")
+            assertTrue(reply, reply.startsWith("HTTP/1.1 413"))
+            assertEquals(0, handled)
+            assertEquals(emptyList<String>(), spool.list()?.toList().orEmpty())
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun aHalfSentUploadLeavesNothingBehind() {
+        val spool = File(temp.root, "spool")
+        var handled = 0
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = {
+                    handled++
+                    HttpResponse.json("{}")
+                },
+                authorizeWebSocket = { false },
+                bodyPolicy = { BodyPolicy.Spool(1_000_000L) },
+                spoolDirectory = spool,
+            )
+        server.start()
+        try {
+            Socket("127.0.0.1", server.boundPort).use { socket ->
+                socket.getOutputStream().apply {
+                    write("POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 5000\r\n\r\n".toByteArray(StandardCharsets.US_ASCII))
+                    write(ByteArray(1_000)) // and then the browser's tab is closed
+                    flush()
+                }
+            }
+            // The server notices the hang-up and cleans up; give it a moment.
+            val deadline = System.nanoTime() + 3_000_000_000L
+            while (System.nanoTime() < deadline && !spool.list().isNullOrEmpty()) Thread.sleep(50)
+            assertEquals(emptyList<String>(), spool.list()?.toList().orEmpty())
+            assertEquals(0, handled)
+        } finally {
+            server.stop()
+        }
+    }
+
+    @Test
+    fun withoutAPolicyALargeBodyIsStillRefused() {
+        val server =
+            LocalHttpServer(
+                port = 0,
+                handleHttp = { HttpResponse.json("{}") },
+                authorizeWebSocket = { false },
+            )
+        server.start()
+        try {
+            val reply = sendRaw(server.boundPort, "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 3000000\r\n\r\n")
+            assertTrue(reply, reply.startsWith("HTTP/1.1 413"))
+            // An absurd length is "too large", not "no body".
+            val absurd = sendRaw(server.boundPort, "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 99999999999\r\n\r\n")
+            assertTrue(absurd, absurd.startsWith("HTTP/1.1 413"))
+        } finally {
+            server.stop()
+        }
+    }
+
+    // -- HTTPS ----------------------------------------------------------------------------------
 
     // The real clock: the client checks the server certificate's dates against it.
     private fun tlsStore() = WebCompanionTls(File(temp.root, "tls"), System::currentTimeMillis, { emptyList() }, FakeCaKeyStore())
@@ -567,7 +742,7 @@ class LocalHttpServerTest {
                 }
             assertEquals(-1, next)
         } finally {
-            runCatching { socket.close() }
+            val _ = runCatching { socket.close() }
             server.stop()
         }
     }

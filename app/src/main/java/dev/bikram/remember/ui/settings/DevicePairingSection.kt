@@ -389,7 +389,9 @@ private fun DevicePairingContent(
                                 scope.launch {
                                     webCompanionPrefs.setUseHttps(enable)
                                     // Make the certificate now, so its fingerprint is on screen straight away.
-                                    if (enable) runCatching { webCompanionController.prepareTls() }
+                                    if (enable) {
+                                        val _ = runCatching { webCompanionController.prepareTls() }
+                                    }
                                     // A running server switches protocol at once; one that has just stopped uses it when next turned on.
                                     val restart = runtimeState.running
                                     if (restart) webCompanionController.restartServer()

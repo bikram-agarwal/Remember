@@ -105,6 +105,9 @@
     editorItems: [],
     editorReminders: [],
     editorBaseline: "",
+    editorMedia: newEditorMedia(),
+    saving: false, // a Save in progress (its uploads can take a while), so it can't be started twice or closed on
+    maxUploadBytes: Infinity, // the phone's limit for one picture or file, from the notes list
     // In-tab reminder alerts
     reminderNotes: [], // last full active-shelf list, whatever shelf is on screen
     lastDueCheck: Date.now(),
@@ -168,6 +171,7 @@
     viewerShelfNoticeTitle: $("viewer-shelf-notice-title"),
     viewerShelfNoticeBody: $("viewer-shelf-notice-body"),
     viewerCloseBtn: $("viewer-close-btn"),
+    viewerHeroBtn: $("viewer-hero-btn"),
     viewerHero: $("viewer-hero"),
     viewerTitle: $("viewer-title"),
     viewerBadges: $("viewer-badges"),
@@ -207,8 +211,14 @@
     editorVisibilityHint: $("editor-visibility-hint"),
     editorTags: $("editor-tags"),
     editorTagSuggestions: $("editor-tag-suggestions"),
-    editorAttachmentsWrap: $("editor-attachments-wrap"),
+    editorContent: $("editor-content"),
+    editorHeroBtn: $("editor-hero-btn"),
+    editorHero: $("editor-hero"),
+    addPhotoBtn: $("add-photo-btn"),
     editorAttachments: $("editor-attachments"),
+    attachFileBtn: $("attach-file-btn"),
+    heroFileInput: $("hero-file-input"),
+    attachFileInput: $("attach-file-input"),
     editorArchiveBtn: $("editor-archive-btn"),
     editorTrashBtn: $("editor-trash-btn"),
     editorRestoreBtn: $("editor-restore-btn"),
@@ -247,6 +257,73 @@
 
   function findNote(id) {
     return appState.notes.find((candidate) => candidate.id === id) || null;
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Cover pictures, drawn the way the phone draws them
+  //
+  // The phone shows a cover through a 16:9 window and lets you frame it: the point of the picture that sits at the
+  // window's centre, and a zoom (HeroFraming, drawn by HeroFramedImage). The API passes that on as { x, y, zoom }.
+  // With none, the picture just fills its frame, centred (the stylesheet does that). With one, placeHero does what
+  // HeroFramedImage does: it needs the frame's size and the picture's, so it runs again whenever either changes.
+  // ---------------------------------------------------------------------------------------------
+
+  const HERO_ASPECT = 16 / 9; // HERO_MASK_ASPECT_RATIO on the phone
+  const heroFramings = new WeakMap(); // hero frame element -> its { x, y, zoom }, or null
+  const cardHeroObserver = newHeroObserver(); // the cards, which are all rebuilt together
+  const heroObserver = newHeroObserver(); // the viewer's and the editor's, which stay
+
+  function newHeroObserver() {
+    if (typeof ResizeObserver !== "function") return null;
+    return new ResizeObserver((entries) => entries.forEach((entry) => placeHero(entry.target)));
+  }
+
+  const clampNumber = (value, low, high) => Math.min(high, Math.max(low, value));
+
+  function placeHero(frame) {
+    const img = frame.firstElementChild;
+    const framing = heroFramings.get(frame);
+    const boxW = frame.clientWidth;
+    const boxH = frame.clientHeight;
+    const imgW = img.naturalWidth;
+    const imgH = img.naturalHeight;
+    if (!framing || !boxW || !boxH || !imgW || !imgH) {
+      img.removeAttribute("style"); // not framed, or not measurable yet: the plain centred fill
+      return;
+    }
+    // The window the framing was made in: 16:9, as wide as the frame (or as tall, if the frame is narrower than 16:9).
+    const windowW = boxW / boxH > HERO_ASPECT ? boxW : boxH * HERO_ASPECT;
+    const windowH = windowW / HERO_ASPECT;
+    const scale = Math.max(windowW / imgW, windowH / imgH) * clampNumber(framing.zoom, 1, 8);
+    const width = imgW * scale;
+    const height = imgH * scale;
+    // The framed point goes to the frame's centre, as far as the picture still covers the window.
+    const offset = (box, win, size, focal) => {
+      const low = (box + win) / 2 - size;
+      const high = (box - win) / 2;
+      return low <= high ? clampNumber(box / 2 - focal * size, low, high) : (low + high) / 2;
+    };
+    const left = offset(boxW, windowW, width, framing.x);
+    const top = offset(boxH, windowH, height, framing.y);
+    img.style.cssText = `inset:auto;max-width:none;object-fit:fill;left:${left}px;top:${top}px;width:${width}px;height:${height}px`;
+  }
+
+  // Redraws a frame when its picture finishes loading or the frame changes size.
+  function watchHero(frame, observer) {
+    frame.firstElementChild.addEventListener("load", () => placeHero(frame));
+    if (observer) observer.observe(frame);
+  }
+
+  function showHero(img, src, framing) {
+    heroFramings.set(img.parentElement, framing || null);
+    if (img.getAttribute("src") !== src) img.src = src; // only when it changed, so a refresh doesn't flicker
+    placeHero(img.parentElement);
+  }
+
+  function clearHero(img) {
+    heroFramings.delete(img.parentElement);
+    img.removeAttribute("src");
+    img.removeAttribute("style");
   }
 
   // data-theme is always "light" or "dark": your saved choice, else whatever the OS prefers.
@@ -362,7 +439,8 @@
     }
     elements.toast.classList.remove("hidden");
     clearTimeout(appState.toastTimer);
-    appState.toastTimer = setTimeout(hideToast, onUndo ? 7000 : 2600);
+    // A long message (what failed to upload, say) needs time to be read.
+    appState.toastTimer = setTimeout(hideToast, onUndo ? 7000 : Math.min(8000, Math.max(2600, message.length * 70)));
   }
 
   function setConnectionStatus(state, label) {
@@ -658,15 +736,22 @@
     backdrop.addEventListener("click", (event) => {
       if (pressedOnBackdrop && event.target === backdrop) close();
     });
-    document.addEventListener("keydown", (event) => {
-      if (!isOpen()) return;
-      if (event.key === "Escape") {
-        event.preventDefault();
-        close();
-      } else if (event.key === "Tab") {
-        trapFocus(event);
-      }
-    });
+    // In the capture phase, and stopping the key there: a dialog can open over the viewer or the editor, and its
+    // Escape must close only itself, not also the window underneath (whose own handler comes later).
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (!isOpen()) return;
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        } else if (event.key === "Tab") {
+          trapFocus(event);
+        }
+      },
+      true,
+    );
 
     return { open, close, isOpen };
   }
@@ -1053,6 +1138,7 @@
       }
       applyAccent(data.accent);
       applyPureBlack(data.pureBlack);
+      if (data.maxUploadBytes) appState.maxUploadBytes = data.maxUploadBytes;
       if (data.viewOptions) {
         if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
         if (!appState.sortKey) appState.sortKey = data.viewOptions.sortKey;
@@ -1133,6 +1219,7 @@
   function renderNotes() {
     const notes = filteredNotes();
     elements.emptyTrashBtn.classList.toggle("hidden", appState.shelf !== "trashed" || notes.length === 0);
+    if (cardHeroObserver) cardHeroObserver.disconnect(); // the cards it watched are about to go
     elements.notesContainer.innerHTML = "";
 
     if (!notes.length) {
@@ -1387,11 +1474,14 @@
     });
 
     if (note.hasPicture) {
-      const img = node("img", "note-hero");
+      const frame = node("div", "note-hero hero-frame");
+      const img = node("img");
       img.alt = "";
       img.loading = "lazy";
-      img.src = note.heroUrl;
-      card.appendChild(img);
+      frame.appendChild(img);
+      card.appendChild(frame);
+      watchHero(frame, cardHeroObserver);
+      showHero(img, note.heroUrl, note.heroFraming);
     }
 
     const content = node("div", "note-card-content");
@@ -1543,6 +1633,7 @@
   }
 
   function closeViewer() {
+    photo.close(); // the note can vanish (changed on the phone) while its picture is open full size
     elements.viewerBackdrop.classList.add("hidden");
     appState.viewingNoteId = null;
   }
@@ -1555,13 +1646,9 @@
     if (viewerIcon) elements.viewerTitle.appendChild(viewerIcon);
     elements.viewerTitle.appendChild(node("span", "", note.title || "(Untitled)"));
 
-    if (note.hasPicture) {
-      elements.viewerHero.src = note.heroUrl;
-      elements.viewerHero.classList.remove("hidden");
-    } else {
-      elements.viewerHero.classList.add("hidden");
-      elements.viewerHero.removeAttribute("src");
-    }
+    elements.viewerHeroBtn.classList.toggle("hidden", !note.hasPicture);
+    if (note.hasPicture) showHero(elements.viewerHero, note.heroUrl, note.heroFraming);
+    else clearHero(elements.viewerHero);
 
     const settled = isReadOnly(note);
     elements.viewerEditBtn.classList.toggle("hidden", settled);
@@ -1753,7 +1840,7 @@
   }
 
   function isEditorDirty() {
-    return serializeEditorState() !== appState.editorBaseline;
+    return serializeEditorState() !== appState.editorBaseline || hasPendingMedia();
   }
 
   function openEditor(note, defaultKind = "NOTE") {
@@ -1786,8 +1873,8 @@
     renderEditorChecklist();
     renderEditorReminders();
     renderEditorTagSuggestions();
-    elements.editorAttachmentsWrap.classList.toggle("hidden", !note || !(note.attachments || []).length);
-    if (note) renderAttachmentLinks(note, elements.editorAttachments);
+    resetEditorMedia();
+    renderEditorMedia();
     setMarkdownTab("live"); // editing opens on the live preview
 
     const isExisting = Boolean(note);
@@ -1805,12 +1892,211 @@
   function closeEditor() {
     elements.editorBackdrop.classList.add("hidden");
     appState.editingNote = null;
+    resetEditorMedia();
   }
 
   // Esc / backdrop / X / Cancel: don't throw away typing without asking.
   function requestCloseEditor() {
+    if (appState.saving) return; // the files are still going to the phone
     if (isEditorDirty() && !confirm("Discard your unsaved changes?")) return;
     closeEditor();
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Cover picture and attachments in the editor
+  //
+  // Picking (or removing) one only queues it, so Cancel still means cancel; Save sends the queue (uploadEditorMedia)
+  // once the note exists, which is also how a brand-new note gets its files. The phone does the real work: it decides
+  // whether a file is a picture it can read, applies its "compress images" setting, and stores it like its own.
+  // ---------------------------------------------------------------------------------------------
+
+  function newEditorMedia() {
+    return { hero: null, heroPreviewUrl: "", removeHero: false, files: [], removeIds: new Set() };
+  }
+
+  function resetEditorMedia() {
+    if (appState.editorMedia.heroPreviewUrl) URL.revokeObjectURL(appState.editorMedia.heroPreviewUrl);
+    appState.editorMedia = newEditorMedia();
+  }
+
+  function hasPendingMedia() {
+    const media = appState.editorMedia;
+    return Boolean(media.hero || media.removeHero || media.files.length || media.removeIds.size);
+  }
+
+  // What is wrong with a file the phone would turn away, in words ("" when it is fine). The phone checks again.
+  function uploadProblem(file, picturesOnly) {
+    if (picturesOnly && !file.type.startsWith("image/")) return `${file.name} isn't a picture`;
+    if (file.size === 0) return `${file.name} is empty`;
+    if (file.size > appState.maxUploadBytes) return `${file.name} is larger than ${Math.round(appState.maxUploadBytes / 1048576)} MB`;
+    return "";
+  }
+
+  function setHeroFile(file) {
+    const problem = uploadProblem(file, true);
+    if (problem) {
+      showToast(problem);
+      return;
+    }
+    const media = appState.editorMedia;
+    if (media.heroPreviewUrl) URL.revokeObjectURL(media.heroPreviewUrl);
+    media.hero = file;
+    media.heroPreviewUrl = URL.createObjectURL(file);
+    media.removeHero = false;
+    renderEditorMedia();
+  }
+
+  // "Remove" always ends with no cover picture: it drops a picked one, and takes the note's current one off as well.
+  function removeHeroFile() {
+    const media = appState.editorMedia;
+    if (media.heroPreviewUrl) URL.revokeObjectURL(media.heroPreviewUrl);
+    media.hero = null;
+    media.heroPreviewUrl = "";
+    media.removeHero = Boolean(appState.editingNote && appState.editingNote.hasPicture);
+    renderEditorMedia();
+  }
+
+  function addAttachmentFiles(files) {
+    const problems = [];
+    files.forEach((file) => {
+      const problem = uploadProblem(file, false);
+      if (problem) problems.push(problem);
+      else appState.editorMedia.files.push(file);
+    });
+    if (problems.length) showToast(problems.join(" · "));
+    renderEditorMedia();
+  }
+
+  // Opens the picture chooser; the picked file goes to `onPicked`. One chooser serves the add button, the editor's
+  // Replace (which queues the file for Save) and the viewer's Replace (which sends it at once).
+  let heroPicked = null;
+  function pickHeroFile(onPicked) {
+    heroPicked = onPicked;
+    elements.heroFileInput.click();
+  }
+
+  // The viewer has no Save to wait for, so there Replace and Delete take effect immediately.
+  async function replaceViewerHero(noteId, file) {
+    const problem = uploadProblem(file, true);
+    if (problem) {
+      showToast(problem);
+      return;
+    }
+    showToast("Uploading the picture…");
+    if (await guarded(() => sendFile("PUT", `/api/notes/${noteId}/hero`, file))) {
+      showToast("Cover picture replaced");
+      loadNotes(); // redraws the open viewer too
+    }
+  }
+
+  async function deleteViewerHero(noteId) {
+    if (!confirm("Delete the cover picture?")) return;
+    if (await guarded(() => apiFetch(`/api/notes/${noteId}/hero`, { method: "DELETE" }))) {
+      showToast("Cover picture deleted");
+      loadNotes();
+    }
+  }
+
+  function makeChipRemove(name, onClick) {
+    const button = node("button", "chip-x", "✕");
+    button.type = "button";
+    button.title = "Remove";
+    button.setAttribute("aria-label", `Remove ${name}`);
+    button.addEventListener("click", onClick);
+    return button;
+  }
+
+  // The cover picture and attachments as they will be once saved: the note's own, minus what was removed, plus what was picked.
+  function renderEditorMedia() {
+    const media = appState.editorMedia;
+    const note = appState.editingNote;
+
+    // The cover picture looks just as it does in the viewer; a click opens it full size, where Replace and Delete are.
+    const keepsHero = Boolean(note && note.hasPicture && !media.removeHero);
+    const heroSrc = media.hero ? media.heroPreviewUrl : keepsHero ? note.heroUrl : "";
+    elements.editorHeroBtn.classList.toggle("hidden", !heroSrc);
+    // The note's own cover keeps the framing set on the phone; a picked one has none (the phone drops it on replacing too).
+    if (heroSrc) showHero(elements.editorHero, heroSrc, media.hero ? null : note.heroFraming);
+    else clearHero(elements.editorHero);
+    // With no picture, the corner button offers one; with one, the picture itself is how it is changed.
+    elements.addPhotoBtn.classList.toggle("hidden", Boolean(heroSrc));
+    elements.editorContent.classList.toggle("has-photo-btn", !heroSrc);
+
+    const list = elements.editorAttachments;
+    list.innerHTML = "";
+    ((note && note.attachments) || [])
+      .filter((attachment) => !media.removeIds.has(attachment.id))
+      .forEach((attachment) => {
+        const chip = node("span", "attachment-chip");
+        const link = node("a", "attachment-link", `📎 ${attachment.displayName}`);
+        link.href = attachment.url;
+        link.target = "_blank";
+        link.rel = "noopener";
+        chip.appendChild(link);
+        chip.appendChild(
+          makeChipRemove(attachment.displayName, () => {
+            media.removeIds.add(attachment.id);
+            renderEditorMedia();
+          }),
+        );
+        list.appendChild(chip);
+      });
+    media.files.forEach((file) => {
+      const chip = node("span", "attachment-chip pending");
+      chip.title = "Not on the phone yet: it is sent when you save";
+      chip.appendChild(node("span", "attachment-link", `📎 ${file.name}`));
+      chip.appendChild(
+        makeChipRemove(file.name, () => {
+          media.files.splice(media.files.indexOf(file), 1);
+          renderEditorMedia();
+        }),
+      );
+      list.appendChild(chip);
+    });
+  }
+
+  // A picture or file goes as the request body itself (no JSON, no form). Its name rides in a header, as a body has no room for one.
+  function sendFile(method, path, file, headers = {}) {
+    return apiFetch(path, {
+      method,
+      body: file,
+      headers: Object.assign({ "Content-Type": file.type || "application/octet-stream" }, headers),
+    });
+  }
+
+  // Sends the queue to the phone, one at a time, now that the note exists. The note itself is already saved, so a
+  // failure here doesn't undo it: what went wrong comes back as words for the user, and the rest still goes.
+  async function uploadEditorMedia(noteId) {
+    const media = appState.editorMedia;
+    const steps = [];
+    if (media.removeHero && !media.hero) {
+      steps.push({ label: "the cover picture", run: () => apiFetch(`/api/notes/${noteId}/hero`, { method: "DELETE" }) });
+    }
+    media.removeIds.forEach((id) => {
+      steps.push({ label: "an attachment", run: () => apiFetch(`/api/notes/${noteId}/attachments/${id}`, { method: "DELETE" }) });
+    });
+    if (media.hero) {
+      steps.push({ label: media.hero.name, run: () => sendFile("PUT", `/api/notes/${noteId}/hero`, media.hero) });
+    }
+    media.files.forEach((file) => {
+      steps.push({
+        label: file.name,
+        run: () => sendFile("POST", `/api/notes/${noteId}/attachments`, file, { "X-File-Name": encodeURIComponent(file.name) }),
+      });
+    });
+
+    const failed = [];
+    for (let index = 0; index < steps.length; index++) {
+      elements.editorSaveBtn.textContent = steps.length > 1 ? `Uploading ${index + 1}/${steps.length}…` : "Uploading…";
+      try {
+        await steps[index].run();
+      } catch (err) {
+        if (err.message === "Unauthorized") throw err;
+        // A dropped connection reaches fetch as a bare TypeError ("Failed to fetch").
+        failed.push(`${steps[index].label} (${err instanceof TypeError ? "the connection to the phone dropped" : err.message})`);
+      }
+    }
+    return failed;
   }
 
   // A Secret note vanishes from this page unless the phone's "Include locked & secret notes" is on, so
@@ -1825,6 +2111,7 @@
     elements.kindListBtn.classList.toggle("active", isList);
     elements.noteBodyWrap.classList.toggle("hidden", isList);
     elements.listItemsWrap.classList.toggle("hidden", !isList);
+    elements.editorContent.classList.toggle("is-list", isList);
   }
 
   function syncEditorHeaderButtons() {
@@ -2099,6 +2386,10 @@
   }
 
   async function saveEditor() {
+    if (appState.saving) return;
+    appState.saving = true;
+    const saveLabel = elements.editorSaveBtn.textContent;
+    elements.editorSaveBtn.disabled = true;
     const editing = appState.editingNote;
     const payload = collectEditorPayload();
     const send = (baseUpdatedAt) =>
@@ -2120,11 +2411,17 @@
         saved = await send(null);
       }
       await applyEditorFlags(saved.id, editing);
+      const notUploaded = await uploadEditorMedia(saved.id);
       closeEditor();
-      showToast(editing ? "Saved" : "Created");
+      const done = editing ? "Saved" : "Created";
+      showToast(notUploaded.length ? `${done}, but not sent to the phone: ${notUploaded.join("; ")}` : done);
       loadNotes();
     } catch (err) {
       if (err.message !== "Unauthorized") showToast(err.message);
+    } finally {
+      appState.saving = false;
+      elements.editorSaveBtn.disabled = false;
+      elements.editorSaveBtn.textContent = saveLabel;
     }
   }
 
@@ -2862,6 +3159,25 @@
     elements.editorCloseBtn.addEventListener("click", requestCloseEditor);
     elements.editorCancelBtn.addEventListener("click", requestCloseEditor);
     elements.editorSaveBtn.addEventListener("click", saveEditor);
+    elements.attachFileBtn.addEventListener("click", () => elements.attachFileInput.click());
+    elements.attachFileInput.addEventListener("change", () => {
+      const picked = Array.from(elements.attachFileInput.files);
+      elements.attachFileInput.value = ""; // so picking the same file again still counts
+      addAttachmentFiles(picked);
+    });
+    [elements.viewerHero, elements.editorHero].forEach((img) => watchHero(img.parentElement, heroObserver));
+    elements.addPhotoBtn.addEventListener("click", () => pickHeroFile(setHeroFile));
+    elements.heroFileInput.addEventListener("change", () => {
+      const picked = elements.heroFileInput.files[0];
+      elements.heroFileInput.value = "";
+      const onPicked = heroPicked;
+      heroPicked = null;
+      if (picked && onPicked) onPicked(picked);
+    });
+    // The picture, full size. In the editor Replace and Delete only queue the change for Save.
+    elements.editorHeroBtn.addEventListener("click", () => {
+      photo.open(elements.editorHero.getAttribute("src"), { replace: () => pickHeroFile(setHeroFile), remove: removeHeroFile });
+    });
     elements.editorBackdrop.addEventListener("click", (event) => {
       if (event.target === elements.editorBackdrop) requestCloseEditor();
     });
@@ -2871,6 +3187,16 @@
     elements.viewerDoneCloseBtn.addEventListener("click", closeViewer);
     elements.viewerBackdrop.addEventListener("click", (event) => {
       if (event.target === elements.viewerBackdrop) closeViewer();
+    });
+    elements.viewerHeroBtn.addEventListener("click", () => {
+      const note = findNote(appState.viewingNoteId);
+      if (!note || !note.hasPicture) return;
+      // Archived and trashed notes can't be changed, so they only get the picture.
+      const change = {
+        replace: () => pickHeroFile((file) => replaceViewerHero(note.id, file)),
+        remove: () => deleteViewerHero(note.id),
+      };
+      photo.open(note.heroUrl, isReadOnly(note) ? null : change);
     });
     elements.viewerMarkdown.addEventListener("change", (event) => {
       const box = event.target.closest("input[data-md-line]");
@@ -2883,7 +3209,7 @@
 
     document.addEventListener("keydown", (event) => {
       const hasModifier = event.ctrlKey || event.metaKey || event.altKey;
-      if (about.isOpen()) return; // its own handler takes Escape and Tab; no shortcut should fire behind it
+      if (about.isOpen() || photo.isOpen()) return; // their own handlers take Escape and Tab; no shortcut should fire behind them
       if (!elements.editorBackdrop.classList.contains("hidden")) {
         // Escape belongs to an open dropdown first (it closes the list, not the whole editor).
         const inDropdown = event.target.closest && event.target.closest("select");
@@ -2964,6 +3290,33 @@
 
   // The login screen's footer says what the connection is (HTTPS: Settings -> Device pairing -> Secure connection).
   const about = initAbout();
+
+  // A cover picture at full size, over the viewer or the editor. `change` ({ replace, remove }) adds the Replace and
+  // Delete buttons and says what each does; without it the picture is just shown.
+  function initPhoto() {
+    const image = $("photo-image");
+    let change = null;
+    const dialog = createDialog($("photo-backdrop"), $("photo-close"), { onClose: () => image.removeAttribute("src") });
+
+    // The buttons close the window first, so the file chooser and any confirmation open over the page, not over the picture.
+    function onButton(action) {
+      const current = change;
+      dialog.close();
+      if (current) current[action]();
+    }
+    $("photo-replace-btn").addEventListener("click", () => onButton("replace"));
+    $("photo-delete-btn").addEventListener("click", () => onButton("remove"));
+
+    function open(src, actions) {
+      hideToast(); // it would sit on top of the buttons (the toast is above every window)
+      change = actions;
+      image.src = src;
+      $("photo-actions").classList.toggle("hidden", !actions);
+      dialog.open();
+    }
+    return { open, close: dialog.close, isOpen: dialog.isOpen };
+  }
+  const photo = initPhoto();
 
   const securityHelp = initSecurityHelp(() => ({
     secure: location.protocol === "https:",

@@ -57,6 +57,8 @@ class WebCompanionService : Service() {
 
     @Inject lateinit var webCompanionTls: WebCompanionTls
 
+    @Inject lateinit var appMediaStorage: AppMediaStorage
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val latestPrefs = AtomicReference(WebCompanionPrefsState())
     private var httpServer: LocalHttpServer? = null
@@ -175,13 +177,20 @@ class WebCompanionService : Service() {
                 // Only over HTTPS: a browser has nothing to trust on plain HTTP, so there the download does not exist.
                 rootCertificateProvider = { if (secure) withContext(Dispatchers.IO) { webCompanionTls.certificatePem() } else null },
                 aboutProvider = ::aboutInfo,
+                mediaStore = AppWebMediaStore(appMediaStorage),
             )
+
+        // Uploads are written here while they arrive and deleted once answered; whatever a crash left behind goes now.
+        val uploadSpool = File(cacheDir, UPLOAD_SPOOL_DIR)
+        uploadSpool.deleteRecursively()
 
         val server =
             LocalHttpServer(
                 port = creds.port,
                 handleHttp = api::handle,
                 authorizeWebSocket = api::authorizeWebSocketRequest,
+                bodyPolicy = api::bodyPolicy,
+                spoolDirectory = uploadSpool,
                 tls = webCompanionTls.takeIf { secure },
                 onClientCountChanged = { count ->
                     webCompanionController.markClientCount(count)
@@ -440,6 +449,7 @@ class WebCompanionService : Service() {
         const val ACTION_STOP = "dev.bikram.remember.webcompanion.STOP"
         const val ACTION_RESTART = "dev.bikram.remember.webcompanion.RESTART"
         const val CHANNEL_ID = "remember_web_companion"
+        private const val UPLOAD_SPOOL_DIR = "web_uploads"
         private const val NOTIFICATION_ID = 0x57454201
         private const val REQUEST_CODE_OPEN = 0x57454202
         private const val REQUEST_CODE_STOP = 0x57454203

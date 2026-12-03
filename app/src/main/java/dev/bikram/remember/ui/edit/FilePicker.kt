@@ -128,7 +128,7 @@ fun finalizeHeroImageToPrivateStorage(
                     destFile,
                 )
             } else {
-                runCatching { destFile.delete() }
+                val _ = runCatching { destFile.delete() }
                 onResult(sourceUri.toString(), null)
             }
         }

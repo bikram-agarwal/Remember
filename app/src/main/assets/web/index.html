@@ -260,7 +260,10 @@
       </div>
 
       <div class="editor-body viewer-body">
-        <img id="viewer-hero" class="viewer-hero hidden" alt="" />
+        <!-- The cover picture; a click opens it full size (openPhoto in app.js). -->
+        <button id="viewer-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
+          <span class="hero-frame"><img id="viewer-hero" alt="" /></span>
+        </button>
         <h2 id="viewer-title" class="viewer-title"></h2>
         <div id="viewer-badges" class="note-badges"></div>
         <!-- Archived / trashed notes are read-only, like on the phone; this says why and what to do. -->
@@ -309,8 +312,14 @@
       </div>
 
       <div class="editor-body">
+        <!-- The cover picture, shown as in the viewer. Picking or removing one waits for Save (renderEditorMedia in app.js). -->
+        <button id="editor-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
+          <span class="hero-frame"><img id="editor-hero" alt="" /></span>
+        </button>
         <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" />
 
+        <!-- The add-photo button sits in the bottom-right corner of whatever holds the content (text box or checklist). -->
+        <div id="editor-content" class="editor-content">
         <div id="note-body-wrap" class="note-body-wrap">
           <div class="md-toolbar">
             <button id="md-live-tab" type="button" class="pill-tab active">Live preview</button>
@@ -330,6 +339,11 @@
             <button id="check-all-btn" type="button" class="btn btn-text btn-sm">Check all</button>
             <button id="uncheck-all-btn" type="button" class="btn btn-text btn-sm">Uncheck all</button>
           </div>
+        </div>
+
+        <button id="add-photo-btn" type="button" class="add-photo-btn" title="Add cover picture" aria-label="Add cover picture">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 7v2.99s-1.99.01-2 0V7h-3s.01-1.99 0-2h3V2h2v3h3v2h-3zm-3 4V8h-3V5H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8h-3zM5 19l3-4 2 3 3-4 4 5H5z"/></svg>
+        </button>
         </div>
 
         <div class="meta-field">
@@ -375,10 +389,16 @@
           <div id="editor-tag-suggestions" class="editor-tag-suggestions"></div>
         </div>
 
-        <div id="editor-attachments-wrap" class="meta-field hidden">
+        <!-- Picked files wait here until Save (renderEditorMedia in app.js): Cancel still means cancel. -->
+        <div class="meta-field">
           <span>Attachments</span>
           <div id="editor-attachments" class="attachments-list"></div>
+          <div>
+            <button id="attach-file-btn" type="button" class="btn btn-tonal btn-sm">+ Attach file</button>
+          </div>
         </div>
+        <input id="hero-file-input" type="file" accept="image/*" class="hidden" tabindex="-1" />
+        <input id="attach-file-input" type="file" multiple class="hidden" tabindex="-1" />
       </div>
 
       <div class="editor-footer">
@@ -494,6 +514,20 @@
 
           <p class="help-fineprint">Only install it on devices you trust. It covers private network addresses only, never public websites.</p>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A cover picture at full size, over the viewer or the editor (openPhoto in app.js). Replace and Delete are left out when the note can't be changed. -->
+  <div id="photo-backdrop" class="modal-backdrop photo-backdrop hidden">
+    <div class="editor-modal photo-modal" role="dialog" aria-modal="true" aria-label="Cover picture">
+      <button id="photo-close" type="button" class="icon-btn photo-close" title="Close (Esc)" aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>
+      </button>
+      <img id="photo-image" class="photo-image" alt="Cover picture" />
+      <div id="photo-actions" class="photo-actions">
+        <button id="photo-replace-btn" type="button" class="btn btn-tonal">Replace</button>
+        <button id="photo-delete-btn" type="button" class="btn btn-danger">Delete</button>
       </div>
     </div>
   </div>
