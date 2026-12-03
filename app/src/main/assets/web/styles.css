@@ -2312,15 +2312,19 @@ a.btn svg {
 }
 
 /* In-tab reminder alerts */
+/* Starts just below the sticky top bar so +Note / +List stay clickable. app.js keeps --alert-top in
+   step with the bar's bottom edge; 84px is the fallback until then. */
 .alert-stack {
   position: fixed;
-  top: 16px;
+  top: var(--alert-top, 84px);
   right: 16px;
   z-index: 300;
   display: flex;
   flex-direction: column;
   gap: 10px;
   max-width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - var(--alert-top, 84px) - 16px);
+  overflow-y: auto;
 }
 
 .alert-banner {

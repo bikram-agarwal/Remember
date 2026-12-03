@@ -2803,6 +2803,23 @@
   }
 
   // ---------------------------------------------------------------------------------------------
+  // Due-reminder banners start just below the top bar, so +Note / +List (and the bulk bar) stay usable
+  // ---------------------------------------------------------------------------------------------
+
+  function initAlertPlacement() {
+    const place = () => {
+      // The bar is sticky, so its bottom edge is where banners start. Before it sticks (narrow layout, page not
+      // scrolled yet) it sits lower, which getBoundingClientRect reports too.
+      const bottom = Math.max(0, elements.topbar.getBoundingClientRect().bottom);
+      elements.alertStack.style.setProperty("--alert-top", `${Math.round(bottom) + 12}px`);
+    };
+    window.addEventListener("scroll", place, { passive: true });
+    window.addEventListener("resize", place);
+    new ResizeObserver(place).observe(elements.topbar);
+    place();
+  }
+
+  // ---------------------------------------------------------------------------------------------
   // Rich paste: formatted text from a browser / docs / GitHub arrives as Markdown, like on the phone
   // ---------------------------------------------------------------------------------------------
 
@@ -3326,6 +3343,7 @@
   applySavedTheme();
   wireEvents();
   initSlidingSegments();
+  initAlertPlacement();
   const pinFromAddress = takePinFromAddress();
   if (appState.token) {
     enterApp();
