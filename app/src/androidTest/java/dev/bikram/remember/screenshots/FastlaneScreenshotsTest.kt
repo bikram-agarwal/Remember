@@ -38,6 +38,8 @@ import dev.bikram.remember.MainActivity
 import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.NoteLayoutMode
 import dev.bikram.remember.data.ThemeMode
+import dev.bikram.remember.demo.DemoNoteIds
+import dev.bikram.remember.demo.DemoNoteSeed
 import dev.bikram.remember.di.DevOptionsDependenciesEntryPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
@@ -101,7 +103,7 @@ class FastlaneScreenshotsTest {
                         colorSource = ColorSource.DEFAULT,
                     ),
             )
-            ScreenshotDemoData.seedFullDemoNotes(
+            DemoNoteSeed.seedFullDemoNotes(
                 context = targetContext,
                 noteRepository = deps.noteRepository(),
             )
@@ -486,7 +488,7 @@ class FastlaneScreenshotsTest {
         val noteIds =
             runBlocking {
                 ScreenshotDemoData.resetAndConfigureEnvironment(targetContext, deps, themeConfig)
-                ScreenshotDemoData.seedFullDemoNotes(
+                DemoNoteSeed.seedFullDemoNotes(
                     context = targetContext,
                     noteRepository = deps.noteRepository(),
                     includeTablet10Extras = includeTablet10Extras,

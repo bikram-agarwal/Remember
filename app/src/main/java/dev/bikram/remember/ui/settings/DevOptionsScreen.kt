@@ -79,14 +79,12 @@ import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
 import dev.bikram.remember.backup.RememberBackupWork
-import dev.bikram.remember.data.ActionType
 import dev.bikram.remember.data.BackupPreferencesState
 import dev.bikram.remember.data.Importance
-import dev.bikram.remember.data.NoteAction
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteRepository
-import dev.bikram.remember.data.PersistableChecklistItem
 import dev.bikram.remember.data.RememberReservedTags
+import dev.bikram.remember.demo.DemoNoteSeed
 import dev.bikram.remember.di.DevOptionsDependenciesEntryPoint
 import dev.bikram.remember.diagnostics.DiagnosticLog
 import dev.bikram.remember.reminders.ReminderReceiver
@@ -132,49 +130,6 @@ private class DeveloperTriggeredCrashException(
 
 private const val REMEMBER_DATABASE_NAME = "remember.db"
 private const val REMEMBER_DATABASE_VERSION = 1
-private const val DEMO_MARKDOWN_HERO_ASSET = "demo_markdown_hero.webp"
-private const val DEMO_TASKS_ATTACHMENT_ASSET = "demo_attachment.txt"
-private const val DEMO_MARKDOWN_HERO_FRAMING = """{"v":1,"fx":0.5,"fy":0.4262000024318695,"z":1}"""
-
-private val demoMarkdownBody =
-    """
-    # Heading 1
-    ## Heading 2
-    ### Heading 3
-    **Bold**, *italic*, <u>underline</u>, ~~strikethrough~~
-
-    > A blockquote line
-
-    - Bullet item 1
-      - Child item 1
-
-    1. Ordered item 1
-      1. Child item 1
-
-    - [ ] Checklist in note
-      - [ ] Child item 1
-
-    `inline code` and [a link](https://example.com)
-
-    ```
-    # Compose FTW
-    echo "Multiline code"
-    ```
-    """.trimIndent()
-
-private fun demoGroceriesChecklistItems(): List<PersistableChecklistItem> =
-    listOf(
-        PersistableChecklistItem(-1, "Drinkables", false, 1.0),
-        PersistableChecklistItem(-2, "Coffee ☕", false, 2.0, -1, 1),
-        PersistableChecklistItem(-3, "Milk 🥛", false, 3.0, -1, 1),
-        PersistableChecklistItem(-4, "Cola 🥤", true, 4.0, -1, 1),
-        PersistableChecklistItem(-5, "Grooming", false, 5.0),
-        PersistableChecklistItem(-6, "Shaving kit 🪒", false, 6.0, -5, 1),
-        PersistableChecklistItem(-7, "Toothpaste / Brush 🪥 ", false, 7.0, -5, 1),
-        PersistableChecklistItem(-8, "Snacks", false, 8.0),
-        PersistableChecklistItem(-9, "Cookies 🍪", false, 9.0, -8, 1),
-        PersistableChecklistItem(-10, "Banana 🍌 ", false, 10.0, -8, 1),
-    )
 
 private object DevOptionsScreenSessionState {
     var firstVisibleItemIndex = 0
@@ -551,7 +506,13 @@ fun DevOptionsRoute(
                                     enabled = !hasMockNotes,
                                     onClick = {
                                         scope.launch(Dispatchers.IO) {
-                                            val count = createMockNotes(context, noteRepository)
+                                            val count =
+                                                DemoNoteSeed
+                                                    .seedFullDemoNotes(
+                                                        context = context,
+                                                        noteRepository = noteRepository,
+                                                        markAllAsMock = true,
+                                                    ).createdCount
                                             withContext(Dispatchers.Main) {
                                                 Toast
                                                     .makeText(
@@ -1155,9 +1116,7 @@ private fun fireNotifBigText(
             noteRepository.createList(
                 title = context.getString(R.string.dev_options_test_notif_big_text_title),
                 colorIndex = 1,
-                items =
-                    demoGroceriesChecklistItems()
-                        .map { item -> item.text.trimEnd() },
+                items = DemoNoteSeed.groceriesChecklistItems().map { item -> item.text },
                 options = NoteOptions(tags = listOf(RememberReservedTags.MOCK)),
             )
         val noteWithItems = noteRepository.get(noteId) ?: return@launch
@@ -1171,7 +1130,7 @@ private fun fireNotifBigPicture(
     scope: CoroutineScope,
 ) {
     scope.launch(Dispatchers.IO) {
-        val heroUri = copyDemoMarkdownHeroUri(context)
+        val heroUri = DemoNoteSeed.copyDemoMarkdownHeroUri(context)
         val noteId =
             noteRepository.createNote(
                 title = context.getString(R.string.dev_options_test_notif_big_picture_title),
@@ -1236,83 +1195,6 @@ private fun fireTestSummary(context: Context) {
     nm.notify(ReminderScheduler.SUMMARY_NOTIFICATION_ID, n)
 }
 
-// ---------------------------------------------------------------------------
-// Mock data
-// ---------------------------------------------------------------------------
-
-private suspend fun createMockNotes(
-    context: Context,
-    noteRepository: NoteRepository,
-): Int {
-    val now = System.currentTimeMillis()
-    val mockTag = RememberReservedTags.MOCK
-
-    val markdownHeroUri = copyDemoMarkdownHeroUri(context)
-    noteRepository.createNote(
-        title = "Demo: Markdown",
-        body = demoMarkdownBody,
-        colorIndex = 0,
-        options =
-            NoteOptions(
-                tags = listOf(mockTag),
-                pictureUri = markdownHeroUri,
-                pictureHeroFraming = markdownHeroUri?.let { DEMO_MARKDOWN_HERO_FRAMING },
-                iconKey = "symbol_filled:data_object",
-            ),
-    )
-
-    val listId =
-        noteRepository.createList(
-            title = "Demo: Groceries",
-            colorIndex = 0,
-            items = emptyList(),
-            options =
-                NoteOptions(
-                    tags = listOf(mockTag),
-                    reminderAt = now + 5 * 24 * 3_600_000L,
-                    iconKey = "symbol_filled:grocery",
-                    actions =
-                        listOf(
-                            NoteAction(
-                                type = ActionType.GET_DIRECTIONS,
-                                title = "QFC Direction",
-                                details = "1234",
-                            ),
-                        ),
-                ),
-        )
-    noteRepository.updateList(
-        id = listId,
-        title = "Demo: Groceries",
-        colorIndex = 0,
-        items = demoGroceriesChecklistItems(),
-        options =
-            NoteOptions(
-                tags = listOf(mockTag),
-                reminderAt = now + 5 * 24 * 3_600_000L,
-                iconKey = "symbol_filled:grocery",
-                actions =
-                    listOf(
-                        NoteAction(
-                            type = ActionType.GET_DIRECTIONS,
-                            title = "QFC Direction",
-                            details = "1234",
-                        ),
-                    ),
-            ),
-    )
-    copyDemoTasksAttachmentUri(context, listId)?.let { attachmentUri ->
-        noteRepository.addAttachment(
-            noteId = listId,
-            uri = attachmentUri,
-            displayName = "Tasks.txt",
-            mimeType = "text/plain",
-        )
-    }
-
-    return 2
-}
-
 private suspend fun deleteMockNotes(noteRepository: NoteRepository) {
     val allNotes =
         noteRepository.observeActive().first() +
@@ -1327,36 +1209,6 @@ private suspend fun deleteMockNotes(noteRepository: NoteRepository) {
         noteRepository.deleteForever(mockIds)
     }
 }
-
-private fun copyDemoMarkdownHeroUri(context: Context): String? =
-    copyMockAssetToFileProviderUri(
-        context = context,
-        assetName = DEMO_MARKDOWN_HERO_ASSET,
-        destination = java.io.File(context.filesDir, "note_heroes/demo_markdown_hero.webp"),
-    )
-
-private fun copyDemoTasksAttachmentUri(
-    context: Context,
-    noteId: Long,
-): String? =
-    copyMockAssetToFileProviderUri(
-        context = context,
-        assetName = DEMO_TASKS_ATTACHMENT_ASSET,
-        destination = java.io.File(context.filesDir, "note_attachments/$noteId/demo_attachment.txt"),
-    )
-
-private fun copyMockAssetToFileProviderUri(
-    context: Context,
-    assetName: String,
-    destination: java.io.File,
-): String? =
-    runCatching {
-        destination.parentFile?.mkdirs()
-        context.assets.open(assetName).use { input ->
-            destination.outputStream().use { output -> input.copyTo(output) }
-        }
-        FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", destination).toString()
-    }.getOrNull()
 
 // ---------------------------------------------------------------------------
 // Utility
