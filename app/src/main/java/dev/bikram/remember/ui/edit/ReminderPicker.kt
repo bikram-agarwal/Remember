@@ -1247,6 +1247,11 @@ private const val DEFAULT_END_COUNT = 10
 private const val CALENDAR_PICKER_MIN_WIDTH_DENSITY_SCALE = 0.82f
 private const val CALENDAR_PICKER_MIN_HEIGHT_DENSITY_SCALE = 0.74f
 private val CALENDAR_PICKER_WIDTH = 360.dp
+
+// The calendar's headline and its mode-toggle pencil sit 24dp inside the picker; a text button's label is 12dp
+// inside the button.
+private val CALENDAR_PICKER_CONTENT_INSET = 24.dp
+private val CALENDAR_BUTTON_TEXT_INSET = 12.dp
 private val CALENDAR_PICKER_HEIGHT = 520.dp
 private val CALENDAR_DIALOG_MARGIN = 8.dp
 private val CALENDAR_ACTION_AREA_HEIGHT = 68.dp
@@ -1478,6 +1483,7 @@ internal fun CalendarPickerDialog(
                         } else {
                             Column(
                                 modifier = Modifier.padding(bottom = 12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Box(
                                     modifier =
@@ -1500,12 +1506,19 @@ internal fun CalendarPickerDialog(
                                         )
                                     }
                                 }
+                                // The footer is as wide as the calendar above it, and its end buttons are inset so
+                                // that "Today" starts under the headline's first letter and "OK" ends under the
+                                // pencil, instead of hanging out past the calendar's column.
                                 Row(
                                     modifier =
                                         Modifier
-                                            .fillMaxWidth()
+                                            .width(CALENDAR_PICKER_WIDTH * pickerDensityScale)
                                             .heightIn(min = 48.dp)
-                                            .padding(horizontal = 8.dp),
+                                            .padding(
+                                                horizontal =
+                                                    (CALENDAR_PICKER_CONTENT_INSET * pickerDensityScale - CALENDAR_BUTTON_TEXT_INSET)
+                                                        .coerceAtLeast(0.dp),
+                                            ),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     RememberTextButton(

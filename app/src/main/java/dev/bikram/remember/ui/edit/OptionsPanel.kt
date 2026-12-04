@@ -120,6 +120,9 @@ fun OptionsPanel(
     onOpenAttachments: () -> Unit,
     modifier: Modifier = Modifier,
     reminderPermissionMissing: Boolean = false,
+    // A set reminder has come due and the note is not done. Reads like the missing-permission
+    // state on the Reminder row (error-colored icon and date), without its crossed-out alarm.
+    reminderOverdue: Boolean = false,
     // When true (archived / trashed), the Behavior row's internal bottom-sheet trigger is
     // suppressed. Every OTHER row already no-ops through its caller-provided `onOpen*` lambda
     // when read-only, but Behavior owns its own sheet so the gate has to live here.
@@ -243,7 +246,7 @@ fun OptionsPanel(
                         onClick = onOpenReminder,
                         modifier = Modifier.fillMaxWidth(),
                         iconTint =
-                            if (reminderPermissionMissing) {
+                            if (reminderPermissionMissing || reminderOverdue) {
                                 MaterialTheme.colorScheme.error
                             } else {
                                 MaterialTheme.colorScheme.primary
@@ -252,6 +255,7 @@ fun OptionsPanel(
                             ReminderOptionSummary(
                                 reminders = reminders,
                                 permissionMissing = reminderPermissionMissing,
+                                overdue = reminderOverdue,
                             )
                         },
                         trailingContent =
@@ -588,9 +592,10 @@ private fun DotSeparatedSummary(
 private fun ReminderOptionSummary(
     reminders: List<NoteReminder>,
     permissionMissing: Boolean,
+    overdue: Boolean,
 ) {
     val summaryColor =
-        if (permissionMissing && reminders.isNotEmpty()) {
+        if ((permissionMissing || overdue) && reminders.isNotEmpty()) {
             MaterialTheme.colorScheme.error
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
@@ -1221,7 +1226,8 @@ private fun String.removePrefixIgnoreCase(prefix: String): String =
         this
     }
 
-private fun actionOptionsIcon(
+/** The picture the phone shows for an action in its options card (the browser draws the same one). */
+internal fun actionOptionsIcon(
     context: Context,
     action: NoteAction,
 ): Drawable? =

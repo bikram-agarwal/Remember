@@ -364,7 +364,7 @@ fun IconPicker(
             if (trimmedQuery.isEmpty()) {
                 emptyList()
             } else {
-                iconChoicesRankedForSearch(resources, iconKeywords, iconAliases, trimmedQuery)
+                iconChoicesRankedForSearch({ labelRes -> resources.getString(labelRes) }, iconKeywords, iconAliases, trimmedQuery)
             }
         }
     val activeStarredEmojis =
@@ -1513,7 +1513,7 @@ private fun loadBundledEmojis(resources: Resources): List<BundledEmoji> =
  * `python font_subset/build_search_keywords.py`; missing/empty file is treated as
  * "no extra keywords known" and falls back to label/category text.
  */
-private fun loadIconKeywords(resources: Resources): Map<String, List<String>> =
+internal fun loadIconKeywords(resources: Resources): Map<String, List<String>> =
     resources
         .openRawResource(R.raw.icon_keywords)
         .bufferedReader()
@@ -1527,7 +1527,7 @@ private fun loadIconKeywords(resources: Resources): Map<String, List<String>> =
  * `app/src/main/res/raw/icon_aliases.json`; aliases carry the highest field
  * weight so they surface the icon even on partial queries.
  */
-private fun loadIconAliases(resources: Resources): Map<String, List<String>> =
+internal fun loadIconAliases(resources: Resources): Map<String, List<String>> =
     resources
         .openRawResource(R.raw.icon_aliases)
         .bufferedReader()
@@ -1551,8 +1551,9 @@ private const val FIELD_WEIGHT_ALIAS: Float = 4.0f
 private const val FIELD_WEIGHT_KEYWORDS: Float = 1.5f
 private const val FIELD_WEIGHT_CATEGORY: Float = 0.8f
 
-private fun iconChoicesRankedForSearch(
-    resources: Resources,
+/** Also what the web companion's icon search uses, so the browser ranks icons exactly as the phone does. */
+internal fun iconChoicesRankedForSearch(
+    categoryLabel: (Int) -> String,
     iconKeywords: Map<String, List<String>>,
     iconAliases: Map<String, List<String>>,
     rawQuery: String,
@@ -1561,9 +1562,9 @@ private fun iconChoicesRankedForSearch(
     if (tokens.isEmpty()) return emptyList()
     val scored = ArrayList<Pair<IconChoice, Float>>(iconCatalog.sumOf { it.icons.size })
     iconCatalog.forEach { category ->
-        val categoryLabel = resources.getString(category.nameRes)
+        val categoryText = categoryLabel(category.nameRes)
         category.icons.forEach { choice ->
-            val score = scoreSearchable(tokens, buildIconSearchFields(choice, categoryLabel, iconKeywords, iconAliases))
+            val score = scoreSearchable(tokens, buildIconSearchFields(choice, categoryText, iconKeywords, iconAliases))
             if (score > 0f) scored += choice to score
         }
     }

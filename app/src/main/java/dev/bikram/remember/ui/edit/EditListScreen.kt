@@ -89,7 +89,6 @@ import dev.bikram.remember.ui.modifiers.applyToFullBleedLayer
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
-import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -500,7 +499,8 @@ fun EditListScreen(
         }
     }
 
-    var draggingParentLocalId by remember { mutableStateOf<Long?>(null) }
+    val drag = remember { ChecklistDragState() }
+    val draggingParentLocalId = drag.parentId
     val visibleActiveEntries =
         remember(activeEntries, collapsedActiveParentIdSet, draggingParentLocalId) {
             filterVisibleActiveEntries(activeEntries, collapsedActiveParentIdSet, draggingParentLocalId)
@@ -666,7 +666,8 @@ fun EditListScreen(
                         Modifier
                             .fillMaxSize()
                             .then(blurMod)
-                            .padding(horizontal = EditorContentBodyDefaults.HorizontalPadding),
+                            .padding(horizontal = EditorContentBodyDefaults.HorizontalPadding)
+                            .checklistDropSlot(lazyListState, drag.rowId),
                 ) {
                     // Order: hero image -> shelf banner -> list items. The banner sits right above the
                     // list body so the "why is this read-only" hint is adjacent to the items it gates.
@@ -740,36 +741,20 @@ fun EditListScreen(
                                     },
                                     modifier =
                                         Modifier.animateItem(
-                                            placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
+                                            placementSpec = checklistSlideSpec(),
                                         ),
                                 )
                             is ActiveEntry.Row -> {
                                 val item = entry.item
+                                // The sliding goes in `animateItemModifier`, which the library applies to the rows that are
+                                // NOT being dragged: putting it on `modifier` animated the dragged row's own slot too (it
+                                // lagged behind the finger), while the library's default spring still moved the others.
                                 ReorderableItem(
                                     state = reorderState,
                                     key = item.localId,
-                                    modifier =
-                                        Modifier.animateItem(
-                                            placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
-                                        ),
+                                    animateItemModifier = Modifier.animateItem(placementSpec = checklistSlideSpec()),
                                 ) { isDragging ->
-                                    DisposableEffect(isDragging, item.localId) {
-                                        val wasDragging = isDragging
-                                        if (wasDragging) {
-                                            vm.startDragging(item.localId)
-                                            if (item.depth == 0) {
-                                                draggingParentLocalId = item.localId
-                                            }
-                                        }
-                                        onDispose {
-                                            if (wasDragging) {
-                                                vm.stopDragging(item.localId)
-                                                if (draggingParentLocalId == item.localId) {
-                                                    draggingParentLocalId = null
-                                                }
-                                            }
-                                        }
-                                    }
+                                    TrackChecklistDrag(drag, isDragging, item, onStart = vm::startDragging, onStop = vm::stopDragging)
                                     val titleFocusRequester = remember(item.localId) { FocusRequester() }
                                     val detailsFocusRequester = remember(item.localId) { FocusRequester() }
                                     DisposableEffect(item.localId, titleFocusRequester, detailsFocusRequester) {
@@ -886,7 +871,7 @@ fun EditListScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .animateItem(
-                                            placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
+                                            placementSpec = checklistSlideSpec(),
                                         ).appClickable {
                                             pendingFocusItemId = vm.addItem()
                                             pendingFocusField = FocusField.TITLE
@@ -918,7 +903,7 @@ fun EditListScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .animateItem(
-                                            placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
+                                            placementSpec = checklistSlideSpec(),
                                         ).appClickable { showChecked = !showChecked }
                                         .padding(vertical = 8.dp),
                             ) {
@@ -962,7 +947,7 @@ fun EditListScreen(
                                             },
                                             modifier =
                                                 Modifier.animateItem(
-                                                    placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
+                                                    placementSpec = checklistSlideSpec(),
                                                 ),
                                         )
                                     is CompletedEntry.Row -> {
@@ -1047,7 +1032,7 @@ fun EditListScreen(
                                                 },
                                             modifier =
                                                 Modifier.animateItem(
-                                                    placementSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.slowSpatialSpec()),
+                                                    placementSpec = checklistSlideSpec(),
                                                 ),
                                         )
                                     }
@@ -1067,6 +1052,7 @@ fun EditListScreen(
                             tags = tags,
                             attachments = attachments,
                             notificationsAllowed = notificationsAllowed,
+                            completed = completed,
                             readOnly = readOnly,
                             starred = starred,
                             createdAt = createdAt,

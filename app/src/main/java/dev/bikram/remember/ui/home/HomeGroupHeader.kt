@@ -56,6 +56,13 @@ internal fun GroupHeader(
      * *Pinned*. Each fixed section now names its own glyph via [bookendBadgeSymbol].
      */
     badgeSymbolName: String? = null,
+    /**
+     * The Overdue section: the whole header (badge icon, label, count, chevron) reads in the
+     * error color, and every tonal pill behind them - the collapsed header, the badge and the
+     * chevron's enclosure - takes the error container, so late reminders stand out from the
+     * other sections.
+     */
+    overdue: Boolean = false,
 ) {
     val hasBadge = badgeSymbolName != null
     val headerInteractionSource = remember { MutableInteractionSource() }
@@ -68,8 +75,17 @@ internal fun GroupHeader(
         animationSpec = spatialSpec,
         label = "home_group_header_corner",
     )
+    // Overdue's tonal pills are layered (header, then the badge and chevron enclosures on top), so
+    // the header is the lighter wash and the enclosures the stronger one.
+    val overdueHeaderWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
+    val overdueEnclosureWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
     val headerColor by animateColorAsState(
-        targetValue = if (collapsed) MaterialTheme.colorScheme.surfaceContainerHigh else Color.Transparent,
+        targetValue =
+            when {
+                !collapsed -> Color.Transparent
+                overdue -> overdueHeaderWash
+                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+            },
         animationSpec = colorSpec,
         label = "home_group_header_color",
     )
@@ -100,10 +116,10 @@ internal fun GroupHeader(
     )
     val badgeIconContainerColor by animateColorAsState(
         targetValue =
-            if (collapsed) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
-            } else {
-                Color.Transparent
+            when {
+                !collapsed -> Color.Transparent
+                overdue -> overdueEnclosureWash
+                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
             },
         animationSpec = colorSpec,
         label = "home_group_badge_icon_container_color",
@@ -119,7 +135,12 @@ internal fun GroupHeader(
         label = "home_group_chevron_size",
     )
     val chevronContainerColor by animateColorAsState(
-        targetValue = if (collapsed) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent,
+        targetValue =
+            when {
+                !collapsed -> Color.Transparent
+                overdue -> overdueEnclosureWash
+                else -> MaterialTheme.colorScheme.surfaceContainerHighest
+            },
         animationSpec = colorSpec,
         label = "home_group_chevron_container_color",
     )
@@ -173,7 +194,7 @@ internal fun GroupHeader(
                     name = badgeSymbolName,
                     filled = true,
                     size = badgeIconSize,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     weight = FontWeight.Medium,
                     // Only the pin is tilted - that jaunty angle is the established look for a
                     // pin here. A tilted clock or check would just read as misaligned.
@@ -189,7 +210,7 @@ internal fun GroupHeader(
         Text(
             text = label,
             style = MaterialTheme.typography.titleMediumEmphasized,
-            color = MaterialTheme.colorScheme.primary,
+            color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -199,7 +220,7 @@ internal fun GroupHeader(
             Text(
                 text = count.toString(),
                 style = MaterialTheme.typography.titleMediumEmphasized,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Normal,
             )
         }
@@ -222,7 +243,7 @@ internal fun GroupHeader(
                     name = "chevron_right",
                     autoMirror = true,
                     size = chevronSize,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = if (overdue) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     weight = FontWeight.Medium,
                     modifier = Modifier.graphicsLayer { rotationZ = rotation },
                 )

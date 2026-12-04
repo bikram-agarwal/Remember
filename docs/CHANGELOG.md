@@ -1,4 +1,24 @@
-## v1.30.0 - Device pairing
+## v1.31.0 — Device pairing improvements
+
+### 🛠 Improved Features
+- **Overdue reminders:** Stand out more clearly with a red **Overdue** section header and a big reminder bell watermark.
+- **Checklist reordering:** Dragging a checklist item on your phone now displays a dashed drop slot while surrounding items fluidly slide out of the way.
+
+### 🔗 Device Pairing Improvements
+- Overhauled the note viewer and editor in paired devices to visually match the phone app
+- Set or edit a note's notification action directly from a paired device
+- Display brand icons and change any note's icon
+- Import and export Markdown from a note's menu
+- Reorder checklist items via drag-and-drop
+- Updated the reminder date and time picker—plus snooze options—to match the phone app, including presets
+- Newly created notes automatically scroll into view
+
+### 🐛 Bug Fixes
+- Fixed an issue on the phone where the fingerprint or face unlock prompt failed to appear when toggling **Include secret notes**.
+
+---
+
+## v1.30.0 — Device pairing
 
 ### ✨ New Features
 
@@ -15,7 +35,7 @@ Access Remember from any device on your local network, including computers, tabl
 
 ---
 
-## v1.22.0 - Share to Remember, Date chips, Contact actions
+## v1.22.0 — Share to Remember, Date chips, Contact actions
 
 ### ✨ New Features
 - **Share to Remember**: Share text, links, images, or files from any app to Remember to create a new note without leaving what you're doing. 
@@ -137,7 +157,7 @@ Access Remember from any device on your local network, including computers, tabl
 ## v1.5.0 Title sort, selected notes widget
 
 ### ✨ New Features
-- **Selected notes widget**: Display notes and lists on your home screen by category - choose from all notes, starred, pinned, or any specific tag. Multiple widgets can be added to your home screen with independent filters.
+- **Selected notes widget**: Display notes and lists on your home screen by category — choose from all notes, starred, pinned, or any specific tag. Multiple widgets can be added to your home screen with independent filters.
 - **In-widget filter switcher**: Switch between all, starred, pinned, or tag collections at any time by tapping the new settings gear icon directly in the widget header.
 
 ## 🛠 Improved Features
@@ -149,7 +169,7 @@ Access Remember from any device on your local network, including computers, tabl
 
 ### ✨ New Features
 - Expand or collapse every note group at once from the home toolbar. 
-- UI scale in Appearance settings (75% to 125%). Make the whole interface - Text, icons, and spacing - smaller or larger.
+- UI scale in Appearance settings (75% to 125%). Make the whole interface — Text, icons, and spacing — smaller or larger.
 
 ### 🛠 Improved Features
 - Reminder notifications now display nested checklist items indented under their parent items, preserving the checklist structure.

@@ -37,6 +37,12 @@ data class NoteCardUiModel(
     val visibleTags: PersistentList<String>,
     val checklistPreviewItems: PersistentList<NoteCardChecklistItemUiModel>,
     val checklistHiddenItemCount: Int,
+    /**
+     * The reminder has come due and the note is not done. Decided once, when the model is built,
+     * by the same test the Overdue section uses, so a card never looks overdue while sitting in
+     * a different section (or the reverse).
+     */
+    val reminderOverdue: Boolean = false,
 )
 
 @Immutable
@@ -82,5 +88,8 @@ fun NoteWithItems.toNoteCardUiModel(
                     )
                 }.toPersistentList(),
         checklistHiddenItemCount = (orderedChecklistItems.size - checklistPreviewLimit).coerceAtLeast(0),
+        reminderOverdue =
+            note.completedAt == null &&
+                note.reminderAt?.let { it < System.currentTimeMillis() } == true,
     )
 }

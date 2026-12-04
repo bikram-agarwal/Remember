@@ -1,11 +1,13 @@
 package dev.bikram.remember.webcompanion
 
 import androidx.compose.ui.graphics.Color
+import dev.bikram.remember.data.ActionType
 import dev.bikram.remember.data.AttachmentDao
 import dev.bikram.remember.data.ChecklistItemDao
 import dev.bikram.remember.data.ChecklistItemEntity
 import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.MediaCopyResult
+import dev.bikram.remember.data.NoteAction
 import dev.bikram.remember.data.NoteAttachmentEntity
 import dev.bikram.remember.data.NoteDao
 import dev.bikram.remember.data.NoteEntity
@@ -32,7 +34,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
-/** Route-level checks for the web companion API on top of a real [NoteRepository] with in-memory DAOs. */
+/**
+ * Route-level checks for the web companion API on top of a real [NoteRepository] with in-memory DAOs.
+ *
+ * One class on purpose: the harness, store and fake DAOs every route test shares are private members of it.
+ */
+@Suppress("LargeClass")
 class WebCompanionApiRoutesTest {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -73,6 +80,230 @@ class WebCompanionApiRoutesTest {
             assertTrue(stored.reminders.isEmpty())
             assertNull(stored.reminderAt)
             assertNull(stored.recurrence)
+        }
+
+    @Test
+    fun `a note's notification actions are listed, and a shortcut's intent is not`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(
+                note(
+                    1,
+                    actions =
+                        listOf(
+                            NoteAction(ActionType.CALL_NUMBER, "Call Mom", "+1 555 0100", extra = "Mom"),
+                            NoteAction(ActionType.OPEN_SHORTCUT, "Open tickets", "intent:#Intent;secret;end", extra = "Tickets"),
+                        ),
+                ),
+            )
+
+            val dto = json.decodeFromString<WebNoteDto>(harness.get("/api/notes/1").text())
+
+            // The shortcut's intent stays on the phone; only a link to its picture goes out (a call with no saved avatar has none).
+            assertEquals(
+                listOf(
+                    WebActionDto("CALL_NUMBER", "Call Mom", "+1 555 0100", "Mom"),
+                    WebActionDto("OPEN_SHORTCUT", "Open tickets", "", "Tickets"),
+                ),
+                dto.actions.map { it.copy(iconUrl = null) },
+            )
+            assertNull(dto.actions[0].iconUrl)
+            assertTrue(dto.actions[1].iconUrl!!.startsWith("/api/media/action-icon/1/1?exp="))
+            assertTrue(dto.actions.none { "secret" in it.details })
+        }
+
+    @Test
+    fun `saving without actions keeps the note's action, contact name and icon`() =
+        runBlocking {
+            val harness = Harness()
+            val action = NoteAction(ActionType.CALL_NUMBER, "Call Mom", "+1 555 0100", extra = "Mom", iconData = "icon")
+            harness.store.put(note(1, actions = listOf(action)))
+
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"Renamed","body":""}""").statusCode)
+
+            assertEquals(
+                listOf(action),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+        }
+
+    @Test
+    fun `a typed-in number is saved exactly as typed and an explicit empty list removes the action`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            val set =
+                harness.put(
+                    1,
+                    """{"kind":"NOTE","title":"t","actions":[{"type":"CALL_NUMBER","title":" Call the dentist ","details":" 555-0100 ext. 12 "}]}""",
+                )
+
+            assertEquals(200, set.statusCode)
+            assertEquals(
+                listOf(NoteAction(ActionType.CALL_NUMBER, "Call the dentist", "555-0100 ext. 12", extra = null, iconData = null)),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"t","actions":[]}""").statusCode)
+            assertTrue(
+                harness.store.notes
+                    .getValue(1)
+                    .actions
+                    .isEmpty(),
+            )
+        }
+
+    @Test
+    fun `relabelling an action keeps its contact name and icon but a new target drops them`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1, actions = listOf(NoteAction(ActionType.CALL_NUMBER, "Call Mom", "+1 555 0100", extra = "Mom", iconData = "icon"))))
+
+            harness.put(1, """{"kind":"NOTE","title":"t","actions":[{"type":"CALL_NUMBER","title":"Call Mama","details":"+1 555 0100"}]}""")
+            assertEquals(
+                listOf(NoteAction(ActionType.CALL_NUMBER, "Call Mama", "+1 555 0100", extra = "Mom", iconData = "icon")),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+
+            harness.put(1, """{"kind":"NOTE","title":"t","actions":[{"type":"CALL_NUMBER","title":"Call Mama","details":"+1 555 0199"}]}""")
+            assertEquals(
+                listOf(NoteAction(ActionType.CALL_NUMBER, "Call Mama", "+1 555 0199", extra = null, iconData = null)),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+        }
+
+    @Test
+    fun `an action that acts on the note itself ignores any target sent with it`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            harness.put(1, """{"kind":"NOTE","title":"t","actions":[{"type":"COPY_TO_CLIPBOARD","title":"Copy","details":"ignored"}]}""")
+
+            assertEquals(
+                listOf(NoteAction(ActionType.COPY_TO_CLIPBOARD, "Copy", "")),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+        }
+
+    @Test
+    fun `open app and open shortcut can be kept and relabelled but never created or retargeted`() =
+        runBlocking {
+            val harness = Harness()
+            val app = NoteAction(ActionType.OPEN_APP, "Open Chrome", "com.android.chrome", extra = "Chrome", iconData = "icon")
+            harness.store.put(note(1, actions = listOf(app)))
+            harness.store.put(note(2))
+
+            // Relabelled: the phone's package, name and icon stay.
+            val relabel = harness.put(1, """{"kind":"NOTE","title":"t","actions":[{"type":"OPEN_APP","title":"Browser","details":"evil.package"}]}""")
+            assertEquals(200, relabel.statusCode)
+            assertEquals(
+                listOf(app.copy(title = "Browser")),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+
+            // Created on a note that has none, or pointed at the other kind: refused, nothing changes.
+            assertEquals(400, harness.put(2, """{"kind":"NOTE","title":"t","actions":[{"type":"OPEN_APP","title":"x","details":"a.b"}]}""").statusCode)
+            assertEquals(400, harness.put(1, """{"kind":"NOTE","title":"t","actions":[{"type":"OPEN_SHORTCUT","title":"x"}]}""").statusCode)
+            assertEquals(400, harness.post("/api/notes", """{"kind":"NOTE","title":"t","actions":[{"type":"OPEN_APP","title":"x","details":"a.b"}]}""").statusCode)
+            assertTrue(
+                harness.store.notes
+                    .getValue(2)
+                    .actions
+                    .isEmpty(),
+            )
+            assertEquals(
+                listOf(app.copy(title = "Browser")),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
+        }
+
+    @Test
+    fun `an action the phone would not accept is refused and the note is left alone`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+            val rejected =
+                listOf(
+                    """{"type":"NOT_A_TYPE","title":"x","details":"y"}""",
+                    """{"type":"CALL_NUMBER","title":"","details":"555 0100"}""",
+                    """{"type":"CALL_NUMBER","title":"Call","details":""}""",
+                    """{"type":"CALL_NUMBER","title":"Call","details":"Mom"}""",
+                    """{"type":"SEND_MESSAGE","title":"Text","details":"call me maybe"}""",
+                    """{"type":"SEND_EMAIL","title":"Mail","details":"not-an-email"}""",
+                    """{"type":"OPEN_LINK","title":"Open","details":" "}""",
+                )
+
+            rejected.forEach { action ->
+                val response = harness.put(1, """{"kind":"NOTE","title":"changed","actions":[$action]}""")
+                assertEquals(action, 400, response.statusCode)
+            }
+            val stored = harness.store.notes.getValue(1)
+            assertEquals("t1", stored.title)
+            assertTrue(stored.actions.isEmpty())
+        }
+
+    @Test
+    fun `every kind of action the browser may set is accepted`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+            val accepted =
+                listOf(
+                    """{"type":"SEND_MESSAGE","title":"Text","details":"+44 20 7946 0958"}""" to ActionType.SEND_MESSAGE,
+                    """{"type":"SEND_EMAIL","title":"Mail","details":"me@example.org"}""" to ActionType.SEND_EMAIL,
+                    """{"type":"GET_DIRECTIONS","title":"Go","details":"1 Main St, Springfield"}""" to ActionType.GET_DIRECTIONS,
+                    """{"type":"OPEN_LINK","title":"Open","details":"example.org/page"}""" to ActionType.OPEN_LINK,
+                    """{"type":"SHARE_CONTENT","title":"Share"}""" to ActionType.SHARE_CONTENT,
+                    """{"type":"MARK_AS_DONE","title":"Done"}""" to ActionType.MARK_AS_DONE,
+                    """{"type":"SNOOZE","title":"Later"}""" to ActionType.SNOOZE,
+                )
+
+            accepted.forEach { (action, type) ->
+                assertEquals(action, 200, harness.put(1, """{"kind":"NOTE","title":"t","actions":[$action]}""").statusCode)
+                assertEquals(
+                    type,
+                    harness.store.notes
+                        .getValue(1)
+                        .actions
+                        .single()
+                        .type,
+                )
+            }
+        }
+
+    @Test
+    fun `only the first action is kept, as on the phone`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            harness.put(
+                1,
+                """{"kind":"NOTE","title":"t","actions":[{"type":"SNOOZE","title":"Later"},{"type":"MARK_AS_DONE","title":"Done"}]}""",
+            )
+
+            assertEquals(
+                listOf(NoteAction(ActionType.SNOOZE, "Later", "")),
+                harness.store.notes
+                    .getValue(1)
+                    .actions,
+            )
         }
 
     @Test
@@ -422,6 +653,69 @@ class WebCompanionApiRoutesTest {
         }
 
     @Test
+    fun `an action's picture is offered with a signed link and served as the phone draws it`() =
+        runBlocking {
+            val avatar = byteArrayOf(9, 8, 7)
+            val harness =
+                Harness(
+                    actionIcon = { action -> avatar.takeIf { action.type != ActionType.OPEN_SHORTCUT } },
+                )
+            harness.store.put(
+                note(
+                    1,
+                    actions = listOf(NoteAction(ActionType.CALL_NUMBER, "Call Mom", "+15550100", extra = "Mom", iconData = "AAAA")),
+                ),
+            )
+            // No avatar saved for the number, nothing to link; an app and a shortcut can be drawn from the phone.
+            harness.store.put(note(2, actions = listOf(NoteAction(ActionType.CALL_NUMBER, "Call", "+15550101"))))
+            harness.store.put(note(3, actions = listOf(NoteAction(ActionType.OPEN_APP, "Open Chrome", "com.android.chrome", extra = "Chrome"))))
+            harness.store.put(note(4, actions = listOf(NoteAction(ActionType.OPEN_SHORTCUT, "Open tickets", "intent:#Intent;end"))))
+            harness.store.put(note(5, actions = listOf(NoteAction(ActionType.OPEN_LINK, "Open", "https://example.com"))))
+
+            val listed = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text()).notes.associateBy { it.id }
+
+            fun iconOf(id: Long): String? {
+                val actions = listed.getValue(id).actions
+                return actions.single().iconUrl
+            }
+            val link = iconOf(1)!!
+            assertTrue(link.startsWith("/api/media/action-icon/1/0?exp="))
+            assertNull(iconOf(2))
+            assertTrue(iconOf(3)!!.startsWith("/api/media/action-icon/3/0?exp="))
+            assertTrue(iconOf(4)!!.startsWith("/api/media/action-icon/4/0?exp="))
+            assertNull(iconOf(5))
+
+            val (path, query) = link.split('?')
+            val params = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+            // The signed link alone opens it, as a picture that can't run script.
+            val served = harness.getWithToken(path, null, query = params)
+            assertEquals(200, served.statusCode)
+            assertEquals("image/png", served.contentType)
+            assertEquals(avatar.toList(), served.body.toList())
+            assertEquals("sandbox", served.extraHeaders["Content-Security-Policy"])
+            assertEquals(401, harness.getWithToken(path, null, query = params + ("sig" to "x" + params.getValue("sig"))).statusCode)
+            assertEquals(401, harness.getWithToken("/api/media/action-icon/3/0", null, query = params).statusCode)
+
+            // When the phone can't find the picture, the page is told so and keeps its symbol.
+            val shortcut = iconOf(4)!!.split('?')
+            val shortcutParams = shortcut[1].split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+            assertEquals(404, harness.getWithToken(shortcut[0], null, query = shortcutParams).statusCode)
+        }
+
+    @Test
+    fun `a hidden note's action picture is not served`() =
+        runBlocking {
+            val harness = Harness(actionIcon = { byteArrayOf(1) })
+            harness.store.put(
+                note(1, locked = true, actions = listOf(NoteAction(ActionType.CALL_NUMBER, "Call", "+15550100", iconData = "AAAA"))),
+            )
+            val signed = harness.mediaSigner.sign("/api/media/action-icon/1/0")
+            val (path, query) = signed.split('?')
+            val params = query.split('&').associate { it.substringBefore('=') to it.substringAfter('=') }
+            assertEquals(404, harness.getWithToken(path, null, query = params).statusCode)
+        }
+
+    @Test
     fun `a cover's framing from the phone is passed on, and nothing else is invented`() =
         runBlocking {
             val harness = Harness()
@@ -525,6 +819,7 @@ class WebCompanionApiRoutesTest {
             harness.store.put(note(1, iconKey = "emoji:🎉"))
             harness.store.put(note(2, kind = NoteKind.LIST))
             harness.store.put(note(3))
+            harness.store.put(note(4, iconKey = "drawable:ic_brand_netflix"))
 
             val parsed = json.decodeFromString<WebNotesResponse>(harness.get("/api/notes").text())
 
@@ -533,6 +828,78 @@ class WebCompanionApiRoutesTest {
             assertEquals(WebIconDto(type = "emoji", value = "🎉"), icons[1L])
             assertEquals(WebIconDto(type = "symbol", value = "checklist", placeholder = true), icons[2L])
             assertEquals(WebIconDto(type = "symbol", value = "feed", placeholder = true), icons[3L])
+            // A bundled brand image is drawn by the page from the PNG the phone serves, not swapped for the default.
+            assertEquals(WebIconDto(type = "image", value = "ic_brand_netflix"), icons[4L])
+        }
+
+    @Test
+    fun `saving without an icon keeps the note's icon, an empty one goes back to the default`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1, iconKey = "emoji:🎉"))
+
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"a","body":""}""").statusCode)
+            assertEquals("emoji:🎉", harness.stored(1).iconKey)
+
+            assertEquals(200, harness.put(1, """{"kind":"NOTE","title":"a","body":"","icon":""}""").statusCode)
+            assertNull(harness.stored(1).iconKey)
+        }
+
+    @Test
+    fun `a note takes any icon the phone's picker could store`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1))
+
+            listOf("emoji:🙂", "emoji:🇮🇳", "symbol_filled:note", "symbol_outlined:note", "drawable:ic_brand_netflix").forEach { icon ->
+                assertEquals(icon, 200, harness.put(1, """{"kind":"NOTE","title":"a","body":"","icon":"$icon"}""").statusCode)
+                assertEquals(icon, harness.stored(1).iconKey)
+            }
+
+            // A new note can be created with one too.
+            val created = harness.post("/api/notes", """{"kind":"NOTE","title":"new","body":"","icon":"emoji:🚀"}""")
+            assertEquals(201, created.statusCode)
+            assertEquals("emoji:🚀", json.decodeFromString<WebNoteDto>(created.text()).let { harness.stored(it.id).iconKey })
+        }
+
+    @Test
+    fun `an icon the phone's picker could never store is refused and the note is left alone`() =
+        runBlocking {
+            val harness = Harness()
+            harness.store.put(note(1, iconKey = "emoji:🎉"))
+
+            listOf("emoji:two😀😀", "emoji:", "emoji:abc", "symbol:not_a_real_symbol", "drawable:ic_launcher", "drawable:../etc/passwd", "javascript:alert(1)", "feed").forEach { icon ->
+                val response = harness.put(1, """{"kind":"NOTE","title":"changed","body":"","icon":"$icon"}""")
+                assertEquals(icon, 400, response.statusCode)
+            }
+            assertEquals("emoji:🎉", harness.stored(1).iconKey)
+            assertEquals("t1", harness.stored(1).title)
+            assertEquals(400, harness.post("/api/notes", """{"kind":"NOTE","title":"new","body":"","icon":"nonsense"}""").statusCode)
+            assertEquals(1, harness.storedNotes().size)
+        }
+
+    @Test
+    fun `the icon grid comes from the phone, for a paired browser only`() =
+        runBlocking {
+            val seen = mutableListOf<String>()
+            val listing = WebIconListingDto(listOf(WebIconCategoryDto("Matches", listOf(WebIconChoiceDto(key = "symbol:note", label = "Note", symbol = "note")))))
+            val harness =
+                Harness(
+                    iconListing = { query ->
+                        seen += query
+                        listing
+                    },
+                )
+
+            val everything = harness.get("/api/icons")
+            assertEquals(200, everything.statusCode)
+            assertEquals(listing, json.decodeFromString<WebIconListingDto>(everything.text()))
+            val searched = harness.getWithToken("/api/icons", token = TOKEN, query = mapOf("q" to "note"))
+            assertEquals(listing, json.decodeFromString<WebIconListingDto>(searched.text()))
+            assertEquals(listOf("", "note"), seen)
+
+            assertEquals(401, harness.getWithToken("/api/icons", token = null).statusCode)
+            assertEquals(401, harness.getWithToken("/api/icons", token = "not-a-token").statusCode)
         }
 
     @Test
@@ -912,6 +1279,32 @@ class WebCompanionApiRoutesTest {
             assertEquals(404, harness.getWithToken("/api/about", token = TOKEN, method = "POST").statusCode)
         }
 
+    @Test
+    fun `the phone's quick times go to a paired browser as the phone worked them out`() =
+        runBlocking {
+            val presets =
+                WebPresetsDto(
+                    type = WebPresetsDto.TYPE_TIMING,
+                    presets =
+                        listOf(
+                            WebPresetDto(title = "Soon", subtitle = "in ~15 min", at = 10_000L + 15 * 60_000L, icon = "schedule"),
+                            WebPresetDto(title = "Next week", subtitle = "", at = 10_000L + 7 * 86_400_000L, icon = "date_range"),
+                        ),
+                )
+            val harness = Harness(presets = { nowMillis -> presets.copy(presets = presets.presets.filter { preset -> preset.at > nowMillis }) })
+
+            val response = harness.getWithToken("/api/presets", token = TOKEN)
+            assertEquals(200, response.statusCode)
+            val decoded = json.decodeFromString<WebPresetsDto>(response.text())
+            assertEquals("TIMING", decoded.type)
+            assertEquals(listOf("Soon", "Next week"), decoded.presets.map { preset -> preset.title })
+            assertEquals(10_000L + 15 * 60_000L, decoded.presets.first().at)
+
+            // Worked out for the moment of the request, and only for a paired browser.
+            assertEquals(401, harness.getWithToken("/api/presets", token = null).statusCode)
+            assertEquals(401, harness.getWithToken("/api/presets", token = "not-a-token").statusCode)
+        }
+
     // -- harness ------------------------------------------------------------------------------
 
     private inner class Harness(
@@ -922,9 +1315,15 @@ class WebCompanionApiRoutesTest {
         rootCertificate: String? = null,
         about: WebAboutDto? = null,
         mediaStore: WebMediaStore? = null,
+        presets: suspend (Long) -> WebPresetsDto = { WebPresetsDto(WebPresetsDto.TYPE_TIMING, emptyList()) },
+        actionIcon: suspend (NoteAction) -> ByteArray? = { null },
+        iconListing: suspend (String) -> WebIconListingDto = { WebIconListingDto(emptyList()) },
     ) {
         val store = InMemoryStore()
         val pairingRequests = PairingRequests(clock)
+
+        /** The signer behind every media link, so a test can make a link for a note the list leaves out. */
+        val mediaSigner = MediaUrlSigner(clock = clock)
 
         /** The paired browsers: starts with one whose token is [TOKEN], and the PIN is 123456. */
         val sessions = FakeSessions(clock)
@@ -949,6 +1348,10 @@ class WebCompanionApiRoutesTest {
                 rootCertificateProvider = { rootCertificate },
                 aboutProvider = { about },
                 mediaStore = mediaStore,
+                presetsProvider = presets,
+                actionIconProvider = actionIcon,
+                iconListingProvider = iconListing,
+                mediaSigner = mediaSigner,
             )
 
         /** An upload as the server hands it over: the body already written to a temporary file (deleted afterwards, as the server does). */
@@ -1127,6 +1530,7 @@ class WebCompanionApiRoutesTest {
         completedAt: Long? = null,
         tags: List<String> = emptyList(),
         reminders: List<NoteReminder> = emptyList(),
+        actions: List<NoteAction> = emptyList(),
         iconKey: String? = null,
         pictureUri: String? = null,
     ): NoteEntity {
@@ -1149,6 +1553,7 @@ class WebCompanionApiRoutesTest {
             pictureUri = pictureUri,
             tags = tags,
             reminders = reminders,
+            actions = actions,
             reminderAt = soonest?.reminderAt,
             recurrence = soonest?.recurrence,
         )

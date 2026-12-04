@@ -2,6 +2,7 @@
   "use strict";
 
   const MD = window.RememberMarkdown;
+  const picker = window.RememberPicker;
 
   const TOKEN_KEY = "remember_companion_token";
   const THEME_KEY = "remember_companion_theme";
@@ -13,7 +14,7 @@
 
   const BASE_TITLE = document.title;
   const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
-  const SNOOZE_MINUTES = 15;
+  const DEFAULT_SNOOZE_MINUTES = 10; // where the phone's Duration snooze starts; also what a notification's Snooze button does in that mode
   const ALERT_CHECK_MS = 15000;
   const ALERT_WINDOW_MS = 10 * 60 * 1000; // a reminder older than this isn't announced after a reload
 
@@ -37,8 +38,27 @@
   };
 
   // The phone's names; Normal needs no badge.
-  const IMPORTANCE_BADGES = { LOW: "Low", HIGH: "High", CRITICAL: "Critical" };
-  const VISIBILITY_BADGES = { PRIVATE: "Private", SECRET: "Secret" };
+
+  // A note's notification action: the button its reminder notification carries. Names are the phone's. "Open app" and
+  // "Open shortcut" aim at something only the phone's own pickers can choose, so the page shows and relabels the one a
+  // note has but can't create one. `field` names the target a type needs (the rest act on the note itself).
+  const NOTIF_ACTION_TYPES = {
+    CALL_NUMBER: { label: "Call number", icon: "call", field: "Phone number", input: "tel" },
+    SEND_MESSAGE: { label: "Send message", icon: "send", field: "Phone number", input: "tel" },
+    SEND_EMAIL: { label: "Send email", icon: "mail", field: "Email address", input: "email" },
+    GET_DIRECTIONS: { label: "Get directions", icon: "directions", field: "Address or place", input: "text" },
+    OPEN_LINK: { label: "Open link", icon: "link", field: "URL", input: "url" },
+    OPEN_APP: { label: "Open app", icon: "apps", phoneOnly: true },
+    OPEN_SHORTCUT: { label: "Open shortcut", icon: "app_shortcut", phoneOnly: true },
+    COPY_TO_CLIPBOARD: { label: "Copy to clipboard", icon: "content_copy" },
+    SHARE_CONTENT: { label: "Share content", icon: "share" },
+    // The notification already carries Done and Snooze buttons, so the phone does not offer them here; a note that has one is shown as is.
+    MARK_AS_DONE: { label: "Mark as done", icon: "check", builtIn: true },
+    SNOOZE: { label: "Snooze", icon: "snooze", builtIn: true },
+  };
+  // The phone's own checks (ActionPicker): digits with the usual separators, and android.util.Patterns.EMAIL_ADDRESS.
+  const PHONE_TARGET = /^\+?[0-9\s().-]+(?:\s*(?:x|ext\.?)\s*[0-9]+)?$/i;
+  const EMAIL_TARGET = /^[a-zA-Z0-9+._%-]{1,256}@[a-zA-Z0-9][a-zA-Z0-9-]{0,64}(\.[a-zA-Z0-9][a-zA-Z0-9-]{0,25})+$/;
 
   const ACTION_TOASTS = {
     pin: "Pinned",
@@ -90,6 +110,7 @@
     selected: new Set(),
     viewingNoteId: null,
     loadSeq: 0,
+    pendingRevealId: null, // a note just created here: the next list that shows it scrolls to it
     ws: null,
     wsReconnectDelay: 1000,
     wsReconnectTimer: null,
@@ -104,6 +125,12 @@
     editorStarred: false,
     editorItems: [],
     editorReminders: [],
+    editorNotifAction: null, // the notification action being edited: { type, title, details, extra } or null for none
+    editorNotifActionBefore: null, // what the note had when the editor opened, to tell "unchanged" (kept as is) from edited
+    editorIconKey: undefined, // the icon picked here, as the phone stores it ("" = the default); undefined = left as the note has it
+    iconCatalog: null, // the phone's icon grid (a promise), asked for the first time the picker opens
+    editorSheet: null, // the open bottom sheet: { name, snapshot, opener }, or null
+    actionStep: "choose", // the Notification action sheet's step: the list of types, or the editor
     editorBaseline: "",
     editorMedia: newEditorMedia(),
     saving: false, // a Save in progress (its uploads can take a while), so it can't be started twice or closed on
@@ -118,6 +145,7 @@
     desktopNotices: new Map(), // alert key -> the plain desktop Notification shown for it (no service worker)
     swReg: null, // the service worker's registration, once notifications are allowed and the browser runs one
     swPending: null, // the registration in progress; notifications wait for it
+    presets: null, // the phone's quick times, as last asked (loadPresets)
     digestPending: false, // say what's overdue as soon as the reminder list is next loaded
     lastDigestSignature: "", // which notes the last "N overdue" alert covered
   };
@@ -161,11 +189,22 @@
     signOutBtn: $("sign-out-btn"),
     viewerBackdrop: $("viewer-backdrop"),
     viewerModal: $("viewer-modal"),
-    viewerKindBadge: $("viewer-kind-badge"),
+    viewerMenuBtn: $("viewer-menu-btn"),
+    viewerMenu: $("viewer-menu"),
+    viewerOptions: $("viewer-options"),
+    viewerTimestamps: $("viewer-timestamps"),
+    viewerSheetScrim: $("viewer-sheet-scrim"),
+    viewerSheetAttachments: $("viewer-sheet-attachments"),
+    viewerAttachmentsDone: $("viewer-attachments-done"),
+    voptTags: $("vopt-tags"),
+    voptReminders: $("vopt-reminders"),
+    voptAction: $("vopt-action"),
+    voptBehavior: $("vopt-behavior"),
+    voptPicture: $("vopt-picture"),
+    voptAttachments: $("vopt-attachments"),
     viewerCompleteBtn: $("viewer-complete-btn"),
     viewerPinBtn: $("viewer-pin-btn"),
     viewerStarBtn: $("viewer-star-btn"),
-    viewerEditBtn: $("viewer-edit-btn"),
     viewerShelfNotice: $("viewer-shelf-notice"),
     viewerShelfNoticeIcon: $("viewer-shelf-notice-icon"),
     viewerShelfNoticeTitle: $("viewer-shelf-notice-title"),
@@ -174,25 +213,36 @@
     viewerHeroBtn: $("viewer-hero-btn"),
     viewerHero: $("viewer-hero"),
     viewerTitle: $("viewer-title"),
-    viewerBadges: $("viewer-badges"),
     viewerMarkdown: $("viewer-markdown"),
     viewerChecklist: $("viewer-checklist"),
-    viewerAttachmentsWrap: $("viewer-attachments-wrap"),
     viewerAttachments: $("viewer-attachments"),
-    viewerSnoozeBtn: $("viewer-snooze-btn"),
+    viewerMenuWrap: $("viewer-menu-wrap"),
     viewerArchiveBtn: $("viewer-archive-btn"),
     viewerTrashBtn: $("viewer-trash-btn"),
     viewerRestoreBtn: $("viewer-restore-btn"),
     viewerDeleteBtn: $("viewer-delete-btn"),
-    viewerDoneCloseBtn: $("viewer-done-close-btn"),
     editorBackdrop: $("editor-backdrop"),
     editorModal: $("editor-modal"),
-    kindNoteBtn: $("kind-note-btn"),
-    kindListBtn: $("kind-list-btn"),
+    editorMenuBtn: $("editor-menu-btn"),
+    editorMenu: $("editor-menu"),
+    markdownFileInput: $("markdown-file-input"),
+    editorSaveStatus: $("editor-save-status"),
     editorPinBtn: $("editor-pin-btn"),
     editorStarBtn: $("editor-star-btn"),
     editorCloseBtn: $("editor-close-btn"),
     editorTitle: $("editor-title"),
+    editorTitleIcon: $("editor-title-icon"),
+    iconSearch: $("icon-search"),
+    iconGrid: $("icon-grid"),
+    iconStyleBtn: $("icon-style-btn"),
+    iconTabIcons: $("icon-tab-icons"),
+    iconTabEmoji: $("icon-tab-emoji"),
+    iconPaneIcons: $("icon-pane-icons"),
+    iconPaneEmoji: $("icon-pane-emoji"),
+    iconEmojiInput: $("icon-emoji-input"),
+    iconEmojiUse: $("icon-emoji-use"),
+    iconEmojiHint: $("icon-emoji-hint"),
+    iconResetBtn: $("icon-reset-btn"),
     noteBodyWrap: $("note-body-wrap"),
     mdLiveTab: $("md-live-tab"),
     formatBar: $("format-bar"),
@@ -206,28 +256,56 @@
     uncheckAllBtn: $("uncheck-all-btn"),
     editorReminders: $("editor-reminders"),
     addReminderBtn: $("add-reminder-btn"),
+    clearRemindersBtn: $("clear-reminders-btn"),
+    editorNotifAction: $("editor-notif-action"),
+    actionSheetSubtitle: $("sheet-action-subtitle"),
+    actionSheetActions: $("sheet-action-actions"),
+    actionResetBtn: $("action-reset-btn"),
     editorImportance: $("editor-importance"),
     editorVisibility: $("editor-visibility"),
     editorVisibilityHint: $("editor-visibility-hint"),
+    behaviorVisibility: $("behavior-visibility"),
+    behaviorImportance: $("behavior-importance"),
     editorTags: $("editor-tags"),
     editorTagSuggestions: $("editor-tag-suggestions"),
     editorContent: $("editor-content"),
     editorHeroBtn: $("editor-hero-btn"),
     editorHero: $("editor-hero"),
-    addPhotoBtn: $("add-photo-btn"),
+    editorOptions: $("editor-options"),
+    editorSheetScrim: $("editor-sheet-scrim"),
+    editorTimestamps: $("editor-timestamps"),
+    optTags: $("opt-tags"),
+    optReminders: $("opt-reminders"),
+    optAction: $("opt-action"),
+    optBehavior: $("opt-behavior"),
+    optPicture: $("opt-picture"),
+    optAttachments: $("opt-attachments"),
     editorAttachments: $("editor-attachments"),
     attachFileBtn: $("attach-file-btn"),
     heroFileInput: $("hero-file-input"),
     attachFileInput: $("attach-file-input"),
     editorArchiveBtn: $("editor-archive-btn"),
     editorTrashBtn: $("editor-trash-btn"),
-    editorRestoreBtn: $("editor-restore-btn"),
-    editorDeleteBtn: $("editor-delete-btn"),
-    editorCancelBtn: $("editor-cancel-btn"),
+    editorDoneBtn: $("editor-done-btn"),
     editorSaveBtn: $("editor-save-btn"),
     alertStack: $("alert-stack"),
     toast: $("toast"),
   };
+
+  // The options card is in both the editor (opt-*) and the viewer (vopt-*); these are the spots its summaries are written to.
+  const optionSummaryElements = (prefix) => ({
+    tags: $(`${prefix}-tags-summary`),
+    reminders: $(`${prefix}-reminders-summary`),
+    remindersMore: $(`${prefix}-reminders-more`),
+    snoozed: $(`${prefix}-reminders-snoozed`),
+    actionIcon: $(`${prefix}-action-icon`),
+    action: $(`${prefix}-action-summary`),
+    behavior: $(`${prefix}-behavior-summary`),
+    picture: $(`${prefix}-picture-summary`),
+    attachments: $(`${prefix}-attachments-summary`),
+  });
+  const editorOptionEls = optionSummaryElements("opt");
+  const viewerOptionEls = optionSummaryElements("vopt");
 
   // ---------------------------------------------------------------------------------------------
   // Small helpers
@@ -249,10 +327,17 @@
     });
   }
 
-  function toDateTimeLocalValue(epochMs) {
+  // With the weekday, and the year when it isn't this one: for a time somebody chose, where "Dec 3" alone is easy to misread.
+  function formatDateTimeLong(epochMs) {
     const date = new Date(epochMs);
-    const pad = (num) => String(num).padStart(2, "0");
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+    return date.toLocaleString(undefined, {
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
   }
 
   function findNote(id) {
@@ -404,12 +489,23 @@
     return badge;
   }
 
-  // The note's icon before its title, drawn from the phone's own symbol fonts (served at /fonts/)
-  // or as an emoji. `placeholder` is the dimmer default shown for notes with no icon of their own.
+  // A bundled brand image (Netflix, Google, ...) as the phone serves it: a shape, whose transparency masks the text colour,
+  // so it takes the page's colours the way the phone tints it with its theme colour.
+  // The images are cached for a day, so `v` changes whenever the phone starts drawing one differently (2: the ones that came
+  // out blank are drawn properly), and a browser holding an old copy fetches it again.
+  const BRAND_ICON_REVISION = 2;
+
+  function brandGlyph(name) {
+    return `url("/brand-icons/${encodeURIComponent(name)}.png?v=${BRAND_ICON_REVISION}")`;
+  }
+
+  // The note's icon before its title, drawn from the phone's own symbol fonts (served at /fonts/), as an emoji, or as one of the
+  // phone's brand images (`image`). `placeholder` is the dimmer default shown for notes with no icon of their own.
   function makeNoteIcon(icon) {
     if (!icon) return null;
     const outlined = icon.type === "symbol" && icon.filled === false;
-    const el = node("span", `note-icon ${icon.type}${outlined ? " outlined" : ""}${icon.placeholder ? " placeholder" : ""}`, icon.value);
+    const el = node("span", `note-icon ${icon.type}${outlined ? " outlined" : ""}${icon.placeholder ? " placeholder" : ""}`, icon.type === "image" ? "" : icon.value);
+    if (icon.type === "image") el.style.setProperty("--glyph", brandGlyph(icon.value));
     el.setAttribute("aria-hidden", "true");
     return el;
   }
@@ -527,13 +623,39 @@
     loadNotes(); // also resets the checkbox if the request failed
   }
 
-  async function snoozeNote(noteId) {
-    const result = await guarded(() => postJson(`/api/notes/${noteId}/snooze`, { minutes: SNOOZE_MINUTES }));
+  // The phone's quick times and which kind it uses (its "Preset type" setting: Timing, named times, or Duration, lengths
+  // of time). The phone works them out, so they are asked for each time a picker opens ("Soon" is soon from now). If the
+  // phone can't be asked, the last answer is used, and failing that lengths of time, which need nothing from it.
+  async function loadPresets() {
+    try {
+      const found = await apiFetch("/api/presets");
+      if (found && Array.isArray(found.presets)) appState.presets = found;
+    } catch (_) {}
+    return appState.presets || { type: "DURATION", presets: [] };
+  }
+
+  // `choice` is what snoozeMenu answered: { at } for a moment, { minutes, label } for a length of time.
+  async function snoozeNote(noteId, choice) {
+    const body = choice.at ? { snoozedUntil: choice.at } : { minutes: choice.minutes };
+    const result = await guarded(() => postJson(`/api/notes/${noteId}/snooze`, body));
     if (result) {
-      showToast(`Snoozed ${SNOOZE_MINUTES} minutes`);
+      showToast(choice.label ? `Snoozed for ${choice.label}` : `Snoozed until ${formatDateTimeLong(choice.at)}`);
       loadNotes();
     }
     return result;
+  }
+
+  // Asks how long, the way the phone's snooze dialog does, then snoozes. Resolves true if the note was snoozed.
+  async function chooseSnooze(note, anchor) {
+    const presets = await loadPresets();
+    return new Promise((resolve) => {
+      picker.snoozeMenu({
+        anchor,
+        presets,
+        onPick: async (choice) => resolve(Boolean(await snoozeNote(note.id, choice))),
+        onCancel: () => resolve(false),
+      });
+    });
   }
 
   // ---------------------------------------------------------------------------------------------
@@ -1147,13 +1269,37 @@
       syncToolbarUi();
       renderTags();
       renderNotes();
+      revealPendingNote();
       refreshViewer();
       if (isFullActiveView()) updateReminderIndex(appState.notes);
     } catch (err) {
+      appState.pendingRevealId = null;
       if (err.message !== "Unauthorized") {
         showToast(err.message);
       }
     }
+  }
+
+  // The first list drawn after a note is created here scrolls to its card (if the filters show it), as the phone does for
+  // imported notes. Whatever the outcome, that is the only time: later reloads leave the scroll position alone.
+  function revealPendingNote() {
+    const id = appState.pendingRevealId;
+    if (id === null) return;
+    appState.pendingRevealId = null;
+    const card = elements.notesContainer.querySelector(`.note-card[data-note-id="${id}"]`);
+    if (!card) return;
+    const group = card.closest(".section-group");
+    if (group && group.classList.contains("collapsed")) {
+      // Opened for now only (the saved choice stays), like the Overdue shortcut.
+      group.classList.remove("collapsed");
+      group.querySelector(".section-header-btn")?.setAttribute("aria-expanded", "true");
+    }
+    const rect = card.getBoundingClientRect();
+    const topEdge = elements.topbar.offsetHeight + 8; // the top bar is sticky, so stop below it rather than under it
+    if (rect.top >= topEdge && rect.bottom <= window.innerHeight) return; // already on screen
+    const gap = Math.max(topEdge, (window.innerHeight - rect.height) / 2); // centred, unless the card is taller than the window
+    const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: Math.max(0, rect.top + window.scrollY - gap), behavior: calm ? "auto" : "smooth" });
   }
 
   function filteredNotes() {
@@ -1283,16 +1429,23 @@
     localStorage.setItem(COLLAPSED_SECTIONS_KEY, JSON.stringify(Array.from(appState.collapsedSections)));
   }
 
+  // The glyph the phone puts ahead of each section that holds its place whatever the sort (see bookendBadgeSymbol).
+  const SECTION_BADGE_SYMBOLS = { PINNED: "push_pin", OVERDUE: "alarm", DONE: "check_circle" };
+
   function appendNoteGroup(sectionKey, heading, notes) {
     const group = node("section");
     const isCollapsed = Boolean(heading) && appState.collapsedSections.has(sectionKey);
-    group.className = `section-group${isCollapsed ? " collapsed" : ""}`;
+    // The Overdue section's count reads in the error color, like the phone's Overdue header.
+    group.className = `section-group${isCollapsed ? " collapsed" : ""}${sectionKey === "OVERDUE" ? " section-overdue" : ""}`;
     group.dataset.section = sectionKey;
     if (heading) {
       const headerBtn = node("button", "section-header-btn");
       headerBtn.type = "button";
       headerBtn.setAttribute("aria-expanded", String(!isCollapsed));
-      headerBtn.append(node("span", "section-chevron", "▾"), node("span", "", heading), node("span", "section-count", String(notes.length)));
+      const badgeSymbol = SECTION_BADGE_SYMBOLS[sectionKey];
+      headerBtn.append(node("span", "section-chevron", "▾"));
+      if (badgeSymbol) headerBtn.append(makeSym(badgeSymbol, `section-badge${sectionKey === "PINNED" ? " section-badge-pin" : ""}`));
+      headerBtn.append(node("span", "", heading), node("span", "section-count", String(notes.length)));
       headerBtn.addEventListener("click", () => {
         const nextCollapsed = !appState.collapsedSections.has(sectionKey);
         if (nextCollapsed) {
@@ -1380,15 +1533,24 @@
     return remindersOf(note).some((reminder) => reminder.reminderAt <= now);
   }
 
+  // A reminder has come due and the note is not done: the phone's test for its Overdue section and the card's overdue look.
+  function hasOverdueReminder(note) {
+    if (note.completedAt) return false;
+    const now = Date.now();
+    return remindersOf(note).some((reminder) => reminder.reminderAt < now);
+  }
+
   function renderReminderBadges(note, container, limit = Infinity) {
     const reminders = remindersOf(note).slice().sort((a, b) => a.reminderAt - b.reminderAt);
     reminders.slice(0, limit).forEach((reminder) => {
       const overdue = reminder.reminderAt < Date.now() && !note.completedAt;
       const repeat = reminder.recurrence ? ` ↻ ${describeRecurrence(reminder.recurrence, anchorOf(reminder))}` : "";
       const urgent = note.importance === "CRITICAL" ? "!! " : "";
-      container.appendChild(
-        node("span", `badge ${overdue ? "badge-overdue" : "badge-reminder"}`, `${urgent}${formatDateTime(reminder.reminderAt)}${repeat}`),
-      );
+      const badge = node("span", `badge ${overdue ? "badge-overdue" : "badge-reminder"}`);
+      // The phone's bell ahead of the date: the "active" one, with the date, in the error color once the reminder has come due.
+      badge.appendChild(makeSym(overdue ? "notifications_active" : "notifications"));
+      badge.append(`${urgent}${formatDateTime(reminder.reminderAt)}${repeat}`);
+      container.appendChild(badge);
     });
     if (reminders.length > limit) {
       container.appendChild(node("span", "badge", `+${reminders.length - limit} more`));
@@ -1404,6 +1566,19 @@
       link.rel = "noopener";
       container.appendChild(link);
     });
+  }
+
+  // What a notification action points at, in words: the contact / app / shortcut name the phone stored, else the raw target.
+  function notifActionTarget(action) {
+    switch (action.type) {
+      case "OPEN_APP":
+        return action.extra || action.details || "";
+      case "OPEN_SHORTCUT":
+        return action.extra || "";
+      default:
+        if (!(NOTIF_ACTION_TYPES[action.type] || {}).field) return ""; // acts on the note itself
+        return action.extra && action.extra !== action.details ? `${action.details} (${action.extra})` : action.details || "";
+    }
   }
 
   // `act` names an entry in NOTE_ACTIONS; leave it null for buttons that attach their own handler.
@@ -1432,6 +1607,7 @@
     "toggle-done": (note) => runNoteAction([note.id], note.completedAt ? "undone" : "done"),
     "toggle-pin": (note) => runNoteAction([note.id], note.pinned ? "unpin" : "pin"),
     "toggle-star": (note) => runNoteAction([note.id], note.starred ? "unstar" : "star"),
+    "done-leave": (note) => leaveAfter(runNoteAction([note.id], note.completedAt ? "undone" : "done")),
     "toggle-archive": (note) => leaveAfter(runNoteAction([note.id], note.archived ? "unarchive" : "archive")),
     trash: (note) => leaveAfter(runNoteAction([note.id], "trash")),
     restore: (note) => leaveAfter(runNoteAction([note.id], "restore")),
@@ -1439,8 +1615,7 @@
       if (!confirm("Permanently delete this note?")) return;
       await leaveAfter(runNoteAction([note.id], "delete"));
     },
-    snooze: (note) => snoozeNote(note.id),
-    edit: (note) => openEditor(note),
+    snooze: (note, trigger) => chooseSnooze(note, trigger),
   };
 
   document.addEventListener("click", (event) => {
@@ -1450,7 +1625,7 @@
     const action = NOTE_ACTIONS[trigger.dataset.act];
     const note = context ? findNote(Number(context.dataset.noteId)) : null;
     if (!action || !note) return;
-    Promise.resolve(action(note)).catch((err) => showToast(err.message));
+    Promise.resolve(action(note, trigger)).catch((err) => showToast(err.message));
   });
 
   // ---------------------------------------------------------------------------------------------
@@ -1484,24 +1659,44 @@
       showHero(img, note.heroUrl, note.heroFraming);
     }
 
+    // A starred note carries the phone's big tilted star behind its content, in the top-right corner, and (unless a picture
+    // covers the card) the soft amber glow spreading out from it. Both are ornament only.
+    if (note.starred) {
+      if (!note.hasPicture) {
+        const glow = node("span", "card-glow");
+        glow.setAttribute("aria-hidden", "true");
+        card.appendChild(glow);
+      }
+      const star = node("span", "sym card-star", "star");
+      star.setAttribute("aria-hidden", "true");
+      card.appendChild(star);
+    }
+    // A reminder that has come due gets the same treatment in scarlet: the "active" bell watermark and (unless a picture covers
+    // the card) a glow behind it. On a starred note it sits beside the star rather than on top of it.
+    if (hasOverdueReminder(note)) {
+      const besideStar = note.starred ? " beside-star" : "";
+      if (!note.hasPicture) {
+        const glow = node("span", `card-glow card-glow-overdue${besideStar}`);
+        glow.setAttribute("aria-hidden", "true");
+        card.appendChild(glow);
+      }
+      const mark = node("span", `sym card-overdue-mark${besideStar}`, "notifications_active");
+      mark.setAttribute("aria-hidden", "true");
+      card.appendChild(mark);
+    }
+
     const content = node("div", "note-card-content");
     const header = node("div", "note-header");
     const icon = makeNoteIcon(note.icon);
     if (icon) header.appendChild(icon);
     if (note.title) header.appendChild(node("div", "note-title", note.title));
-    // The action buttons only appear on hover, so pinned / starred need a permanent marker.
-    if (note.pinned || note.starred) {
-      const flags = node("div", "note-flags");
-      if (note.pinned) flags.appendChild(node("span", "note-flag pin", "📌"));
-      if (note.starred) flags.appendChild(node("span", "note-flag star", "★"));
-      header.appendChild(flags);
-    }
     if (header.childElementCount > 0) content.appendChild(header);
 
     if (note.kind === "LIST") {
       const listEl = node("div", "card-checklist");
       const checklist = orderChecklist(note.items || []);
       const items = checklist.active.concat(checklist.done);
+      if (items.length === 0) content.appendChild(node("div", "note-body-snippet card-empty", "Empty list"));
       items.slice(0, 8).forEach((item) => {
         const row = node("label", `card-check-row${item.checked ? " checked" : ""}${item.depth > 0 ? " nested" : ""}`);
         const checkbox = node("input");
@@ -1513,9 +1708,12 @@
         listEl.appendChild(row);
       });
       if (items.length > 8) listEl.appendChild(node("div", "badge", `+${items.length - 8} more items`));
-      content.appendChild(listEl);
-    } else if (note.body) {
+      if (items.length > 0) content.appendChild(listEl);
+    } else if ((note.body || "").trim()) {
       content.appendChild(node("div", "note-body-snippet", MD.plainSnippet(note.body, 320)));
+    } else {
+      // Like the phone: a dim "Empty note" in the body's place, so the chips never sit right under the title.
+      content.appendChild(node("div", "note-body-snippet card-empty", "Empty note"));
     }
 
     const badges = node("div", "note-badges");
@@ -1544,7 +1742,7 @@
     } else {
       actions.appendChild(makeIconAction(note.completedAt ? "↩" : "✓", note.completedAt ? "Mark active" : "Mark done", "toggle-done"));
       if (isDue(note)) {
-        actions.appendChild(makeIconAction("⏰", `Snooze ${SNOOZE_MINUTES} min`, "snooze"));
+        actions.appendChild(makeIconAction("⏰", "Snooze", "snooze"));
       }
       actions.append(
         makeIconAction("📌", note.pinned ? "Unpin" : "Pin", "toggle-pin", note.pinned),
@@ -1634,13 +1832,92 @@
 
   function closeViewer() {
     photo.close(); // the note can vanish (changed on the phone) while its picture is open full size
+    closeViewerSheet();
+    closeViewerMenu();
     elements.viewerBackdrop.classList.add("hidden");
     appState.viewingNoteId = null;
   }
 
+  function openViewerSheet() {
+    setViewerBehindSheet(true);
+    elements.viewerSheetScrim.classList.remove("hidden");
+    elements.viewerSheetAttachments.classList.remove("hidden");
+    elements.viewerSheetAttachments.focus({ preventScroll: true });
+  }
+
+  function viewerSheetOpen() {
+    return !elements.viewerSheetAttachments.classList.contains("hidden");
+  }
+
+  function closeViewerSheet() {
+    const wasOpen = viewerSheetOpen();
+    elements.viewerSheetAttachments.classList.add("hidden");
+    elements.viewerSheetScrim.classList.add("hidden");
+    setViewerBehindSheet(false);
+    if (wasOpen) elements.voptAttachments.focus({ preventScroll: true });
+  }
+
+  function setViewerBehindSheet(inert) {
+    elements.viewerModal.querySelectorAll(".editor-topbar, .editor-body, .editor-bottombar").forEach((part) => {
+      part.inert = inert;
+    });
+  }
+
+  function closeViewerMenu() {
+    elements.viewerMenu.classList.add("hidden");
+    elements.viewerMenuBtn.setAttribute("aria-expanded", "false");
+  }
+
+  // Edit mode starts the way it does on the phone, which has no Edit button: tap the title or the text. A link, a
+  // tick-box or a selection being made is left alone.
+  function editFromViewerText(event) {
+    const note = findNote(appState.viewingNoteId);
+    if (!note || isReadOnly(note)) return;
+    if (event.target.closest("a, input, label, button")) return;
+    if (String(window.getSelection()).length > 0) return;
+    openEditor(note);
+  }
+
+  // A tile in the viewer's options card: on a note that can be edited it opens the editor on that option (the way the
+  // phone's tile opens its sheet); the picture opens full size and the files open as a list.
+  function wireViewer() {
+    [elements.viewerTitle, elements.viewerMarkdown].forEach((part) => part.addEventListener("click", editFromViewerText));
+    elements.viewerChecklist.addEventListener("click", (event) => {
+      if (event.target === elements.viewerChecklist) editFromViewerText(event);
+    });
+    const editOn = (sheet) => () => {
+      const note = findNote(appState.viewingNoteId);
+      if (!note || isReadOnly(note)) return;
+      openEditor(note);
+      if (sheet) openEditorSheet(sheet);
+    };
+    elements.voptTags.addEventListener("click", editOn("tags"));
+    elements.voptReminders.addEventListener("click", editOn("reminders"));
+    elements.voptAction.addEventListener("click", editOn("action"));
+    elements.voptBehavior.addEventListener("click", editOn("behavior"));
+    elements.voptPicture.addEventListener("click", () => {
+      const note = findNote(appState.viewingNoteId);
+      if (note && note.hasPicture) elements.viewerHeroBtn.click();
+      else editOn(null)();
+    });
+    elements.voptAttachments.addEventListener("click", () => {
+      const note = findNote(appState.viewingNoteId);
+      if (note && (note.attachments || []).length) openViewerSheet();
+      else editOn("attachments")();
+    });
+    elements.viewerAttachmentsDone.addEventListener("click", closeViewerSheet);
+    elements.viewerSheetScrim.addEventListener("click", closeViewerSheet);
+    elements.viewerMenuBtn.addEventListener("click", () => {
+      const open = elements.viewerMenu.classList.toggle("hidden") === false;
+      elements.viewerMenuBtn.setAttribute("aria-expanded", String(open));
+    });
+    elements.viewerModal.addEventListener("click", (event) => {
+      if (!event.target.closest(".editor-menu-wrap")) closeViewerMenu();
+    });
+  }
+
   function renderViewer(note) {
     elements.viewerModal.dataset.noteId = note.id;
-    elements.viewerKindBadge.textContent = note.kind === "LIST" ? "Checklist" : "Note";
     elements.viewerTitle.textContent = "";
     const viewerIcon = makeNoteIcon(note.icon);
     if (viewerIcon) elements.viewerTitle.appendChild(viewerIcon);
@@ -1651,31 +1928,13 @@
     else clearHero(elements.viewerHero);
 
     const settled = isReadOnly(note);
-    elements.viewerEditBtn.classList.toggle("hidden", settled);
+    elements.viewerModal.classList.toggle("editable", !settled);
     const notice = READ_ONLY_NOTICE[note.trashed ? "trashed" : "archived"];
     elements.viewerShelfNotice.classList.toggle("hidden", !settled);
     elements.viewerShelfNotice.classList.toggle("trashed", Boolean(note.trashed));
     elements.viewerShelfNoticeIcon.textContent = notice.icon;
     elements.viewerShelfNoticeTitle.textContent = notice.title;
     elements.viewerShelfNoticeBody.textContent = notice.body;
-    elements.viewerCompleteBtn.classList.toggle("hidden", settled);
-    elements.viewerCompleteBtn.textContent = note.completedAt ? "↩" : "✓";
-    elements.viewerCompleteBtn.title = note.completedAt ? "Mark active" : "Mark done";
-    elements.viewerPinBtn.classList.toggle("hidden", settled);
-    elements.viewerPinBtn.classList.toggle("active", Boolean(note.pinned));
-    elements.viewerStarBtn.classList.toggle("hidden", settled);
-    elements.viewerStarBtn.classList.toggle("active", Boolean(note.starred));
-    elements.viewerStarBtn.textContent = note.starred ? "★" : "☆";
-
-    elements.viewerBadges.innerHTML = "";
-    renderReminderBadges(note, elements.viewerBadges);
-    if (IMPORTANCE_BADGES[note.importance]) {
-      elements.viewerBadges.appendChild(node("span", "badge", IMPORTANCE_BADGES[note.importance]));
-    }
-    if (VISIBILITY_BADGES[note.visibility]) {
-      elements.viewerBadges.appendChild(node("span", "badge", VISIBILITY_BADGES[note.visibility]));
-    }
-    (note.tags || []).forEach((tag) => elements.viewerBadges.appendChild(makeTagBadge(tag)));
 
     if (note.kind === "LIST") {
       elements.viewerMarkdown.classList.add("hidden");
@@ -1692,16 +1951,38 @@
       }
     }
 
-    const attachments = note.attachments || [];
-    elements.viewerAttachmentsWrap.classList.toggle("hidden", attachments.length === 0);
+    renderViewerOptions(note);
+    // A tile does something only where there is something to do: edit the note, open its picture, open its files.
+    const inert = (button, isInert) => {
+      button.classList.toggle("inert", isInert);
+      button.setAttribute("aria-disabled", String(isInert));
+    };
+    [elements.voptTags, elements.voptReminders, elements.voptAction, elements.voptBehavior].forEach((tile) => inert(tile, settled));
+    inert(elements.voptPicture, settled && !note.hasPicture);
+    inert(elements.voptAttachments, settled && !(note.attachments || []).length);
     renderAttachmentLinks(note, elements.viewerAttachments);
+    if (viewerSheetOpen() && !(note.attachments || []).length) closeViewerSheet();
 
-    elements.viewerSnoozeBtn.classList.toggle("hidden", settled || !isDue(note));
-    elements.viewerArchiveBtn.classList.toggle("hidden", note.trashed);
-    elements.viewerArchiveBtn.textContent = note.archived ? "Unarchive" : "Archive";
-    elements.viewerTrashBtn.classList.toggle("hidden", note.trashed);
-    elements.viewerRestoreBtn.classList.toggle("hidden", !note.trashed);
-    elements.viewerDeleteBtn.classList.toggle("hidden", !note.trashed);
+    // The bottom bar, as on the phone: Pin, Star, Done, Archive, Trash; Unarchive and Trash on an archived note;
+    // Restore, Archive and Delete forever on a trashed one.
+    const { pinned, starred, completedAt, archived, trashed } = note;
+    [elements.viewerPinBtn, elements.viewerStarBtn, elements.viewerCompleteBtn].forEach((button) => {
+      button.classList.toggle("hidden", settled);
+    });
+    setBarItem(elements.viewerPinBtn, "push_pin", pinned ? "Unpin" : "Pin", Boolean(pinned), Boolean(pinned));
+    setBarItem(elements.viewerStarBtn, "star", "Star", Boolean(starred), Boolean(starred));
+    setBarItem(elements.viewerCompleteBtn, "check_circle", completedAt ? "Reopen" : "Done", Boolean(completedAt), Boolean(completedAt));
+    elements.viewerArchiveBtn.classList.remove("hidden");
+    setBarItem(elements.viewerArchiveBtn, archived ? "unarchive" : "archive", archived ? "Unarchive" : "Archive", false, true);
+    elements.viewerTrashBtn.classList.toggle("hidden", Boolean(trashed));
+    elements.viewerRestoreBtn.classList.toggle("hidden", !trashed);
+    elements.viewerDeleteBtn.classList.toggle("hidden", !trashed);
+
+    // The ⋮ menu, as on the phone: Export MD, Convert; plus Snooze while a reminder is due. No entries, no menu.
+    const hasMenu = fillNoteMenu(elements.viewerMenu, viewerMenuEntries(note), closeViewerMenu);
+    elements.viewerMenuWrap.classList.toggle("hidden", !hasMenu);
+    elements.viewerModal.classList.toggle("no-menu", !hasMenu);
+    if (!hasMenu) closeViewerMenu();
   }
 
   function renderViewerChecklist(note) {
@@ -1738,6 +2019,264 @@
       items: note.kind === "LIST" ? note.items : [],
       baseUpdatedAt: note.updatedAt,
     };
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The ⋮ menu: the phone's Import MD / Export MD / Convert to checklist (or note), by the phone's rules
+  // (ui/edit/NoteMarkdownIo.kt), in the viewer and in the editor.
+  // ---------------------------------------------------------------------------------------------
+
+  const MAX_MARKDOWN_BYTES = 512 * 1024;
+  const CHECKLIST_LINE = /^(\s*)(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$/;
+  const LIST_LINE = /^(\s*)(?:[-*+]|\d+[.)])\s+(.*)$/;
+  const RICH_BLOCK = /^\s*(?:#{1,6}\s+|```|~~~|>\s?|(?:-{3,}|\*{3,}|_{3,})\s*$|\|.*\|)/;
+  const INDENTED = /^( {2}|\t)/;
+
+  function markdownLines(markdown) {
+    return markdown.replace(/\r\n?/g, "\n").split("\n");
+  }
+
+  // One `- [ ] text`, `- text` or `1. text` line, or null.
+  function parseListLine(line) {
+    const task = CHECKLIST_LINE.exec(line);
+    if (task) return { indent: task[1], checked: task[2].toLowerCase() === "x", text: task[3].trim() };
+    const plain = LIST_LINE.exec(line);
+    return plain ? { indent: plain[1], checked: false, text: plain[2].trim() } : null;
+  }
+
+  // A note can become a checklist only when every line is a list item (or an indented detail under one): the phone's rule.
+  function canConvertToChecklist(markdown) {
+    let count = 0;
+    let hasTopLevel = false;
+    let depth = 0;
+    for (const line of markdownLines(markdown)) {
+      if (!line.trim()) continue;
+      if (RICH_BLOCK.test(line)) return false;
+      const item = parseListLine(line);
+      if (item) {
+        if (!item.text) return false;
+        const spaces = Array.from(item.indent).reduce((sum, ch) => sum + (ch === "\t" ? 2 : 1), 0);
+        if (spaces >= 4 && depth === 1) return false;
+        depth = spaces >= 2 && hasTopLevel ? 1 : 0;
+        if (depth === 0) hasTopLevel = true;
+        count += 1;
+      } else if (!(INDENTED.test(line) && count > 0)) {
+        return false;
+      }
+    }
+    return count > 0;
+  }
+
+  function markdownToItems(markdown) {
+    const items = [];
+    let hasTopLevel = false;
+    for (const line of markdownLines(markdown)) {
+      if (!line.trim()) continue;
+      const parsed = parseListLine(line);
+      if (parsed) {
+        if (!parsed.text) continue;
+        const nested = hasTopLevel && (parsed.indent.includes("\t") || parsed.indent.length >= 2);
+        if (!nested) hasTopLevel = true;
+        items.push({ id: 0, text: parsed.text, details: "", checked: parsed.checked, depth: nested ? 1 : 0, parentId: null, sortOrder: items.length + 1 });
+      } else if (INDENTED.test(line) && items.length) {
+        const last = items[items.length - 1];
+        last.details = last.details ? `${last.details}\n${line.trim()}` : line.trim();
+      } else {
+        hasTopLevel = true;
+        items.push({ id: 0, text: line.trim(), details: "", checked: false, depth: 0, parentId: null, sortOrder: items.length + 1 });
+      }
+    }
+    return items;
+  }
+
+  function itemsToMarkdown(items) {
+    const lines = [];
+    items.forEach((item) => {
+      const text = (item.text || "").trim();
+      const details = item.details || "";
+      if (!text && !details.trim()) return;
+      const indent = "  ".repeat(item.depth > 0 ? 1 : 0);
+      lines.push(`${indent}- [${item.checked ? "x" : " "}] ${text}`);
+      details.split("\n").forEach((line) => {
+        if (line.trim()) lines.push(`${indent}  ${line.trim()}`);
+      });
+    });
+    return lines.join("\n");
+  }
+
+  function hasListContent(items) {
+    return (items || []).some((item) => (item.text || "").trim() || (item.details || "").trim());
+  }
+
+  function markdownFileName(title, fallback) {
+    let name = (title || "").trim() || fallback;
+    if (/\.md$/i.test(name)) name = name.slice(0, -3);
+    name = name.replace(/[/\\:*?"<>|\r\n\t]/g, "_").trim().slice(0, 80);
+    return `${name || "note"}.md`;
+  }
+
+  function markdownTitleFromFileName(fileName) {
+    const base = fileName.split(/[\\/]/).pop().trim().replace(/\.(markdown|md|txt)$/i, "");
+    return base.replace(/[\r\n]/g, " ").trim() || null;
+  }
+
+  function downloadMarkdown(title, kind, markdown) {
+    const url = URL.createObjectURL(new Blob([markdown], { type: "text/markdown;charset=utf-8" }));
+    const link = node("a");
+    link.href = url;
+    link.download = markdownFileName(title, kind === "LIST" ? "Untitled list" : "Untitled note");
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Markdown exported");
+  }
+
+  let markdownPicked = null;
+
+  function pickMarkdownFile(onRead) {
+    markdownPicked = onRead;
+    elements.markdownFileInput.click();
+  }
+
+  // Reads a picked file the way the phone does: UTF-8, no byte-order mark, \n line ends, at most 512 KB, not blank.
+  async function readMarkdownFile(file, onRead) {
+    if (file.size > MAX_MARKDOWN_BYTES) {
+      showToast(`File is too large (max ${MAX_MARKDOWN_BYTES / 1024} KB)`);
+      return;
+    }
+    let text;
+    try {
+      text = await file.text();
+    } catch (err) {
+      showToast("Could not import Markdown file");
+      return;
+    }
+    text = text.replace(/^﻿/, "").replace(/\r\n?/g, "\n");
+    if (!text.trim()) {
+      showToast("Selected Markdown file is empty");
+      return;
+    }
+    onRead(text, markdownTitleFromFileName(file.name));
+  }
+
+  // Fills a ⋮ menu with its entries; says whether there are any.
+  function fillNoteMenu(menu, entries, close) {
+    menu.replaceChildren(
+      ...entries.map(({ icon, label, run }) => {
+        const item = node("button");
+        item.type = "button";
+        item.setAttribute("role", "menuitem");
+        item.append(makeSym(icon), node("span", "", label));
+        item.addEventListener("click", () => {
+          close();
+          run();
+        });
+        return item;
+      }),
+    );
+    return entries.length > 0;
+  }
+
+  function noteHasContent(note) {
+    return note.kind === "LIST" ? hasListContent(note.items) : Boolean((note.body || "").trim());
+  }
+
+  // The viewer's menu. A note that can't be changed (archived, trashed) can still be exported.
+  function viewerMenuEntries(note) {
+    const entries = [];
+    if (noteHasContent(note)) {
+      const items = (note.items || []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      entries.push({
+        icon: "download",
+        label: "Export MD",
+        run: () => downloadMarkdown(note.title, note.kind, note.kind === "LIST" ? itemsToMarkdown(items) : note.body),
+      });
+    }
+    if (!isReadOnly(note)) {
+      if (note.kind === "LIST") entries.push({ icon: "description", label: "Convert to note", run: () => convertViewedNote(note) });
+      else if (canConvertToChecklist(note.body || "")) entries.push({ icon: "checklist", label: "Convert to checklist", run: () => convertViewedNote(note) });
+      if (isDue(note)) entries.push({ icon: "snooze", label: "Snooze", run: () => chooseSnooze(note, elements.viewerMenuBtn) });
+    }
+    return entries;
+  }
+
+  // Converting is a save with the other kind; the phone turns the body into items (or the items into `- [ ]` lines).
+  async function convertViewedNote(note) {
+    const toList = note.kind !== "LIST";
+    const payload = Object.assign(payloadFromNote(note), { kind: toList ? "LIST" : "NOTE" });
+    const saved = await guarded(() => apiFetch(`/api/notes/${note.id}`, { method: "PUT", body: JSON.stringify(payload) }));
+    if (saved) {
+      appState.notes = appState.notes.map((candidate) => (candidate.id === saved.id ? saved : candidate));
+      if (appState.viewingNoteId === saved.id) renderViewer(saved);
+      showToast(toList ? "Converted to a checklist" : "Converted to a note");
+    }
+    loadNotes();
+  }
+
+  // The editor's menu. Import is for a new, empty note, as on the phone.
+  function editorMenuEntries() {
+    const isList = appState.editorKind === "LIST";
+    const body = elements.editorBody.value;
+    const empty = isList ? !hasListContent(appState.editorItems) : !body.trim();
+    const entries = [];
+    if (!appState.editingNote && empty) entries.push({ icon: "upload_file", label: "Import MD", run: importIntoEditor });
+    if (!empty) {
+      entries.push({
+        icon: "download",
+        label: "Export MD",
+        run: () => downloadMarkdown(elements.editorTitle.value, appState.editorKind, isList ? itemsToMarkdown(appState.editorItems) : body),
+      });
+    }
+    if (isList) entries.push({ icon: "description", label: "Convert to note", run: convertEditorKind });
+    else if (canConvertToChecklist(body)) entries.push({ icon: "checklist", label: "Convert to checklist", run: convertEditorKind });
+    return entries;
+  }
+
+  function fillEditorMenu() {
+    if (!fillNoteMenu(elements.editorMenu, editorMenuEntries(), closeEditorMenu)) {
+      elements.editorMenu.replaceChildren(node("div", "menu-empty", "Nothing to export or convert yet"));
+    }
+  }
+
+  function importIntoEditor() {
+    pickMarkdownFile((markdown, title) => {
+      if (appState.editorKind === "LIST") {
+        const items = markdownToItems(markdown);
+        if (!items.length) {
+          showToast("Selected Markdown file is empty");
+          return;
+        }
+        appState.editorItems = items;
+        renderEditorChecklist();
+      } else {
+        elements.editorBody.value = markdown;
+        liveEditor.setText(markdown);
+      }
+      if (title) elements.editorTitle.value = title;
+      showToast("Markdown imported");
+    });
+  }
+
+  // Note ⇄ checklist in the editor shows the converted content at once; Save sends it.
+  function convertEditorKind() {
+    if (appState.editorKind === "NOTE") {
+      const items = markdownToItems(elements.editorBody.value);
+      appState.editorItems = items.length ? items : [blankItem()];
+      elements.editorBody.value = "";
+      liveEditor.setText("");
+      appState.editorKind = "LIST";
+      reorderEditorItems();
+      syncEditorKindUi();
+      renderEditorChecklist();
+    } else {
+      const markdown = itemsToMarkdown(appState.editorItems);
+      appState.editorItems = [blankItem()];
+      elements.editorBody.value = markdown;
+      liveEditor.setText(markdown);
+      appState.editorKind = "NOTE";
+      syncEditorKindUi();
+    }
   }
 
   // A `- [ ]` ticked in the rendered viewer edits the Markdown line itself, like on the phone.
@@ -1822,6 +2361,9 @@
         originalReminderAt: reminder.originalReminderAt || undefined,
       }));
 
+    // Sent only when it was changed here; left out, the phone keeps the note's action exactly as it is.
+    const actions = editorNotifActionsToSend();
+
     return {
       kind: appState.editorKind,
       title: elements.editorTitle.value.trim(),
@@ -1831,6 +2373,9 @@
       importance: elements.editorImportance.value,
       visibility: elements.editorVisibility.value,
       reminders,
+      ...(actions ? { actions } : {}),
+      // Sent only when picked here; left out, the phone keeps the note's icon.
+      ...(appState.editorIconKey !== undefined ? { icon: appState.editorIconKey } : {}),
       items,
     };
   }
@@ -1847,6 +2392,7 @@
     // The one gate for every way in (Edit button, the E key, ...): archived / trashed notes are viewed, not edited.
     if (isReadOnly(note)) return;
     closeViewer();
+    resetEditorOverlays();
     appState.editingNote = note;
     appState.editorKind = note ? note.kind : defaultKind;
     appState.editorPinned = note ? Boolean(note.pinned) : false;
@@ -1854,6 +2400,11 @@
     appState.editorItems = note && note.items && note.items.length ? note.items.map((item) => Object.assign({}, item)) : [blankItem()];
     reorderEditorItems(); // ticked items sit below the to-do ones, as on the phone
     appState.editorReminders = note ? remindersOf(note).map((reminder) => Object.assign({}, reminder)) : [];
+    const firstAction = note && note.actions && note.actions[0];
+    appState.editorNotifActionBefore = firstAction
+      ? { type: firstAction.type, title: firstAction.title || "", details: firstAction.details || "", extra: firstAction.extra || "", iconUrl: firstAction.iconUrl || "" }
+      : null;
+    appState.editorNotifAction = appState.editorNotifActionBefore ? Object.assign({}, appState.editorNotifActionBefore) : null;
 
     if (note) {
       elements.editorModal.dataset.noteId = note.id;
@@ -1861,6 +2412,7 @@
       delete elements.editorModal.dataset.noteId;
     }
     elements.editorTitle.value = note ? note.title || "" : "";
+    appState.editorIconKey = undefined; // drawn by syncEditorKindUi below
     elements.editorBody.value = note ? note.body || "" : "";
     liveEditor.setText(elements.editorBody.value);
     elements.editorTags.value = note && note.tags ? note.tags.join(", ") : "";
@@ -1872,17 +2424,18 @@
     syncEditorHeaderButtons();
     renderEditorChecklist();
     renderEditorReminders();
+    renderEditorNotifAction();
     renderEditorTagSuggestions();
     resetEditorMedia();
     renderEditorMedia();
     setMarkdownTab("live"); // editing opens on the live preview
 
+    // Done, Archive and Trash need a saved note to act on (a note being edited is never archived or trashed: those are only viewed).
     const isExisting = Boolean(note);
-    elements.editorArchiveBtn.classList.toggle("hidden", !isExisting || note.trashed);
-    elements.editorArchiveBtn.textContent = note && note.archived ? "Unarchive" : "Archive";
-    elements.editorTrashBtn.classList.toggle("hidden", !isExisting || note.trashed);
-    elements.editorRestoreBtn.classList.toggle("hidden", !isExisting || !note.trashed);
-    elements.editorDeleteBtn.classList.toggle("hidden", !isExisting || !note.trashed);
+    [elements.editorDoneBtn, elements.editorArchiveBtn, elements.editorTrashBtn].forEach((button) => button.classList.toggle("hidden", !isExisting));
+    const completed = Boolean(note && note.completedAt);
+    setBarItem(elements.editorDoneBtn, "check_circle", completed ? "Reopen" : "Done", completed, completed);
+    renderEditorOptions();
 
     elements.editorBackdrop.classList.remove("hidden");
     elements.editorTitle.focus();
@@ -1890,6 +2443,7 @@
   }
 
   function closeEditor() {
+    resetEditorOverlays();
     elements.editorBackdrop.classList.add("hidden");
     appState.editingNote = null;
     resetEditorMedia();
@@ -2018,9 +2572,6 @@
     // The note's own cover keeps the framing set on the phone; a picked one has none (the phone drops it on replacing too).
     if (heroSrc) showHero(elements.editorHero, heroSrc, media.hero ? null : note.heroFraming);
     else clearHero(elements.editorHero);
-    // With no picture, the corner button offers one; with one, the picture itself is how it is changed.
-    elements.addPhotoBtn.classList.toggle("hidden", Boolean(heroSrc));
-    elements.editorContent.classList.toggle("has-photo-btn", !heroSrc);
 
     const list = elements.editorAttachments;
     list.innerHTML = "";
@@ -2053,6 +2604,7 @@
       );
       list.appendChild(chip);
     });
+    renderEditorOptions();
   }
 
   // A picture or file goes as the request body itself (no JSON, no form). Its name rides in a header, as a body has no room for one.
@@ -2087,7 +2639,7 @@
 
     const failed = [];
     for (let index = 0; index < steps.length; index++) {
-      elements.editorSaveBtn.textContent = steps.length > 1 ? `Uploading ${index + 1}/${steps.length}…` : "Uploading…";
+      elements.editorSaveStatus.textContent = steps.length > 1 ? `Uploading ${index + 1}/${steps.length}…` : "Uploading…";
       try {
         await steps[index].run();
       } catch (err) {
@@ -2107,17 +2659,593 @@
 
   function syncEditorKindUi() {
     const isList = appState.editorKind === "LIST";
-    elements.kindNoteBtn.classList.toggle("active", !isList);
-    elements.kindListBtn.classList.toggle("active", isList);
     elements.noteBodyWrap.classList.toggle("hidden", isList);
     elements.listItemsWrap.classList.toggle("hidden", !isList);
     elements.editorContent.classList.toggle("is-list", isList);
+    renderEditorIcon(); // a default icon follows the kind
+  }
+
+  // A bottom-bar button: its icon is filled while the thing it toggles is on, outlined while off (the phone's rule).
+  function setBarItem(button, icon, label, active, filled) {
+    const symbol = button.querySelector(".sym");
+    symbol.textContent = icon;
+    symbol.classList.toggle("outlined", !filled);
+    button.querySelector(".bar-label").textContent = label;
+    button.title = label;
+    button.classList.toggle("active", active);
   }
 
   function syncEditorHeaderButtons() {
-    elements.editorPinBtn.classList.toggle("active", appState.editorPinned);
-    elements.editorStarBtn.classList.toggle("active", appState.editorStarred);
-    elements.editorStarBtn.textContent = appState.editorStarred ? "★" : "☆";
+    const { editorPinned: pinned, editorStarred: starred } = appState;
+    setBarItem(elements.editorPinBtn, "push_pin", pinned ? "Unpin" : "Pin", pinned, pinned);
+    setBarItem(elements.editorStarBtn, "star", "Star", starred, starred);
+    elements.editorOptions.classList.toggle("starred", starred); // the panel's amber wash, as on the phone
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Options card and bottom sheets (the phone's editor layout)
+  //
+  // The card shows one summary per option; a row opens its sheet inside the editor. The sheets edit the same state the
+  // editor always had (appState.editor*, the hidden inputs), so Save and the unsaved-changes check are unchanged. A
+  // sheet remembers what it opened with: Cancel (or Esc, or a click outside it) puts that back.
+  // ---------------------------------------------------------------------------------------------
+
+  // Same names and descriptions as the phone's Behavior sheet.
+  const IMPORTANCE_CHOICES = [
+    ["LOW", "Low", "Silent. No status bar icon or vibration."],
+    ["DEFAULT", "Normal", "Standard sound and vibration."],
+    ["HIGH", "High", "Pops up on screen as a heads-up alert. Treated as alarm."],
+    ["CRITICAL", "Critical", "Rings like an alarm, even on silent, then again every 15 minutes until marked done."],
+  ];
+  const VISIBILITY_CHOICES = [
+    ["DEFAULT", "Normal", "Show title and content."],
+    ["PRIVATE", "Private", "Show title, redact content."],
+    ["SECRET", "Secret", "Redact all info. Don't show in widgets."],
+  ];
+
+  // An icon from the phone's symbol font: the ligature name is the text.
+  function makeSym(name, extraClass = "") {
+    const icon = node("span", `sym${extraClass ? ` ${extraClass}` : ""}`, name);
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+
+  function choiceLabel(choices, value) {
+    const found = choices.find(([key]) => key === value);
+    return found ? found[1] : value;
+  }
+
+  function editorHasPicture() {
+    const media = appState.editorMedia;
+    const note = appState.editingNote;
+    return Boolean(media.hero || (note && note.hasPicture && !media.removeHero));
+  }
+
+  function editorAttachmentCount() {
+    const media = appState.editorMedia;
+    const note = appState.editingNote;
+    const kept = ((note && note.attachments) || []).filter((attachment) => !media.removeIds.has(attachment.id)).length;
+    return kept + media.files.length;
+  }
+
+  // A link as the phone's summary shows it: no scheme, no "www.", no trailing slash.
+  function cleanLinkForSummary(url) {
+    return url
+      .trim()
+      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")
+      .replace(/^www\./i, "")
+      .replace(/\/+$/, "");
+  }
+
+  // Writes the Created / Updated line under an options card (hidden for a note that isn't saved yet).
+  function paintTimestamps(element, note) {
+    const stamp = (epochMs) => new Date(epochMs).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+    const shown = Boolean(note && note.createdAt);
+    element.classList.toggle("hidden", !shown);
+    if (shown) element.textContent = `Created: ${stamp(note.createdAt)}` + (note.updatedAt ? ` · Updated: ${stamp(note.updatedAt)}` : "");
+  }
+
+  // The action's cell icon: the picture the phone draws (a contact's avatar, an app's or a shortcut's icon) when it has
+  // one, else the type's symbol. If the picture can't be loaded, the symbol comes back.
+  function paintActionPicture(symbolEl, symbol, url) {
+    symbolEl.textContent = symbol;
+    if (symbolEl.previousElementSibling && symbolEl.previousElementSibling.classList.contains("option-img")) symbolEl.previousElementSibling.remove();
+    symbolEl.classList.remove("hidden");
+    if (!url) return;
+    const img = node("img", "option-img");
+    img.alt = "";
+    img.decoding = "async";
+    img.addEventListener("error", () => {
+      img.remove();
+      symbolEl.classList.remove("hidden");
+    });
+    img.src = url;
+    symbolEl.before(img);
+    symbolEl.classList.add("hidden");
+  }
+
+  // Writes one summary per option into an options card. The card is the same in the editor and the viewer, so both
+  // describe their note with the same fields and come here.
+  function paintOptionSummaries(els, { tags, reminders, action, importance, visibility, hasPicture, attachmentCount }) {
+    els.tags.replaceChildren();
+    if (tags.length) tags.forEach((tag) => els.tags.appendChild(makeTagBadge(tag)));
+    else els.tags.textContent = "None";
+
+    const dated = reminders.filter((reminder) => Number.isFinite(reminder.reminderAt));
+    if (dated.length) {
+      const soonest = dated.reduce((first, other) => (other.reminderAt < first.reminderAt ? other : first));
+      const parts = [formatDateTime(anchorOf(soonest))];
+      if (soonest.recurrence) parts.push(describeRecurrence(soonest.recurrence, anchorOf(soonest)));
+      els.reminders.textContent = parts.join(" · ");
+    } else {
+      els.reminders.textContent = "None";
+    }
+    els.remindersMore.textContent = `+${dated.length - 1} more`;
+    els.remindersMore.classList.toggle("hidden", dated.length < 2);
+    els.snoozed.classList.toggle("hidden", !dated.some((reminder) => reminder.originalReminderAt));
+
+    const info = action ? NOTIF_ACTION_TYPES[action.type] : null;
+    paintActionPicture(els.actionIcon, (info && info.icon) || "bolt", action && action.type !== "SEND_EMAIL" ? action.iconUrl : "");
+    if (!action) els.action.textContent = "None";
+    else if (action.type === "OPEN_LINK") els.action.textContent = cleanLinkForSummary(action.details) || action.title.trim() || "1 action";
+    else els.action.textContent = action.title.trim() || "1 action";
+
+    els.behavior.textContent = `Visibility: ${choiceLabel(VISIBILITY_CHOICES, visibility)} · Importance: ${choiceLabel(IMPORTANCE_CHOICES, importance)}`;
+    els.picture.textContent = hasPicture ? "Attached" : "None";
+    els.attachments.textContent = attachmentCount === 0 ? "None" : attachmentCount === 1 ? "1 file" : `${attachmentCount} files`;
+  }
+
+  // Redraws every summary in the editor's options card from the editor's current state.
+  function renderEditorOptions() {
+    paintOptionSummaries(editorOptionEls, {
+      tags: parseEditorTagsList(),
+      reminders: appState.editorReminders,
+      action: appState.editorNotifAction,
+      importance: elements.editorImportance.value,
+      visibility: elements.editorVisibility.value,
+      hasPicture: editorHasPicture(),
+      attachmentCount: editorAttachmentCount(),
+    });
+    paintTimestamps(elements.editorTimestamps, appState.editingNote);
+  }
+
+  // The same card in the viewer, from the note as the phone has it.
+  function renderViewerOptions(note) {
+    const first = (note.actions || [])[0];
+    paintOptionSummaries(viewerOptionEls, {
+      tags: note.tags || [],
+      reminders: remindersOf(note),
+      action: first ? { type: first.type, title: first.title || "", details: first.details || "", iconUrl: first.iconUrl || "" } : null,
+      importance: note.importance || "DEFAULT",
+      visibility: note.visibility || "DEFAULT",
+      hasPicture: Boolean(note.hasPicture),
+      attachmentCount: (note.attachments || []).length,
+    });
+    paintTimestamps(elements.viewerTimestamps, note);
+    elements.viewerOptions.classList.toggle("starred", Boolean(note.starred));
+  }
+
+  // The Behavior sheet's two radio groups. They write to the hidden inputs the payload reads.
+  function renderBehaviorChoices() {
+    const fill = (container, choices, input) => {
+      container.replaceChildren();
+      choices.forEach(([value, label, description], index) => {
+        const row = node("button", "radio-row");
+        row.type = "button";
+        row.setAttribute("role", "radio");
+        row.setAttribute("aria-checked", String(input.value === value));
+        const text = node("span", "radio-text");
+        text.append(node("span", "radio-label", label), node("span", "radio-desc", description));
+        row.append(node("span", "radio-dot"), text);
+        row.addEventListener("click", () => {
+          input.value = value;
+          renderBehaviorChoices();
+          syncVisibilityHint();
+          container.children[index].focus(); // the rows were rebuilt; keep the keyboard on the one just chosen
+        });
+        container.appendChild(row);
+      });
+    };
+    fill(elements.behaviorVisibility, VISIBILITY_CHOICES, elements.editorVisibility);
+    fill(elements.behaviorImportance, IMPORTANCE_CHOICES, elements.editorImportance);
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // The note's icon (the phone's icon picker)
+  //
+  // The catalog and its search are the phone's (GET /api/icons), so the grid, its groups and the ranking of a search are the
+  // phone's own. As on the phone a tap picks at once; Save then sends the choice with the note (collectEditorPayload).
+  // ---------------------------------------------------------------------------------------------
+
+  // The phone's defaults for a note and a list (DEFAULT_NOTE_HEADER_SYMBOL, DEFAULT_LIST_HEADER_SYMBOL).
+  const DEFAULT_ICON_SYMBOL = { NOTE: "feed", LIST: "checklist" };
+  // What counts as an emoji: a pictograph, a flag (two regional indicators) or a keycap.
+  const EMOJI_PATTERN = /\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20E3/u;
+  const iconPicker = { style: "filled", tab: "icons", listing: null, requests: 0, searchTimer: 0, observer: null };
+
+  function placeholderIcon(kind) {
+    return { type: "symbol", value: DEFAULT_ICON_SYMBOL[kind] || DEFAULT_ICON_SYMBOL.NOTE, filled: true, placeholder: true };
+  }
+
+  // The icon a key as the phone stores it stands for (`emoji:🙂`, `symbol_outlined:note`, `drawable:ic_brand_netflix`); "" is the default.
+  function iconViewOf(key, kind) {
+    const colon = key.indexOf(":");
+    const prefix = colon < 0 ? "" : key.slice(0, colon);
+    const value = key.slice(colon + 1);
+    if (prefix === "emoji") return { type: "emoji", value };
+    if (prefix === "drawable") return { type: "image", value };
+    if (prefix === "symbol" || prefix === "symbol_filled" || prefix === "symbol_outlined") return { type: "symbol", value, filled: prefix !== "symbol_outlined" };
+    return placeholderIcon(kind);
+  }
+
+  // What the editor shows and the picker marks as chosen: the icon picked here, else the note's own (a default follows the kind).
+  function currentEditorIcon() {
+    const key = appState.editorIconKey;
+    if (key !== undefined) return iconViewOf(key, appState.editorKind);
+    const own = appState.editingNote && appState.editingNote.icon;
+    return own && !own.placeholder ? own : placeholderIcon(appState.editorKind);
+  }
+
+  function renderEditorIcon() {
+    elements.editorTitleIcon.replaceChildren(makeNoteIcon(currentEditorIcon()));
+  }
+
+  function chooseIcon(key) {
+    appState.editorIconKey = key;
+    renderEditorIcon();
+    closeEditorSheet(true);
+  }
+
+  function loadIconCatalog() {
+    if (!appState.iconCatalog) {
+      appState.iconCatalog = apiFetch("/api/icons").catch((error) => {
+        appState.iconCatalog = null; // ask again next time
+        throw error;
+      });
+    }
+    return appState.iconCatalog;
+  }
+
+  // A hundred and eighty brand images would all be asked for at once; only the ones scrolled near are.
+  function brandObserver() {
+    if (!iconPicker.observer) {
+      iconPicker.observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            entry.target.style.setProperty("--glyph", brandGlyph(entry.target.dataset.brand));
+            iconPicker.observer.unobserve(entry.target);
+          });
+        },
+        { root: elements.iconGrid, rootMargin: "240px" },
+      );
+    }
+    return iconPicker.observer;
+  }
+
+  function makeIconTile(choice, current, defaultSymbol) {
+    const filled = iconPicker.style === "filled";
+    let selected;
+    if (choice.brand) selected = current.type === "image" && current.value === choice.brand;
+    else if (current.placeholder) selected = choice.symbol === defaultSymbol;
+    else selected = current.type === "symbol" && current.value === choice.symbol && (current.filled !== false) === filled;
+
+    const tile = node("button", `icon-tile${selected ? " selected" : ""}`);
+    tile.type = "button";
+    tile.title = choice.label;
+    tile.setAttribute("aria-label", choice.label);
+    tile.setAttribute("aria-pressed", String(selected));
+    if (choice.brand) {
+      const glyph = node("span", "note-icon image");
+      glyph.dataset.brand = choice.brand;
+      glyph.setAttribute("aria-hidden", "true");
+      brandObserver().observe(glyph);
+      tile.appendChild(glyph);
+    } else {
+      tile.appendChild(makeNoteIcon({ type: "symbol", value: choice.symbol, filled }));
+    }
+    tile.addEventListener("click", () => {
+      if (choice.brand) chooseIcon(`drawable:${choice.brand}`);
+      else if (choice.symbol === defaultSymbol) chooseIcon(""); // the default's own tile means "no icon of its own", as on the phone
+      else chooseIcon(`${filled ? "symbol_filled" : "symbol_outlined"}:${choice.symbol}`);
+    });
+    return tile;
+  }
+
+  function paintIconGrid(keepScroll) {
+    const grid = elements.iconGrid;
+    const scrolled = grid.scrollTop;
+    if (iconPicker.observer) iconPicker.observer.disconnect();
+    grid.replaceChildren();
+    const listing = iconPicker.listing;
+    if (!listing) return;
+    if (!listing.categories.length) {
+      grid.appendChild(node("p", "sheet-hint", "No icons match that search."));
+      return;
+    }
+    const current = currentEditorIcon();
+    const defaultSymbol = DEFAULT_ICON_SYMBOL[appState.editorKind] || DEFAULT_ICON_SYMBOL.NOTE;
+    listing.categories.forEach((category) => {
+      const tiles = node("div", "icon-tiles");
+      category.icons.forEach((choice) => tiles.appendChild(makeIconTile(choice, current, defaultSymbol)));
+      grid.append(node("h3", "icon-category", category.name), tiles);
+    });
+    grid.scrollTop = keepScroll ? scrolled : 0;
+  }
+
+  // The whole grid, or what the phone finds for the search box.
+  async function showIcons() {
+    const ticket = (iconPicker.requests += 1);
+    const query = elements.iconSearch.value.trim();
+    let listing;
+    try {
+      listing = query ? await apiFetch(`/api/icons?q=${encodeURIComponent(query)}`) : await loadIconCatalog();
+    } catch (_) {
+      if (ticket !== iconPicker.requests) return;
+      iconPicker.listing = null;
+      elements.iconGrid.replaceChildren(node("p", "sheet-hint", "The phone didn't answer. Close this and try again."));
+      return;
+    }
+    if (ticket !== iconPicker.requests) return; // a newer search has taken over
+    iconPicker.listing = listing;
+    paintIconGrid(false);
+  }
+
+  function syncIconStyleButton() {
+    const filled = iconPicker.style === "filled";
+    elements.iconStyleBtn.textContent = filled ? "Filled icons" : "Outlined icons";
+    elements.iconStyleBtn.title = filled ? "Show outlined icons" : "Show filled icons";
+  }
+
+  function setIconTab(tab, focus) {
+    iconPicker.tab = tab;
+    const emoji = tab === "emoji";
+    elements.iconPaneIcons.classList.toggle("hidden", emoji);
+    elements.iconPaneEmoji.classList.toggle("hidden", !emoji);
+    [
+      [elements.iconTabIcons, !emoji],
+      [elements.iconTabEmoji, emoji],
+    ].forEach(([button, active]) => {
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-selected", String(active));
+    });
+    if (focus) (emoji ? elements.iconEmojiInput : elements.iconSearch).focus({ preventScroll: true });
+  }
+
+  // The first emoji (or character) of what was typed or pasted; an emoji can be many code points, so not just the first one.
+  function firstGrapheme(text) {
+    if (window.Intl && Intl.Segmenter) {
+      const first = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)[Symbol.iterator]().next();
+      return first.done ? "" : first.value.segment;
+    }
+    return Array.from(text)[0] || "";
+  }
+
+  function emojiShortcutHint() {
+    const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "";
+    if (/mac/i.test(platform)) return "Type or paste one emoji. On a Mac, Control + Command + Space opens the emoji keyboard.";
+    if (/win/i.test(platform)) return "Type or paste one emoji. On Windows, the Windows key + . (period) opens the emoji keyboard.";
+    return "Type or paste one emoji.";
+  }
+
+  // Always one emoji: whatever is typed, pasted or composed (the system emoji keyboards insert as composition on some browsers)
+  // is cut back to its first one straight away, so a second one can never sit in the box.
+  function syncEmojiInput() {
+    const input = elements.iconEmojiInput;
+    const first = firstGrapheme(input.value.trim());
+    if (input.value !== first) input.value = first;
+    const valid = EMOJI_PATTERN.test(input.value);
+    elements.iconEmojiUse.disabled = !valid;
+    elements.iconEmojiHint.textContent = input.value && !valid ? "That doesn't look like an emoji." : emojiShortcutHint();
+  }
+
+  function wireIconPicker() {
+    elements.editorTitleIcon.addEventListener("click", () => openEditorSheet("icon"));
+    elements.iconTabIcons.addEventListener("click", () => setIconTab("icons", true));
+    elements.iconTabEmoji.addEventListener("click", () => setIconTab("emoji", true));
+    elements.iconSearch.addEventListener("input", () => {
+      clearTimeout(iconPicker.searchTimer);
+      iconPicker.searchTimer = setTimeout(showIcons, 200);
+    });
+    elements.iconStyleBtn.addEventListener("click", () => {
+      iconPicker.style = iconPicker.style === "filled" ? "outlined" : "filled";
+      syncIconStyleButton();
+      paintIconGrid(true);
+    });
+    elements.iconEmojiInput.addEventListener("input", syncEmojiInput);
+    elements.iconEmojiInput.addEventListener("compositionend", syncEmojiInput);
+    // Typing or pasting over an emoji that is already there replaces it, instead of being cut off as a second one.
+    elements.iconEmojiInput.addEventListener("beforeinput", (event) => {
+      if (!event.isComposing && event.inputType.startsWith("insert") && elements.iconEmojiInput.value) elements.iconEmojiInput.select();
+    });
+    elements.iconEmojiInput.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing || elements.iconEmojiUse.disabled) return;
+      event.preventDefault();
+      elements.iconEmojiUse.click();
+    });
+    elements.iconEmojiUse.addEventListener("click", () => chooseIcon(`emoji:${firstGrapheme(elements.iconEmojiInput.value.trim())}`));
+    elements.iconResetBtn.addEventListener("click", () => chooseIcon(""));
+  }
+
+  // What each sheet needs: how to remember what it opened with and put it back (capture / restore), what to draw when
+  // it opens, and optionally what must be right before Save may close it (validate; showProblem says what is wrong).
+  const EDITOR_SHEETS = {
+    tags: {
+      capture: () => elements.editorTags.value,
+      restore: (value) => {
+        elements.editorTags.value = value;
+        renderEditorTagSuggestions();
+      },
+      onOpen: renderEditorTagSuggestions,
+      focus: () => elements.editorTags,
+    },
+    reminders: {
+      capture: () => appState.editorReminders.map((reminder) => Object.assign({}, reminder)),
+      restore: (reminders) => {
+        appState.editorReminders = reminders;
+        renderEditorReminders();
+      },
+      onOpen: renderEditorReminders,
+    },
+    action: {
+      capture: () => (appState.editorNotifAction ? Object.assign({}, appState.editorNotifAction) : null),
+      restore: (action) => {
+        appState.editorNotifAction = action;
+      },
+      // Opens on the type list, or on the editor when the note already has an action (as the phone does).
+      onOpen: () => {
+        appState.actionStep = appState.editorNotifAction ? "edit" : "choose";
+        renderEditorNotifAction();
+      },
+      validate: () => editorNotifActionProblem(),
+      showProblem: (problem) => {
+        const error = elements.editorNotifAction.querySelector(".action-error");
+        const input = elements.editorNotifAction.querySelector("input");
+        if (error && input) {
+          error.textContent = problem;
+          error.classList.remove("hidden");
+          input.focus();
+        } else {
+          showToast(`Notification action: ${problem}`);
+        }
+      },
+    },
+    behavior: {
+      capture: () => ({ importance: elements.editorImportance.value, visibility: elements.editorVisibility.value }),
+      restore: (chosen) => {
+        elements.editorImportance.value = chosen.importance;
+        elements.editorVisibility.value = chosen.visibility;
+        syncVisibilityHint();
+      },
+      onOpen: () => {
+        renderBehaviorChoices();
+        syncVisibilityHint();
+      },
+    },
+    icon: {
+      capture: () => appState.editorIconKey,
+      restore: (key) => {
+        appState.editorIconKey = key;
+        renderEditorIcon();
+      },
+      // Opens on the tab and style of the current icon, as the phone does.
+      onOpen: () => {
+        const current = currentEditorIcon();
+        iconPicker.style = current.type === "symbol" && current.filled === false ? "outlined" : "filled";
+        syncIconStyleButton();
+        elements.iconSearch.value = "";
+        elements.iconEmojiInput.value = current.type === "emoji" ? current.value : "";
+        syncEmojiInput();
+        setIconTab(current.type === "emoji" ? "emoji" : "icons", false);
+        showIcons();
+      },
+      focus: () => (iconPicker.tab === "emoji" ? elements.iconEmojiInput : elements.iconSearch),
+    },
+    // Picking and removing only queue the change for Save already, so there is nothing to put back.
+    attachments: {},
+  };
+
+  const editorSheetElements = {};
+  document.querySelectorAll("#editor-modal .sheet").forEach((sheet) => {
+    editorSheetElements[sheet.id.replace(/^sheet-/, "")] = sheet;
+  });
+
+  // The sheet is modal: the note behind it can't be reached by keyboard or screen reader until it closes.
+  function setEditorBehindSheet(inert) {
+    elements.editorModal.querySelectorAll(".editor-topbar, .editor-body, .editor-bottombar").forEach((part) => {
+      part.inert = inert;
+    });
+  }
+
+  function openEditorSheet(name) {
+    if (appState.editorSheet) return;
+    const sheet = EDITOR_SHEETS[name];
+    appState.editorSheet = { name, snapshot: sheet.capture ? sheet.capture() : null, opener: document.activeElement };
+    if (sheet.onOpen) sheet.onOpen();
+    setEditorBehindSheet(true);
+    elements.editorSheetScrim.classList.remove("hidden");
+    editorSheetElements[name].classList.remove("hidden");
+    ((sheet.focus && sheet.focus()) || editorSheetElements[name]).focus({ preventScroll: true });
+  }
+
+  // `commit` = Save / Done; otherwise it is Cancel (Esc, a click outside) and the sheet's choices are put back.
+  // Returns false when a Save was refused because something in the sheet is wrong.
+  function closeEditorSheet(commit) {
+    const open = appState.editorSheet;
+    if (!open) return true;
+    const sheet = EDITOR_SHEETS[open.name];
+    if (commit && sheet.validate) {
+      const problem = sheet.validate();
+      if (problem) {
+        sheet.showProblem(problem);
+        return false;
+      }
+    }
+    if (!commit && sheet.restore) sheet.restore(open.snapshot);
+    editorSheetElements[open.name].classList.add("hidden");
+    elements.editorSheetScrim.classList.add("hidden");
+    setEditorBehindSheet(false);
+    appState.editorSheet = null;
+    renderEditorOptions();
+    if (open.opener && open.opener.isConnected) open.opener.focus({ preventScroll: true });
+    return true;
+  }
+
+  function closeEditorMenu() {
+    elements.editorMenu.classList.add("hidden");
+    elements.editorMenuBtn.setAttribute("aria-expanded", "false");
+  }
+
+  // The editor starts (and ends) with no sheet or menu open.
+  function resetEditorOverlays() {
+    Object.values(editorSheetElements).forEach((sheet) => sheet.classList.add("hidden"));
+    elements.editorSheetScrim.classList.add("hidden");
+    setEditorBehindSheet(false);
+    appState.editorSheet = null;
+    closeEditorMenu();
+  }
+
+  function wireEditorOptions() {
+    wireIconPicker();
+    const rows = {
+      tags: elements.optTags,
+      reminders: elements.optReminders,
+      action: elements.optAction,
+      behavior: elements.optBehavior,
+      attachments: elements.optAttachments,
+    };
+    Object.entries(rows).forEach(([name, row]) => row.addEventListener("click", () => openEditorSheet(name)));
+    elements.editorSheetScrim.addEventListener("click", () => closeEditorSheet(false));
+    elements.editorModal.querySelectorAll("[data-sheet-cancel]").forEach((button) => {
+      button.addEventListener("click", () => closeEditorSheet(false));
+    });
+    elements.editorModal.querySelectorAll("[data-sheet-done]").forEach((button) => {
+      button.addEventListener("click", () => closeEditorSheet(true));
+    });
+    elements.clearRemindersBtn.addEventListener("click", () => {
+      appState.editorReminders = [];
+      renderEditorReminders();
+    });
+    elements.actionResetBtn.addEventListener("click", () => {
+      appState.editorNotifAction = null;
+      renderEditorNotifAction();
+    });
+    // With no picture the tile offers one; with one it opens it full size, where Replace and Delete are.
+    elements.optPicture.addEventListener("click", () => {
+      if (editorHasPicture()) elements.editorHeroBtn.click();
+      else pickHeroFile(setHeroFile);
+    });
+
+    // The ⋮ menu: the phone's Import MD / Export MD / Convert, rebuilt each time it opens.
+    elements.editorMenuBtn.addEventListener("click", () => {
+      const opening = elements.editorMenu.classList.contains("hidden");
+      if (opening) fillEditorMenu();
+      elements.editorMenu.classList.toggle("hidden", !opening);
+      elements.editorMenuBtn.setAttribute("aria-expanded", String(opening));
+    });
+    elements.editorModal.addEventListener("click", (event) => {
+      if (!event.target.closest(".editor-menu-wrap")) closeEditorMenu();
+    });
   }
 
   // The note body has two ways to edit the same text: "live" (the formatted note, editable in place; the
@@ -2140,20 +3268,34 @@
     const container = elements.editorReminders;
     container.innerHTML = "";
     appState.editorReminders.forEach((reminder, index) => {
-      const row = node("div", "reminder-row");
+      const row = node("div", "reminder-row reminder-card");
 
-      const when = node("input");
-      when.type = "datetime-local";
-      when.value = Number.isFinite(reminder.reminderAt) ? toDateTimeLocalValue(reminder.reminderAt) : "";
-      when.addEventListener("change", () => {
-        const picked = new Date(when.value).getTime();
-        // A plain Weekly/Monthly follows its date: carry it to the new day instead of keeping the old
-        // weekday / day of month the phone had written down. A custom rule keeps what it says.
-        if (reminder.recurrence && isSimpleRule(reminder.recurrence, anchorOf(reminder))) {
-          reminder.recurrence = { unit: reminder.recurrence.unit, interval: 1 };
-        }
-        reminder.reminderAt = Number.isFinite(picked) ? picked : null;
-        delete reminder.originalReminderAt; // an explicit new time replaces any snooze origin
+      // The time is chosen in the page's own picker (the browser's date popup can't wear the theme), which also
+      // offers the phone's quick times.
+      const when = node("button", "when-btn");
+      when.type = "button";
+      const paintWhen = () => {
+        const set = Number.isFinite(reminder.reminderAt);
+        when.replaceChildren(makeSym("event"), node("span", "", set ? formatDateTimeLong(reminder.reminderAt) : "Pick a time"));
+      };
+      paintWhen();
+      when.addEventListener("click", async () => {
+        const presets = await loadPresets();
+        picker.pickDateTime({
+          anchor: when,
+          at: reminder.reminderAt,
+          presets: presets.presets,
+          onPick: (picked) => {
+            // A plain Weekly/Monthly follows its date: carry it to the new day instead of keeping the old
+            // weekday / day of month the phone had written down. A custom rule keeps what it says.
+            if (reminder.recurrence && isSimpleRule(reminder.recurrence, anchorOf(reminder))) {
+              reminder.recurrence = { unit: reminder.recurrence.unit, interval: 1 };
+            }
+            reminder.reminderAt = picked;
+            delete reminder.originalReminderAt; // an explicit new time replaces any snooze origin
+            paintWhen();
+          },
+        });
       });
 
       const originalRule = reminder.recurrence || null;
@@ -2180,6 +3322,194 @@
       container.appendChild(row);
     });
     elements.addReminderBtn.classList.toggle("hidden", appState.editorReminders.length >= MAX_REMINDERS);
+    elements.clearRemindersBtn.classList.toggle("hidden", appState.editorReminders.length === 0);
+  }
+
+  // --- Notification action: one per note, as on the phone: a type, the target that type needs, and the button's label.
+
+  // What is wrong with the target typed for this action, or "" (same rules as the phone's action picker).
+  function notifActionTargetProblem(action) {
+    const info = NOTIF_ACTION_TYPES[action.type] || {};
+    if (!info.field) return "";
+    const value = action.details.trim();
+    if (!value) return `${info.field} is required`;
+    const isPhone = action.type === "CALL_NUMBER" || action.type === "SEND_MESSAGE";
+    if (isPhone && !(/\d/.test(value) && PHONE_TARGET.test(value))) return "Enter a valid phone number";
+    if (action.type === "SEND_EMAIL" && !EMAIL_TARGET.test(value)) return "Enter a valid email address";
+    return "";
+  }
+
+  function sameNotifAction(a, b) {
+    if (!a || !b) return !a && !b;
+    return a.type === b.type && a.title.trim() === b.title.trim() && a.details.trim() === b.details.trim();
+  }
+
+  // null = untouched (leave it out of the save, so the phone keeps its action, contact name and icon as they are).
+  function editorNotifActionsToSend() {
+    const now = appState.editorNotifAction;
+    if (sameNotifAction(now, appState.editorNotifActionBefore)) return null;
+    if (!now) return [];
+    const info = NOTIF_ACTION_TYPES[now.type] || {};
+    return [{ type: now.type, title: now.title.trim() || info.label || now.type, details: now.details.trim() }];
+  }
+
+  function editorNotifActionProblem() {
+    const action = appState.editorNotifAction;
+    if (!action || sameNotifAction(action, appState.editorNotifActionBefore)) return "";
+    return notifActionTargetProblem(action);
+  }
+
+  function makeChoiceRow(symbol, title, subtitle) {
+    const row = node("button", "choice-row");
+    row.type = "button";
+    const text = node("span", "choice-text");
+    text.appendChild(node("span", "choice-title", title));
+    if (subtitle) text.appendChild(node("span", "choice-sub", subtitle));
+    row.append(makeSym(symbol), text, makeSym("chevron_right"));
+    return row;
+  }
+
+  // Picking a type in the list: a fresh action of that type, or what the note already had if it is that type.
+  function pickNotifActionType(value) {
+    const before = appState.editorNotifActionBefore;
+    const current = appState.editorNotifAction;
+    if (!(current && current.type === value)) {
+      appState.editorNotifAction =
+        before && before.type === value
+          ? Object.assign({}, before) // back to the app / shortcut the phone set
+          : { type: value, title: NOTIF_ACTION_TYPES[value].label, details: "", extra: "" };
+    }
+    appState.actionStep = "edit";
+    renderEditorNotifAction();
+    const first = elements.editorNotifAction.querySelector("input");
+    if (first) first.focus();
+  }
+
+  // These fields hold a phone number, an address or a link, not a login or a saved contact: keep the browser's autofill and
+  // the password managers' fill buttons out of them (each manager has its own opt-out attribute).
+  function noAutofill(input) {
+    input.type = "text"; // type="tel" / "email" invite the browser's contact autofill
+    input.autocomplete = "off";
+    input.autocapitalize = "off";
+    input.spellcheck = false;
+    input.name = "note-action-field";
+    input.setAttribute("autocorrect", "off");
+    ["data-lpignore", "data-1p-ignore", "data-bwignore", "data-protonpass-ignore"].forEach((attribute) => input.setAttribute(attribute, "true"));
+    input.setAttribute("data-form-type", "other");
+    return input;
+  }
+
+  function makeFieldInput(placeholder, value) {
+    const input = noAutofill(node("input", "field-input"));
+    input.placeholder = placeholder;
+    input.value = value;
+    return { input };
+  }
+
+  // The icon in its rounded tile, at the start of a row of the action editor.
+  function makeFieldTile(symbol, tone, pictureUrl) {
+    const tile = node("span", `field-tile ${tone}`);
+    setFieldTilePicture(tile, symbol, pictureUrl);
+    return tile;
+  }
+
+  // The tile shows the picture when there is one (it falls back to the symbol if it can't be loaded).
+  function setFieldTilePicture(tile, symbol, pictureUrl) {
+    const symbolOnly = () => tile.replaceChildren(makeSym(symbol));
+    if (!pictureUrl) {
+      symbolOnly();
+      return;
+    }
+    const img = node("img", "field-tile-img");
+    img.alt = "";
+    img.addEventListener("error", symbolOnly);
+    img.src = pictureUrl;
+    tile.replaceChildren(img);
+  }
+
+  // A row of the editor with something to type: icon tile, the field's name above, the input below.
+  function makeInputRow(symbol, tone, label, input, pictureUrl) {
+    const row = node("label", "field-row editable");
+    const text = node("span", "field-text");
+    text.append(node("span", "field-label", label), input);
+    row.append(makeFieldTile(symbol, tone, pictureUrl), text);
+    return row;
+  }
+
+  // The Notification action sheet, in the phone's two steps: the list of types, then the editor (the type, the target
+  // it needs, the button's label). The list has no footer; the editor has Cancel / Reset / Save.
+  function renderEditorNotifAction() {
+    const container = elements.editorNotifAction;
+    container.innerHTML = "";
+    const action = appState.editorNotifAction;
+    const before = appState.editorNotifActionBefore;
+    const choosing = appState.actionStep === "choose";
+    elements.actionSheetSubtitle.classList.toggle("hidden", !choosing);
+    elements.actionSheetActions.classList.toggle("hidden", choosing);
+    elements.actionResetBtn.classList.toggle("hidden", !action);
+
+    if (choosing) {
+      const list = node("div", "choice-list");
+      Object.entries(NOTIF_ACTION_TYPES).forEach(([value, info]) => {
+        if (info.builtIn) return;
+        if (info.phoneOnly && !(before && before.type === value)) return; // kept when the note has one, never created here
+        const row = makeChoiceRow(info.icon, info.label, info.phoneOnly ? "Set on the phone" : "");
+        row.addEventListener("click", () => pickNotifActionType(value));
+        list.appendChild(row);
+      });
+      container.appendChild(list);
+      return;
+    }
+
+    const info = action ? NOTIF_ACTION_TYPES[action.type] || { label: action.type, icon: "bolt" } : null;
+    const typeRow = node("button", "field-row prominent");
+    typeRow.type = "button";
+    const typeText = node("span", "field-text");
+    typeText.append(node("span", "field-label", "Action type"), node("span", "field-value", info ? info.label : "None"));
+    typeRow.append(makeFieldTile(info ? info.icon : "bolt", "tone-primary"), typeText, makeSym("chevron_right"));
+    typeRow.addEventListener("click", () => {
+      appState.actionStep = "choose";
+      renderEditorNotifAction();
+    });
+    container.appendChild(typeRow);
+    if (!action) return;
+
+    // The target the type needs: its name on the first line, what you typed on the second (as on the phone).
+    if (info.field) {
+      const target = makeFieldInput(info.field, action.details);
+      const error = node("div", "action-error hidden");
+      const showError = () => {
+        const problem = action.details.trim() ? notifActionTargetProblem(action) : ""; // an empty box is only flagged on Save
+        error.textContent = problem;
+        error.classList.toggle("hidden", !problem);
+      };
+      target.input.inputMode = info.input; // phone keypad / email / URL keyboard on touch screens
+      const targetRow = makeInputRow(info.icon, "tone-plain", info.field, target.input, action.iconUrl);
+      target.input.addEventListener("input", () => {
+        action.details = target.input.value;
+        action.extra = ""; // typed in, so no longer the contact the phone picked
+        if (action.iconUrl) {
+          action.iconUrl = ""; // ...and not that contact's picture
+          setFieldTilePicture(targetRow.querySelector(".field-tile"), info.icon, "");
+        }
+        showError();
+      });
+      container.append(targetRow, error);
+      showError();
+    } else if (info.phoneOnly) {
+      const what = action.type === "OPEN_APP" ? "App" : "Shortcut";
+      const row = node("div", "field-row static");
+      const text = node("span", "field-text");
+      text.append(node("span", "field-label", what), node("span", "field-value", notifActionTarget(action) || info.label));
+      row.append(makeFieldTile(info.icon, "tone-plain", action.iconUrl), text);
+      container.appendChild(row);
+    }
+
+    const label = makeFieldInput(info.label, action.title);
+    label.input.addEventListener("input", () => {
+      action.title = label.input.value;
+    });
+    container.appendChild(makeInputRow("edit", "tone-accent", "Button label", label.input));
   }
 
   // --- Checklist rows
@@ -2283,6 +3613,183 @@
     if (inputs[index]) inputs[index].focus();
   }
 
+  // The nearest ancestor that scrolls (the open note's body), so a drag near its edge can scroll it.
+  function scrollParentOf(el) {
+    for (let parent = el.parentElement; parent; parent = parent.parentElement) {
+      const overflow = getComputedStyle(parent).overflowY;
+      if ((overflow === "auto" || overflow === "scroll") && parent.scrollHeight > parent.clientHeight) return parent;
+    }
+    return document.scrollingElement;
+  }
+
+  // Dragging a checklist item by its handle, with the phone's rules: a parent takes its children along and can only land
+  // between other parents (with their children), a child can land anywhere and joins the parent above it (or stands alone
+  // at the very top). While it is held, the items around it slide out of the way and a dashed slot shows where it will land.
+  // Ticked items sit in their own part and don't move. Esc cancels. Works with a mouse, a finger or a pen.
+  function startChecklistDrag(event, handle, item) {
+    if (event.button > 0) return;
+    const items = appState.editorItems;
+    const from = items.indexOf(item);
+    const activeCount = orderChecklist(items).active.length;
+    if (from < 0 || from >= activeCount) return;
+    event.preventDefault();
+
+    const list = elements.editorChecklist;
+    const blocks = Array.from(list.querySelectorAll(".editor-check-block"));
+    const isParent = (item.depth || 0) === 0;
+    let to = from + 1;
+    if (isParent) while (to < items.length && (items[to].depth || 0) > 0) to += 1; // its children
+    const moving = blocks.slice(from, to);
+    const staying = []; // the to-do items that are not being dragged, in order
+    for (let i = 0; i < activeCount; i += 1) if (i < from || i >= to) staying.push(i);
+    const others = staying.map((index) => blocks[index]);
+
+    // Measure the list as it is now. Positions are in the list's own coordinates, so scrolling doesn't change them.
+    const listTop = list.getBoundingClientRect().top;
+    const topOf = (block) => block.getBoundingClientRect().top - listTop;
+    const bottomOf = (block) => block.getBoundingClientRect().bottom - listTop;
+    const rowGap = parseFloat(getComputedStyle(list).rowGap) || 8;
+    const movingTop = topOf(moving[0]);
+    const span = bottomOf(moving[moving.length - 1]) - movingTop + rowGap; // the room the dragged items take in the list
+    const otherTops = others.map(topOf);
+    const otherBottoms = others.map(bottomOf);
+    // How far the p-th item that stays has to slide when the dragged ones land before the `at`-th: the ones from there on
+    // make room (down), and the ones that were below the dragged items close the hole they left (up).
+    const shiftOf = (p, at) => (p >= at ? span : 0) - (staying[p] >= to ? span : 0);
+
+    // Where it can land. `y` is where the pointer picks it (measured on the list as it was, so sliding can't make it flicker);
+    // `slotTop` is where the room opens once everything has slid.
+    const gaps = [];
+    for (let at = 0; at <= staying.length; at += 1) {
+      if (isParent && at < staying.length && (items[staying[at]].depth || 0) > 0) continue; // inside another parent's group
+      const last = staying.length - 1;
+      const y = at < staying.length ? otherTops[at] - 4 : last >= 0 ? otherBottoms[last] + 4 : movingTop;
+      const slotTop = at < staying.length ? otherTops[at] + shiftOf(at, at) - span : last >= 0 ? otherBottoms[last] + shiftOf(last, at) + rowGap : movingTop;
+      const nested = !isParent && staying.slice(0, at).some((index) => (items[index].depth || 0) === 0);
+      gaps.push({ at, y, slotTop, nested });
+    }
+
+    const slot = node("div", "check-drop-slot");
+    slot.style.height = `${Math.round(span - rowGap)}px`;
+    list.appendChild(slot);
+    requestAnimationFrame(() => slot.classList.add("ready")); // it appears in place, then glides from one landing to the next
+    others.forEach((block) => block.classList.add("shifting"));
+    moving.forEach((block) => block.classList.add("dragging"));
+    document.body.classList.add("item-dragging");
+    handle.setPointerCapture(event.pointerId);
+
+    const scroller = scrollParentOf(list);
+    const pointerInList = (clientY) => clientY - list.getBoundingClientRect().top;
+    const startPointer = pointerInList(event.clientY);
+    const wasNested = moving[0].classList.contains("nested");
+    let lastClientY = event.clientY;
+    let target = null;
+    let frame = 0;
+    let finished = false;
+
+    const place = () => {
+      others.forEach((block, p) => {
+        const dy = shiftOf(p, target.at);
+        block.style.transform = dy ? `translateY(${dy}px)` : "";
+      });
+      slot.style.top = `${Math.round(target.slotTop)}px`;
+      slot.classList.toggle("nested", target.nested);
+      if (!isParent) moving[0].classList.toggle("nested", target.nested); // shows whether it will join a parent
+    };
+    const update = () => {
+      const pointer = pointerInList(lastClientY);
+      moving.forEach((block) => {
+        block.style.transform = `translateY(${Math.round(pointer - startPointer)}px)`;
+      });
+      const best = gaps.reduce((nearest, gap) => (Math.abs(gap.y - pointer) < Math.abs(nearest.y - pointer) ? gap : nearest), gaps[0]);
+      if (best !== target) {
+        target = best;
+        place();
+      }
+    };
+    // Near the top or bottom edge of the open note, keep scrolling while the item is held there.
+    const scrollAtEdges = () => {
+      const box = scroller === document.scrollingElement ? { top: 0, bottom: window.innerHeight } : scroller.getBoundingClientRect();
+      const edge = 48;
+      let step = 0;
+      if (lastClientY < box.top + edge) step = -Math.ceil((box.top + edge - lastClientY) / 4);
+      else if (lastClientY > box.bottom - edge) step = Math.ceil((lastClientY - (box.bottom - edge)) / 4);
+      if (step !== 0) {
+        scroller.scrollTop += clampNumber(step, -18, 18);
+        update();
+      }
+      frame = requestAnimationFrame(scrollAtEdges);
+    };
+
+    const onMove = (moveEvent) => {
+      lastClientY = moveEvent.clientY;
+      update();
+    };
+    const onKey = (keyEvent) => {
+      if (keyEvent.key !== "Escape") return;
+      keyEvent.preventDefault();
+      keyEvent.stopImmediatePropagation(); // the editor's own Esc (close the note) must not also run
+      finish(false);
+    };
+    // Puts the list back as it was built; the dragged items are then either left alone or already re-rendered in place.
+    const cleanUp = () => {
+      document.body.classList.remove("item-dragging");
+      slot.remove();
+      others.forEach((block) => {
+        block.classList.remove("shifting");
+        block.style.transform = "";
+      });
+      moving.forEach((block) => {
+        block.classList.remove("dragging", "settling");
+        block.style.transform = "";
+      });
+      moving[0].classList.toggle("nested", wasNested);
+    };
+    const commit = () => {
+      // `at` counts the items that stay, which are all that is left once the dragged ones are taken out.
+      const moved = items.splice(from, to - from);
+      items.splice(target.at, 0, ...moved);
+      if (!isParent) {
+        const parent = items.slice(0, target.at).reverse().find((other) => (other.depth || 0) === 0);
+        moved[0].depth = parent ? 1 : 0;
+        moved[0].parentId = parent ? parent.id || null : null;
+      }
+      renderEditorChecklist();
+    };
+    const finish = (drop) => {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(frame);
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", onUp);
+      handle.removeEventListener("pointercancel", onCancel);
+      document.removeEventListener("keydown", onKey, true);
+      if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+      if (!drop) {
+        cleanUp();
+        return;
+      }
+      // Settle into the slot, then rebuild the list in its new order.
+      moving.forEach((block) => {
+        block.classList.add("settling");
+        block.style.transform = `translateY(${Math.round(target.slotTop - movingTop)}px)`;
+      });
+      setTimeout(() => {
+        cleanUp();
+        commit();
+      }, 140);
+    };
+    const onUp = () => finish(true);
+    const onCancel = () => finish(false);
+
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", onUp);
+    handle.addEventListener("pointercancel", onCancel);
+    document.addEventListener("keydown", onKey, true);
+    update();
+    frame = requestAnimationFrame(scrollAtEdges);
+  }
+
   function renderEditorChecklist() {
     elements.editorChecklist.innerHTML = "";
     reorderEditorItems(); // whatever changed (indent, remove, add), the to-do / completed split holds
@@ -2293,6 +3800,28 @@
       }
       const block = node("div", `editor-check-block${item.depth > 0 ? " nested" : ""}`);
       const row = node("div", "editor-check-item");
+
+      // The handle to drag by (ticked items are in their own part and don't move, so they have none). With the handle
+      // focused, the up and down arrow keys move the item too.
+      let handle;
+      if (index < todoCount) {
+        handle = node("button", "check-handle");
+        handle.type = "button";
+        handle.title = "Drag to reorder";
+        handle.setAttribute("aria-label", "Move item: drag it, or use the up and down arrow keys");
+        handle.appendChild(makeSym("drag_indicator"));
+        handle.addEventListener("pointerdown", (event) => startChecklistDrag(event, handle, item));
+        handle.addEventListener("keydown", (event) => {
+          if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+          event.preventDefault();
+          moveEditorItem(appState.editorItems.indexOf(item), event.key === "ArrowUp" ? -1 : 1);
+          const handles = elements.editorChecklist.querySelectorAll(".check-handle");
+          const again = handles[appState.editorItems.indexOf(item)];
+          if (again) again.focus();
+        });
+      } else {
+        handle = node("span", "check-handle-space");
+      }
 
       const checkbox = node("input");
       checkbox.type = "checkbox";
@@ -2324,8 +3853,6 @@
           item.showDetails = !item.showDetails;
           renderEditorChecklist();
         }],
-        ["↑", "Move up", () => moveEditorItem(index, -1)],
-        ["↓", "Move down", () => moveEditorItem(index, 1)],
         [item.depth > 0 ? "←" : "→", item.depth > 0 ? "Outdent" : "Indent", () => {
           if (item.depth > 0) {
             item.depth = 0;
@@ -2344,7 +3871,7 @@
           renderEditorChecklist();
         }],
       ];
-      row.append(checkbox, input);
+      row.append(handle, checkbox, input);
       tools.forEach(([symbol, title, onClick]) => {
         const btn = makeIconAction(symbol, title);
         btn.addEventListener("click", onClick);
@@ -2387,8 +3914,13 @@
 
   async function saveEditor() {
     if (appState.saving) return;
+    if (!closeEditorSheet(true)) return; // Ctrl+S with a sheet open saves what it holds, if that is valid
+    const actionProblem = editorNotifActionProblem();
+    if (actionProblem) {
+      showToast(`Notification action: ${actionProblem}`);
+      return;
+    }
     appState.saving = true;
-    const saveLabel = elements.editorSaveBtn.textContent;
     elements.editorSaveBtn.disabled = true;
     const editing = appState.editingNote;
     const payload = collectEditorPayload();
@@ -2415,13 +3947,14 @@
       closeEditor();
       const done = editing ? "Saved" : "Created";
       showToast(notUploaded.length ? `${done}, but not sent to the phone: ${notUploaded.join("; ")}` : done);
+      if (!editing) appState.pendingRevealId = saved.id;
       loadNotes();
     } catch (err) {
       if (err.message !== "Unauthorized") showToast(err.message);
     } finally {
       appState.saving = false;
       elements.editorSaveBtn.disabled = false;
-      elements.editorSaveBtn.textContent = saveLabel;
+      elements.editorSaveStatus.textContent = "";
     }
   }
 
@@ -2508,8 +4041,8 @@
     add("Done", "btn-primary", async () => {
       if (await runNoteAction([note.id], "done")) dismissBanner(banner);
     });
-    add(`Snooze ${SNOOZE_MINUTES}m`, "btn-tonal", async () => {
-      if (await snoozeNote(note.id)) dismissBanner(banner);
+    add("Snooze", "btn-tonal", async (event) => {
+      if (await chooseSnooze(note, event.currentTarget)) dismissBanner(banner);
     });
     add("Open", "btn-text", async () => {
       await openNoteFromAlert(note.id);
@@ -2666,17 +4199,22 @@
     try {
       if (appState.swPending) await appState.swPending;
       if (appState.swReg) {
+        // A notification can't ask how long, so its Snooze button takes the phone's first choice: the first named time
+        // with Timing ("Soon"), a short length of time with Duration. The worker works it out again when it is pressed.
+        const presets = spec.noteId ? await loadPresets() : null;
+        const first = presets && presets.type === "TIMING" && presets.presets.length > 0 ? presets.presets[0] : null;
+        const snoozeTitle = first ? `Snooze · ${first.title}` : `Snooze ${DEFAULT_SNOOZE_MINUTES} min`;
         const buttons = spec.noteId
           ? [
               { action: "done", title: "Done" },
-              { action: "snooze", title: `Snooze ${SNOOZE_MINUTES}m` },
+              { action: "snooze", title: snoozeTitle },
             ].slice(0, Notification.maxActions || 0)
           : [];
         await appState.swReg.showNotification(
           spec.title,
           Object.assign(options, {
             actions: buttons,
-            data: { key: spec.key, noteId: spec.noteId, token: appState.token, snoozeMinutes: SNOOZE_MINUTES },
+            data: { key: spec.key, noteId: spec.noteId, token: appState.token, snoozeMinutes: DEFAULT_SNOOZE_MINUTES },
           }),
         );
         return;
@@ -3125,16 +4663,7 @@
     elements.signOutBtn.addEventListener("click", signOut);
 
     // Editor
-    elements.kindNoteBtn.addEventListener("click", () => {
-      appState.editorKind = "NOTE";
-      syncEditorKindUi();
-    });
-    elements.kindListBtn.addEventListener("click", () => {
-      appState.editorKind = "LIST";
-      if (!appState.editorItems.length) appState.editorItems.push(blankItem());
-      syncEditorKindUi();
-      renderEditorChecklist();
-    });
+    wireEditorOptions();
     elements.editorPinBtn.addEventListener("click", () => {
       appState.editorPinned = !appState.editorPinned;
       syncEditorHeaderButtons();
@@ -3172,9 +4701,7 @@
       renderEditorReminders();
     });
     elements.editorTags.addEventListener("input", renderEditorTagSuggestions);
-    elements.editorVisibility.addEventListener("change", syncVisibilityHint);
     elements.editorCloseBtn.addEventListener("click", requestCloseEditor);
-    elements.editorCancelBtn.addEventListener("click", requestCloseEditor);
     elements.editorSaveBtn.addEventListener("click", saveEditor);
     elements.attachFileBtn.addEventListener("click", () => elements.attachFileInput.click());
     elements.attachFileInput.addEventListener("change", () => {
@@ -3183,7 +4710,13 @@
       addAttachmentFiles(picked);
     });
     [elements.viewerHero, elements.editorHero].forEach((img) => watchHero(img.parentElement, heroObserver));
-    elements.addPhotoBtn.addEventListener("click", () => pickHeroFile(setHeroFile));
+    elements.markdownFileInput.addEventListener("change", () => {
+      const picked = elements.markdownFileInput.files[0];
+      elements.markdownFileInput.value = "";
+      const onRead = markdownPicked;
+      markdownPicked = null;
+      if (picked && onRead) readMarkdownFile(picked, onRead);
+    });
     elements.heroFileInput.addEventListener("change", () => {
       const picked = elements.heroFileInput.files[0];
       elements.heroFileInput.value = "";
@@ -3201,7 +4734,7 @@
 
     // Viewer
     elements.viewerCloseBtn.addEventListener("click", closeViewer);
-    elements.viewerDoneCloseBtn.addEventListener("click", closeViewer);
+    wireViewer();
     elements.viewerBackdrop.addEventListener("click", (event) => {
       if (event.target === elements.viewerBackdrop) closeViewer();
     });
@@ -3230,7 +4763,11 @@
       if (!elements.editorBackdrop.classList.contains("hidden")) {
         // Escape belongs to an open dropdown first (it closes the list, not the whole editor).
         const inDropdown = event.target.closest && event.target.closest("select");
-        if (event.key === "Escape" && !inDropdown) requestCloseEditor();
+        if (event.key === "Escape" && !inDropdown) {
+          if (!elements.editorMenu.classList.contains("hidden")) closeEditorMenu();
+          else if (appState.editorSheet) closeEditorSheet(false);
+          else requestCloseEditor();
+        }
         if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
           event.preventDefault();
           saveEditor();
@@ -3238,7 +4775,11 @@
         return;
       }
       if (!elements.viewerBackdrop.classList.contains("hidden")) {
-        if (event.key === "Escape") closeViewer();
+        if (event.key === "Escape") {
+          if (!elements.viewerMenu.classList.contains("hidden")) closeViewerMenu();
+          else if (viewerSheetOpen()) closeViewerSheet();
+          else closeViewer();
+        }
         if (!hasModifier && event.key.toLowerCase() === "e") {
           const note = findNote(appState.viewingNoteId);
           if (note) openEditor(note);

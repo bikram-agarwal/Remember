@@ -974,6 +974,7 @@ private fun HomeHeaderItem(
         // is; ordinary grouping sections get none, so the badge itself also reads as
         // "this one is fixed".
         badgeSymbolName = item.bookendBadgeSymbol(),
+        overdue = item.stableKey == OVERDUE_SECTION_KEY,
         modifier = modifier,
     )
 }

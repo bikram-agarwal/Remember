@@ -51,8 +51,10 @@ import dev.bikram.remember.R
 import dev.bikram.remember.data.ActionType
 import dev.bikram.remember.data.NoteAction
 import dev.bikram.remember.data.dataLabelRes
+import dev.bikram.remember.data.isValidPhoneActionValue
 import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.data.recycleNoteActionIconBitmap
+import dev.bikram.remember.data.requiresDetails
 import dev.bikram.remember.data.toNoteActionIconData
 import dev.bikram.remember.data.toNoteActionIconDrawable
 import dev.bikram.remember.ui.common.AppBottomSheet
@@ -932,23 +934,6 @@ private fun InSheetAppPicker(
     }
 }
 
-private fun ActionType.requiresDetails(): Boolean =
-    when (this) {
-        ActionType.CALL_NUMBER,
-        ActionType.SEND_MESSAGE,
-        ActionType.SEND_EMAIL,
-        ActionType.GET_DIRECTIONS,
-        ActionType.OPEN_LINK,
-        ActionType.OPEN_APP,
-        ActionType.OPEN_SHORTCUT,
-        -> true
-        ActionType.COPY_TO_CLIPBOARD,
-        ActionType.SHARE_CONTENT,
-        ActionType.MARK_AS_DONE,
-        ActionType.SNOOZE,
-        -> false
-    }
-
 private fun ActionType.isValidDetails(value: String): Boolean =
     when (this) {
         ActionType.CALL_NUMBER,
@@ -973,17 +958,6 @@ private fun actionDetailsError(
         else -> null
     }
 }
-
-private fun String.isValidPhoneActionValue(): Boolean =
-    trim().let { value ->
-        value.any { it.isDigit() } &&
-            value.matches(
-                Regex(
-                    pattern = """^\+?[0-9\s().-]+(?:\s*(?:x|ext\.?)\s*[0-9]+)?$""",
-                    option = RegexOption.IGNORE_CASE,
-                ),
-            )
-    }
 
 private fun ActionType?.isContactAction(): Boolean =
     this == ActionType.CALL_NUMBER ||

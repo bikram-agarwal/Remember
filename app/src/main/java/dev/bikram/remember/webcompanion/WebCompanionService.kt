@@ -21,6 +21,7 @@ import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.NoteRepository
+import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.ThemePrefs
 import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.canonicalFileInsideBaseDirectoryOrNull
@@ -50,6 +51,12 @@ class WebCompanionService : Service() {
     @Inject lateinit var viewOptionsPrefs: ViewOptionsPrefs
 
     @Inject lateinit var themePrefs: ThemePrefs
+
+    @Inject lateinit var reminderPrefs: ReminderPrefs
+
+    private val actionIcons by lazy { WebActionIcons(applicationContext) }
+    private val brandIcons by lazy { WebBrandIcons(applicationContext) }
+    private val iconSearch by lazy { WebIconSearch(resources) }
 
     @Inject lateinit var webCompanionPrefs: WebCompanionPrefs
 
@@ -170,6 +177,9 @@ class WebCompanionService : Service() {
                 viewOptionsProvider = { viewOptionsPrefs.state.first() },
                 accentProvider = { webAccentHex(themePrefs.state.first(), ::wallpaperPrimaryOrNull) },
                 pureBlackProvider = { webPureBlack(themePrefs.state.first()) },
+                presetsProvider = { nowMillis -> buildWebPresets(this@WebCompanionService, reminderPrefs.state.first().snoozeType, nowMillis) },
+                actionIconProvider = { action -> actionIcons.png(action) },
+                iconListingProvider = { query -> withContext(Dispatchers.Default) { iconSearch.listing(query) } },
                 headerLabelResolver = { header ->
                     header.labelRes?.let { resId -> getString(resId) } ?: header.label
                 },
@@ -270,11 +280,17 @@ class WebCompanionService : Service() {
 
     /**
      * Pages are served from assets/web, plus what the phone already ships in its resources: the two Material
-     * Symbols fonts (so the browser draws note icons from the very same glyph files) and the pictures in the About
-     * window, so each exists once.
+     * Symbols fonts (so the browser draws note icons from the very same glyph files), the brand images a note's icon
+     * can be (drawn from the phone's own drawables, [WebBrandIcons]) and the pictures in the About window, so each
+     * exists once.
      */
     private fun readWebAsset(relativePath: String): ByteArray? =
         runCatching {
+            if (relativePath.startsWith(WebBrandIcons.PATH_PREFIX) && relativePath.endsWith(WebBrandIcons.PATH_SUFFIX)) {
+                return@runCatching brandIcons.png(
+                    relativePath.removePrefix(WebBrandIcons.PATH_PREFIX).removeSuffix(WebBrandIcons.PATH_SUFFIX),
+                )
+            }
             val sharedResId =
                 when (relativePath) {
                     "fonts/material_symbols_rounded.ttf" -> R.font.material_symbols_rounded

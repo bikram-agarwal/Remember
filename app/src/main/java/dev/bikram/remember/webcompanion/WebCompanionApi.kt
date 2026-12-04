@@ -1,9 +1,11 @@
 package dev.bikram.remember.webcompanion
 
 import androidx.compose.ui.graphics.toArgb
+import dev.bikram.remember.data.ActionType
 import dev.bikram.remember.data.ChecklistItemEntity
 import dev.bikram.remember.data.GroupBy
 import dev.bikram.remember.data.Importance
+import dev.bikram.remember.data.NoteAction
 import dev.bikram.remember.data.NoteCompletionSnapshot
 import dev.bikram.remember.data.NoteEntity
 import dev.bikram.remember.data.NoteKind
@@ -20,19 +22,24 @@ import dev.bikram.remember.data.TagPalette
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.data.getActiveReminders
+import dev.bikram.remember.data.isValidEmailActionValue
+import dev.bikram.remember.data.isValidPhoneActionValue
 import dev.bikram.remember.data.normalizeHex
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
+import dev.bikram.remember.data.requiresDetails
 import dev.bikram.remember.domain.checklist.ChecklistEditor
 import dev.bikram.remember.domain.checklist.EditableItem
 import dev.bikram.remember.ui.common.HeroFraming
 import dev.bikram.remember.ui.edit.DEFAULT_LIST_HEADER_SYMBOL
 import dev.bikram.remember.ui.edit.DEFAULT_NOTE_HEADER_SYMBOL
+import dev.bikram.remember.ui.edit.ICON_DRAWABLE_PREFIX
 import dev.bikram.remember.ui.edit.NoteIcon
 import dev.bikram.remember.ui.edit.canConvertMarkdownNoteToChecklist
 import dev.bikram.remember.ui.edit.checklistToMarkdown
 import dev.bikram.remember.ui.edit.htmlToMarkdown
 import dev.bikram.remember.ui.edit.markdownToPersistableChecklistItems
+import dev.bikram.remember.ui.edit.normalizeIconKey
 import dev.bikram.remember.ui.edit.resolveNoteIcon
 import dev.bikram.remember.ui.home.HomeListItem
 import dev.bikram.remember.ui.home.arrangeItems
@@ -115,9 +122,27 @@ data class WebReminderDto(
 )
 
 /**
+ * A note's notification action (the button its reminder notification carries). [type] is an
+ * [ActionType] name. [extra] is the target's display name when the phone has one (a contact, an app,
+ * a shortcut); the browser shows it but never sends one back - the phone keeps its own. The phone
+ * does not look typed-in numbers up in the contacts (it has no permission to), so [details] is used
+ * exactly as saved.
+ */
+@Serializable
+data class WebActionDto(
+    val type: String,
+    val title: String,
+    val details: String = "",
+    val extra: String? = null,
+    /** A signed link to the action's picture (a contact's avatar, an app's or a shortcut's icon), when it can have one. */
+    val iconUrl: String? = null,
+)
+
+/**
  * The icon shown before a note's title: a Material Symbols ligature (from the filled or outlined
- * font file, like the phone) or one emoji. [placeholder] marks the dimmer default for notes
- * with no icon of their own (or one the browser can't draw, such as a bundled brand image).
+ * font file, like the phone), one emoji, or one of the phone's bundled brand images (`image`, whose
+ * [value] is the name of the PNG the page asks for, see [WebBrandIcons]). [placeholder] marks the
+ * dimmer default for notes with no icon of their own.
  */
 @Serializable
 data class WebIconDto(
@@ -155,6 +180,7 @@ data class WebNoteDto(
     val icon: WebIconDto? = null,
     val tags: List<String>,
     val reminders: List<WebReminderDto>,
+    val actions: List<WebActionDto> = emptyList(),
     val items: List<WebChecklistItemDto>,
     val attachments: List<WebAttachmentDto>,
 )
@@ -216,7 +242,9 @@ data class WebMarkdownResponse(
  *
  * The browser only edits what it understands and round-trips the rest, so optional fields use
  * "absent = leave unchanged": [reminders] `null` keeps the note's current reminders (including
- * recurrence rules the browser cannot edit), while an empty list clears them.
+ * recurrence rules the browser cannot edit), while an empty list clears them. [actions] works the same
+ * way; like the phone's picker it takes one action (the first), and "open app" / "open shortcut" are
+ * only accepted as the note's existing one (the browser can relabel it, not point it elsewhere).
  */
 @Serializable
 data class WebSaveNoteRequest(
@@ -229,6 +257,12 @@ data class WebSaveNoteRequest(
     /** DEFAULT / PRIVATE / SECRET; `null` (or anything unknown) keeps the note's current visibility. */
     val visibility: String? = null,
     val reminders: List<WebReminderDto>? = null,
+    val actions: List<WebActionDto>? = null,
+    /**
+     * The note's icon as the phone stores it (`emoji:🙂`, `symbol_filled:note`, `drawable:ic_brand_netflix`): `null` keeps the
+     * current one, an empty string goes back to the default, and anything the phone's picker couldn't have stored is refused.
+     */
+    val icon: String? = null,
     val items: List<WebChecklistItemDto> = emptyList(),
     /** The note's `updatedAt` as the browser last saw it; a mismatch means the phone changed it since. */
     val baseUpdatedAt: Long? = null,
@@ -291,6 +325,12 @@ class WebCompanionApi(
     private val aboutProvider: () -> WebAboutDto? = { null },
     /** Where uploaded pictures and files go; null leaves uploading out (the routes answer 404). */
     private val mediaStore: WebMediaStore? = null,
+    /** The phone's quick times at the given moment, for its current Preset type ([WebPresetsDto]). */
+    private val presetsProvider: suspend (nowMillis: Long) -> WebPresetsDto = { WebPresetsDto(WebPresetsDto.TYPE_TIMING, emptyList()) },
+    /** The picture an action shows on the phone, as PNG bytes, or null when it has none (the page then keeps its symbol). */
+    private val actionIconProvider: suspend (NoteAction) -> ByteArray? = { null },
+    /** The phone's icon grid for the picker, or its matches for a search ([WebIconListingDto]). */
+    private val iconListingProvider: suspend (query: String) -> WebIconListingDto = { WebIconListingDto(emptyList()) },
 ) {
     private val json =
         Json {
@@ -298,6 +338,9 @@ class WebCompanionApi(
             encodeDefaults = true
             explicitNulls = false
         }
+
+    private val noteMedia =
+        WebNoteMedia(noteRepository, { credentialsProvider().includeSecretNotes }, mediaReader, actionIconProvider)
 
     private val pinAttemptLock = Any()
     private var consecutiveWrongPins = 0
@@ -410,6 +453,9 @@ class WebCompanionApi(
                 sessionStore.revoke(signedOut.id)
                 HttpResponse.json(json.encodeToString(WebStatusResponse(ok = true)))
             }
+            path == "/api/presets" && request.method == "GET" -> HttpResponse.json(json.encodeToString(presetsProvider(clock())))
+            path == "/api/icons" && request.method == "GET" ->
+                HttpResponse.json(json.encodeToString(iconListingProvider(request.queryParams["q"].orEmpty())))
             path == "/api/ws-ticket" && request.method == "POST" -> {
                 val owner = session ?: return HttpResponse.error(401, "Unauthorized")
                 HttpResponse.json(json.encodeToString(WebTicketResponse(ticket = webSocketTickets.issue(owner.id))))
@@ -423,7 +469,7 @@ class WebCompanionApi(
                 val noteId =
                     path.removePrefix("/api/media/hero/").toLongOrNull()
                         ?: return HttpResponse.error(400, "Invalid note id")
-                handleHeroMedia(noteId)
+                noteMedia.hero(noteId)
             }
             path.startsWith("/api/media/attachment/") && request.method == "GET" -> {
                 val segments = path.removePrefix("/api/media/attachment/").split('/')
@@ -432,7 +478,14 @@ class WebCompanionApi(
                 if (noteId == null || attachmentId == null) {
                     return HttpResponse.error(400, "Invalid attachment path")
                 }
-                handleAttachmentMedia(noteId, attachmentId)
+                noteMedia.attachment(noteId, attachmentId)
+            }
+            path.startsWith("/api/media/action-icon/") && request.method == "GET" -> {
+                val segments = path.removePrefix("/api/media/action-icon/").split('/')
+                val noteId = segments.getOrNull(0)?.toLongOrNull()
+                val index = segments.getOrNull(1)?.toIntOrNull()
+                if (noteId == null || index == null) return HttpResponse.error(400, "Invalid action icon path")
+                noteMedia.actionPicture(noteId, index)
             }
             path.startsWith("/api/notes/") -> handleNoteSubRoute(request, path.removePrefix("/api/notes/"))
             else -> HttpResponse.error(404, "Endpoint not found")
@@ -752,7 +805,9 @@ class WebCompanionApi(
             runCatching { json.decodeFromString<WebSaveNoteRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
         val kind = parseNoteKind(body.kind)
-        val options = buildNoteOptions(body, existing = null)
+        val actions = resolveActions(body.actions, existing = null) ?: return HttpResponse.error(400, "Invalid notification action")
+        val icon = resolveWebIconKey(body.icon, existingKey = null) ?: return HttpResponse.error(400, "Invalid icon")
+        val options = buildNoteOptions(body, existing = null, actions = actions, icon = icon)
         val newId =
             when (kind) {
                 NoteKind.NOTE ->
@@ -975,7 +1030,9 @@ class WebCompanionApi(
             return HttpResponse.error(409, "This note was changed on the phone. Reload it before saving.")
         }
         val targetKind = parseNoteKind(body.kind)
-        val options = buildNoteOptions(body, existing = existing.note)
+        val actions = resolveActions(body.actions, existing = existing.note) ?: return HttpResponse.error(400, "Invalid notification action")
+        val icon = resolveWebIconKey(body.icon, existing.note.iconKey) ?: return HttpResponse.error(400, "Invalid icon")
+        val options = buildNoteOptions(body, existing = existing.note, actions = actions, icon = icon)
         val noteId = existing.note.id
 
         when {
@@ -1124,55 +1181,6 @@ class WebCompanionApi(
             .ifBlank { "attachment" }
     }
 
-    private suspend fun handleHeroMedia(noteId: Long): HttpResponse {
-        val existing = noteRepository.get(noteId)
-        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeSecretNotes)) {
-            return HttpResponse.error(404, "Note not found")
-        }
-        val uriString = existing.note.pictureUri ?: return HttpResponse.error(404, "No hero image")
-        val media = mediaReader(uriString) ?: return HttpResponse.error(404, "Media unavailable")
-        return mediaResponse(media.first, media.second, downloadName = null)
-    }
-
-    private suspend fun handleAttachmentMedia(
-        noteId: Long,
-        attachmentId: Long,
-    ): HttpResponse {
-        val existing = noteRepository.get(noteId)
-        if (existing == null || !isNoteAccessible(existing.note, credentialsProvider().includeSecretNotes)) {
-            return HttpResponse.error(404, "Note not found")
-        }
-        val attachment =
-            existing.attachments.firstOrNull { candidate -> candidate.id == attachmentId }
-                ?: return HttpResponse.error(404, "Attachment not found")
-        val media = mediaReader(attachment.uri) ?: return HttpResponse.error(404, "Attachment unavailable")
-        val contentType = attachment.mimeType ?: media.second
-        return mediaResponse(media.first, contentType, downloadName = attachment.displayName)
-    }
-
-    /**
-     * Media is served from the same origin as the app (and its stored token), so it must never be
-     * able to run script: the `sandbox` CSP neutralises HTML/SVG, and anything that is not an image
-     * is forced to download instead of rendering inline.
-     */
-    private fun mediaResponse(
-        bytes: ByteArray,
-        contentType: String,
-        downloadName: String?,
-    ): HttpResponse {
-        val headers = mutableMapOf("Content-Security-Policy" to "sandbox")
-        if (!contentType.startsWith("image/")) {
-            headers["Content-Disposition"] = "attachment; filename=\"${safeDownloadName(downloadName)}\""
-        }
-        return HttpResponse.bytes(bytes, contentType, cacheControl = "private, max-age=300", extraHeaders = headers)
-    }
-
-    private fun safeDownloadName(raw: String?): String {
-        val cleaned =
-            raw.orEmpty().map { ch -> if (ch.code in 0x20..0x7E && ch != '"' && ch != '\\') ch else '_' }.joinToString("")
-        return cleaned.ifBlank { "attachment" }
-    }
-
     private fun serveStaticAsset(rawPath: String): HttpResponse {
         val normalized =
             when {
@@ -1184,8 +1192,9 @@ class WebCompanionApi(
             return HttpResponse.error(403, "Forbidden")
         }
         val bytes = assetReader(normalized) ?: return HttpResponse.error(404, "Not found")
-        // The icon fonts never change within an app version; everything else is revalidated on load.
-        val cacheControl = if (normalized.endsWith(".ttf")) "public, max-age=86400" else "no-cache"
+        // The icon fonts and brand images never change within an app version; everything else is revalidated on load.
+        val cacheControl =
+            if (normalized.endsWith(".ttf") || normalized.startsWith(WebBrandIcons.PATH_PREFIX)) "public, max-age=86400" else "no-cache"
         return HttpResponse.bytes(bytes, mimeTypeForPath(normalized), cacheControl = cacheControl)
     }
 
@@ -1195,9 +1204,56 @@ class WebCompanionApi(
 
     private fun parseVisibility(raw: String?): Visibility? = raw?.let { runCatching { Visibility.valueOf(it.uppercase(Locale.ROOT)) }.getOrNull() }
 
+    /**
+     * The notification action a save leaves the note with, or `null` when the browser sent one the phone
+     * would not accept (answered with a 400). Absent keeps what the note has; an empty list removes it.
+     */
+    private fun resolveActions(
+        requested: List<WebActionDto>?,
+        existing: NoteEntity?,
+    ): List<NoteAction>? {
+        if (requested == null) return existing?.actions.orEmpty()
+        val sent = requested.firstOrNull() ?: return emptyList()
+        val current = existing?.actions?.firstOrNull()
+        val type = runCatching { ActionType.valueOf(sent.type.uppercase(Locale.ROOT)) }.getOrNull() ?: return null
+        val title = sent.title.trim()
+        if (title.isEmpty() || title.length > MAX_ACTION_TITLE_CHARS) return null
+
+        // These two point at an app or shortcut only the phone's own pickers can choose, so the browser can
+        // keep the one the note has (and rename its button), never create or retarget one.
+        if (type == ActionType.OPEN_APP || type == ActionType.OPEN_SHORTCUT) {
+            return if (current != null && current.type == type) listOf(current.copy(title = title)) else null
+        }
+
+        val details = if (type.requiresDetails()) sent.details.trim() else ""
+        if (type.requiresDetails() && (details.isEmpty() || details.length > MAX_ACTION_DETAILS_CHARS)) return null
+        val validTarget =
+            when (type) {
+                ActionType.CALL_NUMBER, ActionType.SEND_MESSAGE -> details.isValidPhoneActionValue()
+                ActionType.SEND_EMAIL -> details.isValidEmailActionValue()
+                else -> true
+            }
+        if (!validTarget) return null
+
+        // Same target as before: keep the contact name and avatar the phone stored with it. A newly typed
+        // target has neither (the phone does not look it up in the contacts), exactly as when it is typed there.
+        val sameTarget = current != null && current.type == type && current.details == details
+        return listOf(
+            NoteAction(
+                type = type,
+                title = title,
+                details = details,
+                extra = current?.extra?.takeIf { sameTarget },
+                iconData = current?.iconData?.takeIf { sameTarget },
+            ),
+        )
+    }
+
     private fun buildNoteOptions(
         request: WebSaveNoteRequest,
         existing: NoteEntity?,
+        actions: List<NoteAction>,
+        icon: WebIconKey,
     ): NoteOptions {
         // null = the browser didn't touch reminders: keep whatever the phone has (recurrence,
         // 2nd/3rd reminders, snooze origin) exactly as is.
@@ -1223,8 +1279,8 @@ class WebCompanionApi(
             pictureUri = existing?.pictureUri,
             pictureHeroFraming = existing?.pictureHeroFraming,
             locked = existing?.locked ?: false,
-            iconKey = existing?.iconKey,
-            actions = existing?.actions ?: emptyList(),
+            iconKey = icon.key,
+            actions = actions,
             tags = finalTags,
             recurrence = primaryReminder?.recurrence,
             reminders = reminderList,
@@ -1265,6 +1321,10 @@ class WebCompanionApi(
         const val MAX_UPLOAD_BYTES = 25L * 1024 * 1024
 
         private const val MAX_UPLOAD_NAME_CHARS = 120
+
+        /** The phone puts no limit on an action's button label or target; these keep one request from storing an essay. */
+        private const val MAX_ACTION_TITLE_CHARS = 200
+        private const val MAX_ACTION_DETAILS_CHARS = 2_000
         private val UPLOAD_MIME_PATTERN = Regex("[a-z0-9][a-z0-9._+-]*/[a-z0-9][a-z0-9._+-]*")
 
         /**
@@ -1297,6 +1357,30 @@ class WebCompanionApi(
 }
 
 private fun NoteReminder.toDto(): WebReminderDto = WebReminderDto(reminderAt = reminderAt, recurrence = recurrence, originalReminderAt = originalReminderAt)
+
+/** A shortcut's target is an intent URI nobody needs to read; the browser only needs its name ([NoteAction.extra]). */
+private fun NoteAction.toDto(
+    noteId: Long,
+    index: Int,
+    signUrl: (String) -> String,
+): WebActionDto =
+    WebActionDto(
+        type = type.name,
+        title = title,
+        details = if (type == ActionType.OPEN_SHORTCUT) "" else details,
+        extra = extra,
+        // `v` changes with the picture, so a different contact's avatar is not served from the browser's cache.
+        iconUrl = if (mayHaveIcon()) signUrl("/api/media/action-icon/$noteId/$index") + "&v=" + Integer.toHexString("$type|$details|${iconData?.hashCode()}".hashCode()) else null,
+    )
+
+/** Whether the phone shows a picture for this action. Whether it can find it is up to the route (it answers 404 if not). */
+private fun NoteAction.mayHaveIcon(): Boolean =
+    when (type) {
+        ActionType.CALL_NUMBER, ActionType.SEND_MESSAGE -> !iconData.isNullOrBlank()
+        ActionType.OPEN_SHORTCUT -> !iconData.isNullOrBlank() || details.isNotBlank()
+        ActionType.OPEN_APP -> details.isNotBlank()
+        else -> false
+    }
 
 private fun WebReminderDto.toReminder(): NoteReminder = NoteReminder(reminderAt = reminderAt, recurrence = recurrence, originalReminderAt = originalReminderAt)
 
@@ -1365,6 +1449,7 @@ private fun NoteWithItems.toDto(signUrl: (String) -> String): WebNoteDto {
         icon = note.toIconDto(),
         tags = RememberReservedTags.userVisibleTags(note.tags),
         reminders = activeReminders.map { reminder -> reminder.toDto() },
+        actions = note.actions.mapIndexed { index, action -> action.toDto(note.id, index, signUrl) },
         items =
             items
                 .sortedBy { item -> item.sortOrder }
@@ -1381,18 +1466,14 @@ private fun NoteWithItems.toDto(signUrl: (String) -> String): WebNoteDto {
     )
 }
 
-/** Same resolution as the phone's note card header; bundled brand images fall back to the default symbol. */
+/** Same resolution as the phone's note card header. */
 private fun NoteEntity.toIconDto(): WebIconDto =
     when (val icon = resolveNoteIcon(iconKey, kind)) {
         is NoteIcon.Symbol -> WebIconDto(type = "symbol", value = icon.name, filled = icon.filled)
         is NoteIcon.Emoji -> WebIconDto(type = "emoji", value = icon.text)
+        is NoteIcon.Drawable -> WebIconDto(type = "image", value = normalizeIconKey(iconKey).orEmpty().removePrefix(ICON_DRAWABLE_PREFIX))
         NoteIcon.ListPlaceholder -> WebIconDto(type = "symbol", value = DEFAULT_LIST_HEADER_SYMBOL, placeholder = true)
-        NoteIcon.NotePlaceholder, is NoteIcon.Drawable ->
-            WebIconDto(
-                type = "symbol",
-                value = if (kind == NoteKind.LIST) DEFAULT_LIST_HEADER_SYMBOL else DEFAULT_NOTE_HEADER_SYMBOL,
-                placeholder = true,
-            )
+        NoteIcon.NotePlaceholder -> WebIconDto(type = "symbol", value = DEFAULT_NOTE_HEADER_SYMBOL, placeholder = true)
     }
 
 private fun ChecklistItemEntity.toDto(): WebChecklistItemDto =

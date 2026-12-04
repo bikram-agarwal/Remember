@@ -246,26 +246,25 @@
     </main>
   </div>
 
-  <div id="viewer-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div id="viewer-modal" class="editor-modal viewer-modal">
-      <div class="editor-header">
-        <div id="viewer-kind-badge" class="badge">Note</div>
-        <div class="editor-header-actions">
-          <button id="viewer-complete-btn" type="button" class="icon-btn" data-act="toggle-done" title="Mark done">&#10003;</button>
-          <button id="viewer-pin-btn" type="button" class="icon-btn" data-act="toggle-pin" title="Pin">&#128204;</button>
-          <button id="viewer-star-btn" type="button" class="icon-btn" data-act="toggle-star" title="Star">&#9734;</button>
-          <button id="viewer-edit-btn" type="button" class="btn btn-primary btn-sm" data-act="edit">Edit</button>
-          <button id="viewer-close-btn" type="button" class="icon-btn" title="Close (Esc)">&#10005;</button>
+  <div id="viewer-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Note">
+    <!-- The phone's note page in view mode: a top bar, the icon and title, the cover, the note, the options card (the same
+         tiles as in the editor; a tile opens the editor on that option) and a bottom bar that starts with Edit.
+         renderViewer in app.js fills it in. -->
+    <div id="viewer-modal" class="editor-modal editor-phone viewer-phone">
+      <div class="editor-topbar">
+        <button id="viewer-close-btn" type="button" class="icon-btn" title="Back (Esc)" aria-label="Back"><span class="sym">arrow_back</span></button>
+        <div id="viewer-menu-wrap" class="editor-menu-wrap topbar-end">
+          <button id="viewer-menu-btn" type="button" class="icon-btn" title="More" aria-label="More options" aria-haspopup="menu" aria-expanded="false"><span class="sym">more_vert</span></button>
+          <div id="viewer-menu" class="editor-menu hidden" role="menu"></div>
         </div>
       </div>
 
       <div class="editor-body viewer-body">
+        <h2 id="viewer-title" class="viewer-title"></h2>
         <!-- The cover picture; a click opens it full size (openPhoto in app.js). -->
         <button id="viewer-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
           <span class="hero-frame"><img id="viewer-hero" alt="" /></span>
         </button>
-        <h2 id="viewer-title" class="viewer-title"></h2>
-        <div id="viewer-badges" class="note-badges"></div>
         <!-- Archived / trashed notes are read-only, like on the phone; this says why and what to do. -->
         <div id="viewer-shelf-notice" class="shelf-notice hidden" role="status">
           <span id="viewer-shelf-notice-icon" class="shelf-notice-icon" aria-hidden="true"></span>
@@ -276,38 +275,97 @@
         </div>
         <div id="viewer-markdown" class="viewer-markdown hidden"></div>
         <div id="viewer-checklist" class="viewer-checklist hidden"></div>
-        <div id="viewer-attachments-wrap" class="meta-field hidden">
-          <span>Attachments</span>
-          <div id="viewer-attachments" class="attachments-list"></div>
-        </div>
+
+        <section id="viewer-options" class="options-card" aria-label="Note options">
+          <span class="sym options-star" aria-hidden="true">star</span>
+          <button id="vopt-tags" type="button" class="option-row">
+            <span class="sym option-icon" aria-hidden="true">label</span>
+            <span class="option-text">
+              <span class="option-title">Tags</span>
+              <span id="vopt-tags-summary" class="option-summary"></span>
+            </span>
+          </button>
+          <div class="option-cells">
+            <button id="vopt-reminders" type="button" class="option-cell">
+              <span class="sym option-icon" aria-hidden="true">alarm</span>
+              <span class="option-text">
+                <span class="option-title">Reminder</span>
+                <span class="option-summary-line"><span id="vopt-reminders-summary" class="option-summary"></span><span id="vopt-reminders-more" class="more-badge hidden"></span></span>
+              </span>
+              <span id="vopt-reminders-snoozed" class="sym option-trailing hidden" title="Snoozed" aria-label="Snoozed">snooze</span>
+            </button>
+            <button id="vopt-action" type="button" class="option-cell">
+              <span id="vopt-action-icon" class="sym option-icon" aria-hidden="true">bolt</span>
+              <span class="option-text">
+                <span class="option-title">Notification action</span>
+                <span id="vopt-action-summary" class="option-summary"></span>
+              </span>
+            </button>
+            <button id="vopt-behavior" type="button" class="option-cell">
+              <span class="sym option-icon" aria-hidden="true">visibility</span>
+              <span class="option-text">
+                <span class="option-title">Behavior</span>
+                <span id="vopt-behavior-summary" class="option-summary"></span>
+              </span>
+            </button>
+            <div class="option-cells-row">
+              <button id="vopt-picture" type="button" class="option-cell">
+                <span class="sym option-icon" aria-hidden="true">add_a_photo</span>
+                <span class="option-text">
+                  <span class="option-title">Picture</span>
+                  <span id="vopt-picture-summary" class="option-summary"></span>
+                </span>
+              </button>
+              <button id="vopt-attachments" type="button" class="option-cell">
+                <span class="sym option-icon" aria-hidden="true">attach_file</span>
+                <span class="option-text">
+                  <span class="option-title">Attachments</span>
+                  <span id="vopt-attachments-summary" class="option-summary"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+          <p id="viewer-timestamps" class="option-timestamps hidden"></p>
+        </section>
       </div>
 
-      <div class="editor-footer">
-        <div class="editor-footer-left">
-          <button id="viewer-snooze-btn" type="button" class="btn btn-tonal btn-sm hidden" data-act="snooze">Snooze 15m</button>
-          <button id="viewer-archive-btn" type="button" class="btn btn-text btn-sm hidden" data-act="toggle-archive">Archive</button>
-          <button id="viewer-trash-btn" type="button" class="btn btn-text btn-sm danger-text hidden" data-act="trash">Move to trash</button>
-          <button id="viewer-restore-btn" type="button" class="btn btn-tonal btn-sm hidden" data-act="restore">Restore</button>
-          <button id="viewer-delete-btn" type="button" class="btn btn-danger btn-sm hidden" data-act="delete">Delete forever</button>
-        </div>
-        <div class="editor-footer-right">
-          <button id="viewer-done-close-btn" type="button" class="btn btn-text">Close</button>
-        </div>
+      <div class="editor-bottombar" role="toolbar" aria-label="Note actions">
+        <button id="viewer-pin-btn" type="button" class="bar-item" data-act="toggle-pin" title="Pin"><span class="sym outlined">push_pin</span><span class="bar-label">Pin</span></button>
+        <button id="viewer-star-btn" type="button" class="bar-item is-star" data-act="toggle-star" title="Star"><span class="sym outlined">star</span><span class="bar-label">Star</span></button>
+        <button id="viewer-complete-btn" type="button" class="bar-item" data-act="toggle-done" title="Mark done"><span class="sym outlined">check_circle</span><span class="bar-label">Done</span></button>
+        <button id="viewer-restore-btn" type="button" class="bar-item hidden" data-act="restore" title="Restore"><span class="sym">restore_from_trash</span><span class="bar-label">Restore</span></button>
+        <button id="viewer-archive-btn" type="button" class="bar-item hidden" data-act="toggle-archive" title="Archive"><span class="sym">archive</span><span class="bar-label">Archive</span></button>
+        <button id="viewer-trash-btn" type="button" class="bar-item hidden" data-act="trash" title="Move to trash"><span class="sym">delete_outline</span><span class="bar-label">Trash</span></button>
+        <button id="viewer-delete-btn" type="button" class="bar-item hidden" data-act="delete" title="Delete forever"><span class="sym">delete_forever</span><span class="bar-label">Delete forever</span></button>
       </div>
+
+      <div id="viewer-sheet-scrim" class="sheet-scrim hidden"></div>
+      <!-- The note's files, to open. (Adding or removing them is in the editor.) -->
+      <section id="viewer-sheet-attachments" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="viewer-sheet-attachments-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header"><h2 id="viewer-sheet-attachments-title">Attachments</h2></header>
+        <div class="sheet-body">
+          <div id="viewer-attachments" class="attachments-list"></div>
+        </div>
+        <footer class="sheet-actions">
+          <button id="viewer-attachments-done" type="button" class="btn btn-primary">Done</button>
+        </footer>
+      </section>
     </div>
   </div>
 
-  <div id="editor-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-    <div id="editor-modal" class="editor-modal">
-      <div class="editor-header">
-        <div class="editor-kind-switch">
-          <button id="kind-note-btn" type="button" class="pill-tab active">Note</button>
-          <button id="kind-list-btn" type="button" class="pill-tab">Checklist</button>
-        </div>
-        <div class="editor-header-actions">
-          <button id="editor-pin-btn" type="button" class="icon-btn" title="Pin">&#128204;</button>
-          <button id="editor-star-btn" type="button" class="icon-btn" title="Star">&#9734;</button>
-          <button id="editor-close-btn" type="button" class="icon-btn" title="Close (Esc)">&#10005;</button>
+  <div id="editor-backdrop" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="Edit note">
+    <!-- Laid out like the phone's editor: a top bar, the note itself, a card of option rows that each open a bottom sheet,
+         and a bottom bar. The sheets live inside the modal so they slide up over the note, not over the page.
+         Icons are the phone's own symbol font (class "sym"; the ligature name is the text). -->
+    <div id="editor-modal" class="editor-modal editor-phone">
+      <div class="editor-topbar">
+        <button id="editor-close-btn" type="button" class="icon-btn" title="Back (Esc)" aria-label="Back"><span class="sym">arrow_back</span></button>
+        <span id="editor-save-status" class="editor-save-status" role="status"></span>
+        <button id="editor-save-btn" type="button" class="icon-btn editor-save-btn" title="Save (Ctrl+S)" aria-label="Save"><span class="sym">check</span></button>
+        <div class="editor-menu-wrap">
+          <button id="editor-menu-btn" type="button" class="icon-btn" title="More" aria-label="More options" aria-haspopup="menu" aria-expanded="false"><span class="sym">more_vert</span></button>
+          <div id="editor-menu" class="editor-menu hidden" role="menu"></div>
         </div>
       </div>
 
@@ -316,103 +374,220 @@
         <button id="editor-hero-btn" type="button" class="hero-open hidden" title="View full picture" aria-label="View full picture">
           <span class="hero-frame"><img id="editor-hero" alt="" /></span>
         </button>
-        <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" />
+        <!-- The note's icon, as on the phone: tap it to pick another (the Icon sheet below). -->
+        <div class="editor-title-row">
+          <button id="editor-title-icon" type="button" class="editor-title-icon" title="Change icon" aria-label="Change icon"></button>
+          <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" aria-label="Title" />
+        </div>
 
-        <!-- The add-photo button sits in the bottom-right corner of whatever holds the content (text box or checklist). -->
         <div id="editor-content" class="editor-content">
-        <div id="note-body-wrap" class="note-body-wrap">
-          <div class="md-toolbar">
-            <button id="md-live-tab" type="button" class="pill-tab active">Live preview</button>
-            <button id="md-source-tab" type="button" class="pill-tab">Markdown</button>
+          <div id="note-body-wrap" class="note-body-wrap">
+            <div class="md-toolbar">
+              <button id="md-live-tab" type="button" class="pill-tab active">Live preview</button>
+              <button id="md-source-tab" type="button" class="pill-tab">Markdown</button>
+            </div>
+            <div id="format-bar" class="format-bar" role="toolbar" aria-label="Formatting"></div>
+            <!-- Live preview (the default): the note as it will look, editable in place. The textarea is the
+                 same text as raw Markdown; the two always hold the same content. -->
+            <div id="live-editor" class="live-editor" spellcheck="true" data-placeholder="Write your note (Markdown supported)…"></div>
+            <textarea id="editor-body" class="editor-textarea hidden" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
           </div>
-          <div id="format-bar" class="format-bar" role="toolbar" aria-label="Formatting"></div>
-          <!-- Live preview (the default): the note as it will look, editable in place. The textarea is the
-               same text as raw Markdown; the two always hold the same content. -->
-          <div id="live-editor" class="live-editor" spellcheck="true" data-placeholder="Write your note (Markdown supported)…"></div>
-          <textarea id="editor-body" class="editor-textarea hidden" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
-        </div>
 
-        <div id="list-items-wrap" class="list-items-wrap hidden">
-          <div id="editor-checklist" class="editor-checklist"></div>
-          <div class="list-tools">
-            <button id="add-checklist-item-btn" type="button" class="btn btn-tonal btn-sm">+ Add item</button>
-            <button id="check-all-btn" type="button" class="btn btn-text btn-sm">Check all</button>
-            <button id="uncheck-all-btn" type="button" class="btn btn-text btn-sm">Uncheck all</button>
+          <div id="list-items-wrap" class="list-items-wrap hidden">
+            <div id="editor-checklist" class="editor-checklist"></div>
+            <div class="list-tools">
+              <button id="add-checklist-item-btn" type="button" class="btn btn-tonal btn-sm">+ Add item</button>
+              <button id="check-all-btn" type="button" class="btn btn-text btn-sm">Check all</button>
+              <button id="uncheck-all-btn" type="button" class="btn btn-text btn-sm">Uncheck all</button>
+            </div>
           </div>
         </div>
 
-        <button id="add-photo-btn" type="button" class="add-photo-btn" title="Add cover picture" aria-label="Add cover picture">
-          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path fill="currentColor" d="M19 7v2.99s-1.99.01-2 0V7h-3s.01-1.99 0-2h3V2h2v3h3v2h-3zm-3 4V8h-3V5H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2v-8h-3zM5 19l3-4 2 3 3-4 4 5H5z"/></svg>
-        </button>
-        </div>
+        <!-- The options card (renderEditorOptions in app.js fills the summaries). Each row opens its sheet below. -->
+        <section id="editor-options" class="options-card" aria-label="Note options">
+          <span class="sym options-star" aria-hidden="true">star</span>
+          <button id="opt-tags" type="button" class="option-row">
+            <span class="sym option-icon" aria-hidden="true">label</span>
+            <span class="option-text">
+              <span class="option-title">Tags</span>
+              <span id="opt-tags-summary" class="option-summary"></span>
+            </span>
+          </button>
+          <div class="option-cells">
+            <button id="opt-reminders" type="button" class="option-cell">
+              <span class="sym option-icon" aria-hidden="true">alarm</span>
+              <span class="option-text">
+                <span class="option-title">Reminder</span>
+                <span class="option-summary-line"><span id="opt-reminders-summary" class="option-summary"></span><span id="opt-reminders-more" class="more-badge hidden"></span></span>
+              </span>
+              <span id="opt-reminders-snoozed" class="sym option-trailing hidden" title="Snoozed" aria-label="Snoozed">snooze</span>
+            </button>
+            <button id="opt-action" type="button" class="option-cell">
+              <span id="opt-action-icon" class="sym option-icon" aria-hidden="true">bolt</span>
+              <span class="option-text">
+                <span class="option-title">Notification action</span>
+                <span id="opt-action-summary" class="option-summary"></span>
+              </span>
+            </button>
+            <button id="opt-behavior" type="button" class="option-cell">
+              <span class="sym option-icon" aria-hidden="true">visibility</span>
+              <span class="option-text">
+                <span class="option-title">Behavior</span>
+                <span id="opt-behavior-summary" class="option-summary"></span>
+              </span>
+            </button>
+            <div class="option-cells-row">
+              <button id="opt-picture" type="button" class="option-cell">
+                <span class="sym option-icon" aria-hidden="true">add_a_photo</span>
+                <span class="option-text">
+                  <span class="option-title">Picture</span>
+                  <span id="opt-picture-summary" class="option-summary"></span>
+                </span>
+              </button>
+              <button id="opt-attachments" type="button" class="option-cell">
+                <span class="sym option-icon" aria-hidden="true">attach_file</span>
+                <span class="option-text">
+                  <span class="option-title">Attachments</span>
+                  <span id="opt-attachments-summary" class="option-summary"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+          <p id="editor-timestamps" class="option-timestamps hidden"></p>
+        </section>
 
-        <div class="meta-field">
-          <span>Reminders</span>
+        <!-- Importance and visibility are chosen in the Behavior sheet; these hold the choice (collectEditorPayload reads them). -->
+        <input id="editor-importance" type="hidden" value="DEFAULT" />
+        <input id="editor-visibility" type="hidden" value="DEFAULT" />
+        <input id="hero-file-input" type="file" accept="image/*" class="hidden" tabindex="-1" />
+        <input id="attach-file-input" type="file" multiple class="hidden" tabindex="-1" />
+        <input id="markdown-file-input" type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" class="hidden" tabindex="-1" />
+      </div>
+
+      <div class="editor-bottombar" role="toolbar" aria-label="Note actions">
+        <button id="editor-pin-btn" type="button" class="bar-item" title="Pin"><span class="sym outlined">push_pin</span><span class="bar-label">Pin</span></button>
+        <button id="editor-star-btn" type="button" class="bar-item is-star" title="Star"><span class="sym outlined">star</span><span class="bar-label">Star</span></button>
+        <button id="editor-done-btn" type="button" class="bar-item hidden" data-act="done-leave" title="Mark done"><span class="sym outlined">check_circle</span><span class="bar-label">Done</span></button>
+        <button id="editor-archive-btn" type="button" class="bar-item hidden" data-act="toggle-archive" title="Archive"><span class="sym">archive</span><span class="bar-label">Archive</span></button>
+        <button id="editor-trash-btn" type="button" class="bar-item hidden" data-act="trash" title="Move to trash"><span class="sym">delete_outline</span><span class="bar-label">Trash</span></button>
+      </div>
+
+      <!-- Bottom sheets. openEditorSheet / closeEditorSheet in app.js: Cancel puts back what the sheet opened with. -->
+      <div id="editor-sheet-scrim" class="sheet-scrim hidden"></div>
+
+      <section id="sheet-tags" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-tags-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header"><h2 id="sheet-tags-title">Tags</h2></header>
+        <div class="sheet-body">
+          <input id="editor-tags" type="text" placeholder="work, ideas, errands" aria-label="Tags, separated by commas" />
+          <p class="sheet-hint">Tap a tag to add or remove it, or type new ones separated by commas.</p>
+          <div id="editor-tag-suggestions" class="editor-tag-suggestions"></div>
+        </div>
+        <footer class="sheet-actions">
+          <button type="button" class="btn btn-text" data-sheet-cancel>Cancel</button>
+          <button type="button" class="btn btn-primary" data-sheet-done>Save</button>
+        </footer>
+      </section>
+
+      <section id="sheet-reminders" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-reminders-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header"><h2 id="sheet-reminders-title">Set reminder</h2></header>
+        <div class="sheet-body">
           <div id="editor-reminders" class="editor-reminders"></div>
           <div>
             <button id="add-reminder-btn" type="button" class="btn btn-tonal btn-sm">+ Add reminder</button>
           </div>
         </div>
+        <footer class="sheet-actions">
+          <button id="clear-reminders-btn" type="button" class="btn btn-text spacer">Clear all</button>
+          <button type="button" class="btn btn-text" data-sheet-cancel>Cancel</button>
+          <button type="button" class="btn btn-primary" data-sheet-done>Save</button>
+        </footer>
+      </section>
 
-        <div class="editor-meta-grid">
-          <label class="meta-field">
-            <span>Importance</span>
-            <!-- Same names and descriptions as the phone. Where the browser supports customisable selects
-                 (Chromium 135+) each item is two lines and the closed box shows just the name; elsewhere
-                 the markup collapses to a one-line "Name — description". -->
-            <select id="editor-importance">
-              <button><selectedcontent></selectedcontent></button>
-              <option value="LOW"><span class="opt-text"><span class="opt-label">Low</span><span class="opt-sep"> — </span><span class="opt-desc">Silent. No status bar icon or vibration.</span></span></option>
-              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Standard sound and vibration.</span></span></option>
-              <option value="HIGH"><span class="opt-text"><span class="opt-label">High</span><span class="opt-sep"> — </span><span class="opt-desc">Pops up on screen as a heads-up alert. Treated as alarm.</span></span></option>
-              <option value="CRITICAL"><span class="opt-text"><span class="opt-label">Critical</span><span class="opt-sep"> — </span><span class="opt-desc">Rings like an alarm, even on silent, then again every 15 minutes until marked done.</span></span></option>
-            </select>
-          </label>
-
-          <label class="meta-field">
-            <span>Visibility</span>
-            <select id="editor-visibility">
-              <button><selectedcontent></selectedcontent></button>
-              <option value="DEFAULT"><span class="opt-text"><span class="opt-label">Normal</span><span class="opt-sep"> — </span><span class="opt-desc">Show title and content.</span></span></option>
-              <option value="PRIVATE"><span class="opt-text"><span class="opt-label">Private</span><span class="opt-sep"> — </span><span class="opt-desc">Show title, redact content.</span></span></option>
-              <option value="SECRET"><span class="opt-text"><span class="opt-label">Secret</span><span class="opt-sep"> — </span><span class="opt-desc">Redact all info. Don't show in widgets.</span></span></option>
-            </select>
-          </label>
+      <!-- One action, as on the phone (renderEditorNotifAction in app.js): pick a type, then its target and the button's label.
+           Open app / Open shortcut can only be kept, not created. -->
+      <section id="sheet-action" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-action-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <h2 id="sheet-action-title">Notification action</h2>
+          <p id="sheet-action-subtitle" class="sheet-subtitle">Add a quick action to the notification</p>
+        </header>
+        <div class="sheet-body">
+          <div id="editor-notif-action" class="editor-notif-action"></div>
         </div>
-        <p id="editor-visibility-hint" class="field-hint hidden">
-          Secret notes only show on this page while “Include secret notes” is on in the phone's web companion settings.
-        </p>
+        <footer id="sheet-action-actions" class="sheet-actions">
+          <button type="button" class="btn btn-text" data-sheet-cancel>Cancel</button>
+          <button id="action-reset-btn" type="button" class="btn btn-text">Reset</button>
+          <button type="button" class="btn btn-primary" data-sheet-done>Save</button>
+        </footer>
+      </section>
 
-        <div class="meta-field">
-          <label for="editor-tags">Tags (click existing or type comma-separated)</label>
-          <input id="editor-tags" type="text" placeholder="work, ideas, errands" />
-          <div id="editor-tag-suggestions" class="editor-tag-suggestions"></div>
+      <section id="sheet-behavior" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-behavior-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header">
+          <h2 id="sheet-behavior-title">Behavior</h2>
+          <p class="sheet-subtitle">How this note's notification appears and behaves</p>
+        </header>
+        <div class="sheet-body">
+          <h3 class="sheet-section">Visibility</h3>
+          <div id="behavior-visibility" class="radio-list" role="radiogroup" aria-label="Visibility"></div>
+          <p id="editor-visibility-hint" class="field-hint hidden">
+            Secret notes only show on this page while “Include secret notes” is on in the phone's web companion settings.
+          </p>
+          <h3 class="sheet-section">Importance</h3>
+          <div id="behavior-importance" class="radio-list" role="radiogroup" aria-label="Importance"></div>
         </div>
+        <footer class="sheet-actions">
+          <button type="button" class="btn btn-text" data-sheet-cancel>Cancel</button>
+          <button type="button" class="btn btn-primary" data-sheet-done>Done</button>
+        </footer>
+      </section>
 
-        <!-- Picked files wait here until Save (renderEditorMedia in app.js): Cancel still means cancel. -->
-        <div class="meta-field">
-          <span>Attachments</span>
+      <!-- The phone's icon picker (wireIconPicker in app.js): the grid and its search come from the phone, and a tap picks at once. -->
+      <section id="sheet-icon" class="sheet sheet-tall hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-icon-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header"><h2 id="sheet-icon-title">Pick an icon</h2></header>
+        <div class="sheet-body icon-sheet-body">
+          <div class="md-toolbar" role="tablist" aria-label="Kind of icon">
+            <button id="icon-tab-icons" type="button" role="tab" class="pill-tab active" aria-selected="true">Icons</button>
+            <button id="icon-tab-emoji" type="button" role="tab" class="pill-tab" aria-selected="false">Emoji</button>
+          </div>
+          <div id="icon-pane-icons" class="icon-pane">
+            <div class="icon-tools">
+              <input id="icon-search" type="text" placeholder="Search icons" aria-label="Search icons" autocomplete="off" />
+              <button id="icon-style-btn" type="button" class="btn btn-tonal btn-sm">Filled icons</button>
+            </div>
+            <div id="icon-grid" class="icon-grid"></div>
+          </div>
+          <div id="icon-pane-emoji" class="icon-pane hidden">
+            <input id="icon-emoji-input" class="icon-emoji-input" type="text" placeholder="🙂" aria-label="Emoji" autocomplete="off" spellcheck="false" />
+            <p id="icon-emoji-hint" class="sheet-hint"></p>
+            <div>
+              <button id="icon-emoji-use" type="button" class="btn btn-primary" disabled>Use this emoji</button>
+            </div>
+          </div>
+        </div>
+        <footer class="sheet-actions">
+          <button id="icon-reset-btn" type="button" class="btn btn-text spacer">Default icon</button>
+          <button type="button" class="btn btn-text" data-sheet-cancel>Cancel</button>
+        </footer>
+      </section>
+
+      <!-- Picked files wait here until Save (renderEditorMedia in app.js): Cancel still means cancel. -->
+      <section id="sheet-attachments" class="sheet hidden" role="dialog" aria-modal="true" aria-labelledby="sheet-attachments-title" tabindex="-1">
+        <div class="sheet-grip" aria-hidden="true"></div>
+        <header class="sheet-header"><h2 id="sheet-attachments-title">Attachments</h2></header>
+        <div class="sheet-body">
           <div id="editor-attachments" class="attachments-list"></div>
           <div>
             <button id="attach-file-btn" type="button" class="btn btn-tonal btn-sm">+ Attach file</button>
           </div>
         </div>
-        <input id="hero-file-input" type="file" accept="image/*" class="hidden" tabindex="-1" />
-        <input id="attach-file-input" type="file" multiple class="hidden" tabindex="-1" />
-      </div>
-
-      <div class="editor-footer">
-        <div class="editor-footer-left">
-          <button id="editor-archive-btn" type="button" class="btn btn-text hidden" data-act="toggle-archive">Archive</button>
-          <button id="editor-trash-btn" type="button" class="btn btn-text danger-text hidden" data-act="trash">Move to trash</button>
-          <button id="editor-restore-btn" type="button" class="btn btn-tonal hidden" data-act="restore">Restore</button>
-          <button id="editor-delete-btn" type="button" class="btn btn-danger hidden" data-act="delete">Delete forever</button>
-        </div>
-        <div class="editor-footer-right">
-          <button id="editor-cancel-btn" type="button" class="btn btn-text">Cancel</button>
-          <button id="editor-save-btn" type="button" class="btn btn-primary">Save</button>
-        </div>
-      </div>
+        <footer class="sheet-actions">
+          <button type="button" class="btn btn-primary" data-sheet-done>Done</button>
+        </footer>
+      </section>
     </div>
   </div>
 
@@ -601,6 +776,7 @@
   <script src="/mdsyntax.js"></script>
   <script src="/mdinline.js"></script>
   <script src="/markdown.js"></script>
+  <script src="/picker.js"></script>
   <script src="/mdformat.js"></script>
   <script src="/liveedit.js"></script>
   <script src="/qrcodegen.js"></script>

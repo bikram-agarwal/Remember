@@ -500,7 +500,7 @@
     <string name="importance_low">Low</string>
     <string name="importance_low_description">Silent. No status bar icon or vibration.</string>
     <string name="importance_default">Normal</string>
-    <string name="importance_default_description">Standard sound and vibration.</string>
+    <string name="importance_default_description">Standard notification sound.</string>
     <string name="importance_high">High</string>
     <string name="importance_high_description">Pops up on screen as a heads-up alert. Treated as alarm.</string>
     <string name="importance_critical">Critical</string>

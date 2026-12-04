@@ -818,6 +818,7 @@ private fun OptionsPanelSection(
     val starred by vm.starred.collectAsStateWithLifecycle()
     val createdAt by vm.createdAt.collectAsStateWithLifecycle()
     val updatedAt by vm.updatedAt.collectAsStateWithLifecycle()
+    val completed by vm.completed.collectAsStateWithLifecycle()
 
     EditorOptionsPanel(
         reminders = reminders,
@@ -828,6 +829,7 @@ private fun OptionsPanelSection(
         tags = tags,
         attachments = attachments,
         notificationsAllowed = notificationsAllowed,
+        completed = completed,
         readOnly = readOnly,
         starred = starred,
         createdAt = createdAt,

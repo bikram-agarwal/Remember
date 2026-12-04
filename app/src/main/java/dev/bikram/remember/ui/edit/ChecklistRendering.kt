@@ -164,8 +164,6 @@ internal fun ChecklistRow(
 ) {
     val scale by androidx.compose.animation.core
         .animateFloatAsState(if (isDragging) 1.02f else 1f)
-    val alpha by androidx.compose.animation.core
-        .animateFloatAsState(if (isDragging) 0.8f else 1f)
     // Depth indent. 28.dp per level matches the thumb/toggle gutter so child toggles line up with
     // the parent's text, not their own toggle.
     val depthIndent = (item.depth.coerceIn(0, 1) * 28).dp
@@ -362,8 +360,7 @@ internal fun ChecklistRow(
                 .fillMaxWidth()
                 .padding(start = animatedIndent)
                 .then(indentModifier)
-                .scale(scale)
-                .alpha(alpha),
+                .scale(scale),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (isEditMode && showDragHandle) {

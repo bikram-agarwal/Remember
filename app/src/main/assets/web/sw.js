@@ -5,6 +5,8 @@
 //
 // A notification carries what its buttons need in `data`: { key, noteId, token, snoozeMinutes }.
 // The token is the one the page itself holds; it is only ever sent back to this same origin.
+// Snooze does what the phone's own first choice would: its Preset type decides (asked when the button is pressed, so
+// "Soon" is soon from now). `snoozeMinutes` is the length to use when the phone's choice is a length of time.
 
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
@@ -24,13 +26,25 @@ async function post(path, token, body) {
   if (!response.ok) throw new Error(`Request failed (${response.status})`);
 }
 
+// What to send to snooze: the phone's first named time when its Preset type is Timing, else a length of time.
+async function snoozeBody(token, minutes) {
+  try {
+    const response = await fetch("/api/presets", { headers: { Authorization: `Bearer ${token}` } });
+    if (response.ok) {
+      const found = await response.json();
+      if (found.type === "TIMING" && Array.isArray(found.presets) && found.presets.length > 0) return { snoozedUntil: found.presets[0].at };
+    }
+  } catch (_) {}
+  return { minutes };
+}
+
 async function handleClick(action, data) {
   if (data.noteId && (action === "done" || action === "snooze")) {
     try {
       if (action === "done") {
         await post("/api/notes/batch", data.token, { ids: [data.noteId], action: "done" });
       } else {
-        await post(`/api/notes/${data.noteId}/snooze`, data.token, { minutes: data.snoozeMinutes || 15 });
+        await post(`/api/notes/${data.noteId}/snooze`, data.token, await snoozeBody(data.token, data.snoozeMinutes || 15));
       }
       return; // the phone tells every open page by itself, so there is nothing else to do
     } catch (_) {

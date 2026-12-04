@@ -40,6 +40,7 @@ fun EditorOptionsPanel(
     tags: List<String>,
     attachments: List<NoteAttachmentEntity>,
     notificationsAllowed: Boolean,
+    completed: Boolean,
     readOnly: Boolean,
     starred: Boolean,
     createdAt: Long?,
@@ -64,6 +65,9 @@ fun EditorOptionsPanel(
         attachments = attachments,
         onOpenReminder = if (readOnly) ({}) else onOpenReminder,
         reminderPermissionMissing = reminders.isNotEmpty() && !notificationsAllowed,
+        // The same test as the card and the Overdue section: a reminder has come due and the note
+        // is not done.
+        reminderOverdue = !completed && reminders.any { it.reminderAt < System.currentTimeMillis() },
         onSetImportance = if (readOnly) ({ _ -> }) else onImportanceChange,
         onSetVisibility = if (readOnly) ({ _ -> }) else onVisibilityChange,
         onOpenPicture = if (readOnly) ({}) else onOpenPicture,

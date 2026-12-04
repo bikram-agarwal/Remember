@@ -1,5 +1,6 @@
 package dev.bikram.remember.ui.lock
 
+import androidx.activity.compose.LocalActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.background
@@ -51,6 +52,10 @@ fun LockScreen(
     title: String = stringResource(R.string.lock_title_unlock),
 ) {
     val context = LocalContext.current
+
+    // LocalActivity unwraps the context chain. A plain `LocalContext.current as? FragmentActivity` is null inside a
+    // Dialog (which wraps the context in its own ContextThemeWrapper), so the system prompt silently never showed there.
+    val activity = LocalActivity.current as? FragmentActivity
     val scope = rememberCoroutineScope()
     val requiredDigits = pinLength.coerceIn(LockPrefs.MIN_PIN_LENGTH, LockPrefs.MAX_PIN_LENGTH)
     var pin by remember { mutableStateOf("") }
@@ -69,7 +74,7 @@ fun LockScreen(
     }
 
     fun authenticateWithSystemUnlock() {
-        val activity = context as? FragmentActivity ?: return
+        val host = activity ?: return
         val mgr = BiometricManager.from(context)
         val authenticators =
             if (biometricEnabled) {
@@ -81,8 +86,8 @@ fun LockScreen(
         if (mgr.canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) return
         val prompt =
             BiometricPrompt(
-                activity,
-                activity.mainExecutor,
+                host,
+                host.mainExecutor,
                 object : BiometricPrompt.AuthenticationCallback() {
                     override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                         onUnlocked()

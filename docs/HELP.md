@@ -208,7 +208,7 @@ Reminder notifications can include the title, note content or list items, a pict
 Importance controls how noticeable a reminder is when it fires. It does not control when it fires.
 
 - **Low:** Silent, with no status bar icon or vibration.
-- **Normal:** Uses the standard notification sound and vibration.
+- **Normal:** Uses the standard notification sound. Vibration is off by default; to turn it on, edit the **Reminders (Normal)** channel in Android System Settings.
 - **High:** Appears as a heads-up alert and is treated as an alarm. Use it when a reminder needs to be immediately noticeable.
 - **Critical:** Re-alerts every 15 minutes until you snooze it, mark it done, or lower its importance. Overdue items ring together. Swiping the notification away does not stop repeats. Opening the notification shade quiets an active alert early.
 
@@ -533,41 +533,15 @@ A QR code doesn't remove your browser's certificate warning. If the connection u
 
 ### Using Remember in the browser
 
-The browser page is a window onto your phone's notes. Your phone keeps the notes and runs the reminders, so a change made in the browser is saved on your phone right away, and a change made on your phone shows up in the browser at once.
+The page is a window onto your phone's notes. Your phone keeps the notes and runs the reminders, so a change in the browser is saved on your phone right away, and a change on your phone shows up in the browser at once. Everything works as it does in the app, apart from these differences:
 
-**Find notes**
-- Choose **Notes**, **Archive**, or **Trash** in the sidebar.
-- Search with the box at the top. Press `/` to jump to it.
-- Filter by **Pinned**, **Starred**, **Has reminder**, **Has picture**, **Has attachment**, type (All, Notes, Lists), and tags. A note must match every filter and tag you turn on.
-- Group by date, tag, type, or importance, and sort by reminder, last modified, created, alphabetical, or importance, in either direction.
-
-**Open and change notes**
-- Click a note to read it. Click a task in a note, or an item in a checklist, to tick it off.
-- **Done**, **Pin**, **Star**, **Archive**, **Move to trash**, **Restore**, **Delete forever**, and **Snooze 15m** are in the note. After most actions, an **Undo** button appears on the message at the bottom.
-- Select several notes with the checkbox on each card (or press `Ctrl`/`Cmd` + `A` to select all) and use the bar at the top to act on all of them.
-- Archived and trashed notes can be read but not edited. Use **Unarchive** or **Restore** first, like on your phone.
-
-**Write and edit**
-- Press `n` for a new note or `l` for a new checklist, or use **+ Note** and **+ List**. Press `e` to edit the note you're reading.
-- Notes use a Markdown live preview. Switch to the **Markdown** tab to see the plain text. The formatting bar and `Ctrl`/`Cmd` + `B`, `I`, `U`, and `K` work as you'd expect. Text pasted from a web page keeps its formatting.
-- Checklists support moving items up and down, one level of indenting, **Check all** and **Uncheck all**, and a **Details** field for each item.
-- Set up to three reminders per note. Each can repeat hourly, daily, weekly, monthly, or yearly. A repeat pattern you made on your phone, such as *the last Friday of every month*, shows as **Custom — edit on phone** and is kept as it is.
-- Set the note's importance, visibility, and tags.
-- Press `Ctrl`/`Cmd` + `S` to save. If you close the editor with unsaved changes, the page asks first. If the note changed on your phone while you were editing, it asks whether to overwrite the phone's version.
-
-**Pictures and attachments**
-- Choose the picture button in the corner of the text box to add a cover picture. Click a cover to see it full size, with **Replace** and **Delete** buttons.
-- Choose **+ Attach file** to attach files. A picture or file can be up to 25 MB.
-- In the editor, a picture or file you add or remove is applied when you choose **Save**. In a note you're only reading, it's applied right away.
-- The browser shows a cover the way your phone frames it. Replacing a cover in the browser resets that framing; reposition it on your phone if you want it framed differently.
-
-**Phone only**
-- Note icons, notification actions, and cover framing can be changed only in Remember on your phone. Editing a note in the browser leaves them as they are.
-- Secret notes are hidden from the browser unless you allow them. See **Secret notes in the browser**.
-
-**Look and feel**
-- The page follows your phone's accent color and its pure-black dark theme. Use the sun and moon buttons in the sidebar to switch between light and dark.
-- Click **by Bikram Agarwal** at the bottom of the sidebar to open About, with the version and links.
+- **Keyboard:** press `n` for a new note, `l` for a new checklist, `e` to edit the note you're reading, `/` to search, `Ctrl`/`Cmd` + `S` to save, and `Esc` to close.
+- **Selecting:** use the checkbox on each card, or `Ctrl`/`Cmd` + `A` to select all, instead of long-pressing.
+- **Repeat:** a reminder can repeat hourly, daily, weekly, monthly, or yearly. A pattern you made on your phone, such as *the last Friday of every month*, shows as **Custom — edit on phone** and is kept as it is.
+- **Notification actions:** Actions set on your phone appear in the browser. To edit or add a phone number, email, or address, type it manually since the browser can't access your phone's contacts. App and shortcut actions can be renamed in the browser, though selecting a different app or shortcut must be done on your phone.
+- **Cover images:** Cover images added on your phone display as framed in the browser. New or replaced images uploaded from the browser are center-cropped automatically. Once synced, you can adjust the framing on your phone.
+- **Note icons:** you can change a note's icon in the browser, brand icons included. There's no emoji grid, so you type or paste an emoji instead, and there are no favorites.
+- **Secret notes** are hidden from the browser unless you allow them. See **Secret notes in the browser**.
 
 ### Paired browsers
 
@@ -645,6 +619,7 @@ If you no longer want to use device pairing ever, you can remove the installed c
 
 While Remember is open in a browser tab (your phone will still alert you too):
 - **Due reminders** show an in-page banner (with **Done**, **Snooze**, **Open** buttons), flash the tab title, and play a soft chime.
+- **Snooze** (on a banner, on a note's card, or in the note's `⋮` menu) asks the way your phone does, following **Preset type**: named times with **Timing**, a number and unit with **Duration**, and **Pick a specific time** with either.
 - **Overdue reminders** found when you open or reconnect the page show a single summary banner with a **View** button that jumps to the Overdue section.
 
 **Desktop notifications (HTTPS only)**
@@ -653,7 +628,7 @@ Browsers block desktop notifications over unencrypted HTTP. On an HTTPS connecti
 1. Click **Enable notifications** at the top of the page and allow permission.
 2. When the tab is in the background or behind other windows, due and overdue reminders trigger persistent desktop notifications. Click a notification to open the note (or the Overdue section).
 
-- **Action buttons:** If you installed Remember's root certificate (see *Install the certificate to avoid warnings* above), notifications include **Done** and **Snooze** buttons that work even if you close the tab afterward. Otherwise, notifications have no buttons and simply open the note when clicked.
+- **Action buttons:** If you installed Remember's root certificate (see *Install the certificate to avoid warnings* above), notifications include **Done** and **Snooze** buttons that work even if you close the tab afterward. A notification's **Snooze** can't ask, so it takes your phone's first choice: the first named time with **Timing**, 10 minutes with **Duration**. Otherwise, notifications have no buttons and simply open the note when clicked.
 - **Good to know:** Keep the page open in a tab to receive new alerts. Closing the tab stops them, but the browser stays paired. Only a notification that's already on your screen keeps working after you close the tab.
 
 ### Troubleshooting

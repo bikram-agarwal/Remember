@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.graphics.shapes.Morph
@@ -191,6 +193,10 @@ fun NoteCard(
             }.joinToString(cdSeparator)
         }
 
+    // Where the overdue watermark sits: the star's corner, or one star-width to its left when the
+    // note is starred too, so the two never pile on top of each other.
+    val overdueMarkInset = if (model.starred) OVERDUE_MARK_BESIDE_STAR_INSET else 0.dp
+
     val sharedModifier = Modifier.noteMorphContainer(model.id)
 
     // Selection and Completed progresses are both Animatables (initialized at 0 +
@@ -262,12 +268,6 @@ fun NoteCard(
         } else {
             Modifier
         }
-    val starredBorder =
-        if (model.starred && !selected && !activeInDetailPane) {
-            Modifier.border(BorderStroke(1.dp, Color(0xFFF9A825).copy(alpha = 0.70f)), cardShape)
-        } else {
-            Modifier
-        }
     val clickableModifier =
         if (onLongClick != null) {
             Modifier.appCombinedClickable(
@@ -290,7 +290,6 @@ fun NoteCard(
                     renderEffect = completedRenderEffect
                 }.then(sharedModifier)
                 .clip(cardShape)
-                .then(starredBorder)
                 .then(activePaneBorder)
                 .then(selectionBorder)
                 .then(clickableModifier)
@@ -312,7 +311,10 @@ fun NoteCard(
                     },
         ) {
             if (model.starred && !showHero) {
-                StarredRadiantWash(Modifier.matchParentSize())
+                RadiantWash(color = StarAmber, modifier = Modifier.matchParentSize())
+            }
+            if (model.reminderOverdue && !showHero) {
+                RadiantWash(color = OverdueScarlet, endInset = overdueMarkInset, modifier = Modifier.matchParentSize())
             }
             if (showHero) {
                 HeroBackground(
@@ -340,7 +342,7 @@ fun NoteCard(
                     name = "star",
                     filled = true,
                     size = 96.dp,
-                    tint = Color(0xFFF9A825),
+                    tint = StarAmber,
                     weight = FontWeight.Bold,
                     modifier =
                         Modifier
@@ -349,6 +351,27 @@ fun NoteCard(
                             .graphicsLayer {
                                 rotationZ = -15f
                                 alpha = 0.28f
+                            },
+                )
+            }
+            // The same watermark for a reminder that has come due: the "active" bell in scarlet,
+            // tilted and faint like the star, with a scarlet glow behind it (above). When the note
+            // is also starred, it moves left to sit beside the star instead of on top of it.
+            if (model.reminderOverdue) {
+                RememberMaterialRoundedSymbol(
+                    name = "notifications_active",
+                    filled = true,
+                    size = 96.dp,
+                    tint = OverdueScarlet,
+                    weight = FontWeight.Bold,
+                    modifier =
+                        Modifier
+                            .matchParentSize()
+                            .wrapContentSize(align = Alignment.TopEnd, unbounded = true)
+                            .offset(x = -overdueMarkInset)
+                            .graphicsLayer {
+                                rotationZ = -15f
+                                alpha = OVERDUE_WATERMARK_ALPHA
                             },
                 )
             }
@@ -487,7 +510,7 @@ fun NoteCard(
                                     Text(
                                         text = stringResource(R.string.common_empty_note),
                                         style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor),
-                                        modifier = Modifier.alpha(0.5f),
+                                        modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
                                     )
                                 }
                             }
@@ -543,22 +566,48 @@ fun NoteCard(
     }
 }
 
+/** How faint the "Empty note" / "Empty list" text on a card is: a hint, not content. */
+private const val EMPTY_CARD_TEXT_ALPHA = 0.3f
+
+/** The star watermark's amber, shared by its glow. */
+private val StarAmber = Color(0xFFF9A825)
+
+/**
+ * Scarlet for the overdue watermark and its glow. A fixed color, like the star's amber, rather than
+ * the theme's error color, which is a pale pink in dark mode and would make a washed-out glow.
+ */
+private val OverdueScarlet = Color(0xFFFF2400)
+
+/** Fainter than the star's 0.28: the overdue bell is a cue behind the content, not a feature of the card. */
+private const val OVERDUE_WATERMARK_ALPHA = 0.12f
+
+/** How far left of the star's corner the overdue watermark moves when the note is starred too. */
+private val OVERDUE_MARK_BESIDE_STAR_INSET = 72.dp
+
+/**
+ * The soft radial wash spreading out from a corner watermark: strongest at the watermark, fading to
+ * nothing across the card. [endInset] moves its center left, away from the card's right edge.
+ */
 @Composable
-private fun BoxScope.StarredRadiantWash(modifier: Modifier = Modifier) {
+private fun BoxScope.RadiantWash(
+    color: Color,
+    modifier: Modifier = Modifier,
+    endInset: Dp = 0.dp,
+) {
     Box(
         modifier =
             modifier.drawWithCache {
-                val starCenter = Offset(size.width - 54.dp.toPx(), 50.dp.toPx())
+                val markCenter = Offset(size.width - 54.dp.toPx() - endInset.toPx(), 50.dp.toPx())
                 val brush =
                     Brush.radialGradient(
                         colorStops =
                             arrayOf(
-                                0.00f to Color(0xFFF9A825).copy(alpha = 0.20f),
-                                0.34f to Color(0xFFF9A825).copy(alpha = 0.10f),
-                                0.72f to Color(0xFFF9A825).copy(alpha = 0.035f),
+                                0.00f to color.copy(alpha = 0.20f),
+                                0.34f to color.copy(alpha = 0.10f),
+                                0.72f to color.copy(alpha = 0.035f),
                                 1.00f to Color.Transparent,
                             ),
-                        center = starCenter,
+                        center = markCenter,
                         radius = maxOf(size.width, size.height) * 0.95f,
                     )
                 onDrawBehind {
@@ -667,28 +716,12 @@ private fun MetadataRow(
                             .alpha(0.6f),
                 )
             }
-            // Reminder slot - last in the row (rightmost). Replaces the old generic
-            // notification icon with a short "MMM d" date string so the user reads the
-            // due date directly off the card. When the note is recurring, a tiny
-            // repeat icon precedes the date as a glanceable indicator.
+            // Reminder slot - last in the row (rightmost): [repeat] [bell] date. The bell and
+            // the short "MMM d" date stay together at the end so the due date reads straight off
+            // the card; when the note is recurring, a tiny repeat icon leads them as a glanceable
+            // indicator.
             if (reminderAt != null) {
                 val cdReminder = stringResource(R.string.notecard_reminder_cd)
-                val reminderPermissionMissing = !reminderNotificationsAllowed
-                RememberMaterialRoundedSymbol(
-                    name = if (reminderPermissionMissing) "notifications_off" else "notifications",
-                    size = 14.dp,
-                    tint =
-                        if (reminderPermissionMissing) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            contentColor
-                        },
-                    weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdReminder }
-                            .alpha(if (reminderPermissionMissing) 1f else 0.68f),
-                )
                 if (isRecurring) {
                     val cdRecurring = stringResource(R.string.notecard_recurring_cd)
                     RememberMaterialRoundedSymbol(
@@ -702,11 +735,40 @@ private fun MetadataRow(
                                 .alpha(0.68f),
                     )
                 }
+                val reminderPermissionMissing = !reminderNotificationsAllowed
+                // A reminder that has come due reads in the error color, at full strength, with an
+                // "active" bell. Missing notification permission is the same color but a different
+                // problem, so its crossed-out bell wins when both apply.
+                val reminderOverdue = model.reminderOverdue
+                val reminderAlerting = reminderPermissionMissing || reminderOverdue
+                // Kept as a `...SymbolName = when` assignment: font_subset/build_icon_font.py only
+                // finds the glyph names in a block shaped like this.
+                val reminderSymbolName =
+                    when {
+                        reminderPermissionMissing -> "notifications_off"
+                        reminderOverdue -> "notifications_active"
+                        else -> "notifications"
+                    }
+                RememberMaterialRoundedSymbol(
+                    name = reminderSymbolName,
+                    size = 14.dp,
+                    tint =
+                        if (reminderAlerting) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            contentColor
+                        },
+                    weight = FontWeight.Medium,
+                    modifier =
+                        Modifier
+                            .semantics { contentDescription = cdReminder }
+                            .alpha(if (reminderAlerting) 1f else 0.68f),
+                )
                 Text(
                     text = formatShortReminderDate(reminderAt),
                     style = MaterialTheme.typography.labelSmall,
                     color =
-                        if (reminderPermissionMissing) {
+                        if (reminderAlerting) {
                             MaterialTheme.colorScheme.error
                         } else {
                             contentColor
@@ -714,7 +776,7 @@ private fun MetadataRow(
                     fontWeight = FontWeight.Medium,
                     modifier =
                         Modifier
-                            .alpha(if (reminderPermissionMissing) 1f else 0.85f),
+                            .alpha(if (reminderAlerting) 1f else 0.85f),
                 )
             }
         }
@@ -751,7 +813,7 @@ private fun ChecklistPreview(
         Text(
             text = stringResource(R.string.common_empty_list),
             style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
-            modifier = Modifier.alpha(0.5f),
+            modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
         )
         return
     }
