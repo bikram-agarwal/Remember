@@ -1,4 +1,4 @@
-## v1.31.0 — Device pairing improvements
+## v1.31.1 — Device pairing improvements
 
 ### 🛠 Improved Features
 - **Overdue reminders:** Stand out more clearly with a red **Overdue** section header and a big reminder bell watermark.
@@ -12,9 +12,11 @@
 - Reorder checklist items via drag-and-drop
 - Updated the reminder date and time picker—plus snooze options—to match the phone app, including presets
 - Newly created notes automatically scroll into view
+- Added a **Notify** button on notes to post a desktop-only notification with formatted Markdown previews, framed cover images, and desktop-supported notification actions.
 
 ### 🐛 Bug Fixes
 - Fixed an issue on the phone where the fingerprint or face unlock prompt failed to appear when toggling **Include secret notes**.
+- Fixed **Access from other devices** appearing unresponsive when the configured port (such as `8765`) is already in use — Remember now automatically falls back to a free port and preserves startup error messages if the server fails to start.
 
 ---
 

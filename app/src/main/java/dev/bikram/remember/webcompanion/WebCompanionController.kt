@@ -65,9 +65,8 @@ class WebCompanionController
         /** The certificate authority as the text of a `.crt` file, or null if none has been made yet. */
         suspend fun certificatePem(): String? = withContext(Dispatchers.IO) { tls.certificatePem() }
 
-        /** The user turning the server on: remembered, so it comes back by itself after a restart. */
+        /** The user turning the server on. Auto-start is persisted once the server actually binds a port. */
         fun startServer() {
-            scope.launch { prefs.setShouldRun(true) }
             launchService()
         }
 

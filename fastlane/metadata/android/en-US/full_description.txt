@@ -32,7 +32,7 @@ Set reminders and snooze with Timing (named times such as soon, later today, thi
 Use tags, stars, archive, trash, full-text search, filters, sorting, and bulk actions to keep your notes manageable.
 
 <b>━━ 💻 OPEN IT ON YOUR COMPUTER ━━</b>
-Pair Remember with any device on your local network — no account or cloud required. Secure by default. View, create and edit notes/lists, add pictures/attachments, set reminders and get desktop alerts. Every change syncs instantly. 
+Pair Remember with any device on your local network — no account or cloud needed. Secure by default. Create/edit notes/lists, add media, set reminders, and get desktop alerts with actions. Changes sync instantly.
 
 <b>━━ 📱 WIDGETS AND QUICK CAPTURE ━━</b>
 * Home screen widgets for upcoming reminders, starred/pinned/tagged notes, and quick capture. 

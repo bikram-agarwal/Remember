@@ -93,9 +93,28 @@ internal fun SwipeGestureSettingsPanel(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = stringResource(R.string.settings_swipe_gestures_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text =
+                    stringResource(
+                        if (currentMode == SwipeGestureMode.EXECUTE_ONE) {
+                            R.string.settings_swipe_tap_hint
+                        } else {
+                            R.string.settings_swipe_drag_hint
+                        },
+                    ),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SwipeGestureModeSegmentedControl(
             current = currentMode,
             onSelect = onModeChange,
@@ -293,8 +312,6 @@ private fun SwipeRevealSlotsEditor(
             onSlotActionReplace = ::replaceSlotAction,
             modifier = Modifier.zIndex(if (draggingSlot != null && draggingSlot!! >= SWIPE_REVEAL_SLOT_COUNT) 1f else 0f),
         )
-        SwipePanelDivider()
-        SwipeHintText(text = stringResource(R.string.settings_swipe_drag_hint))
     }
 }
 
@@ -405,8 +422,6 @@ private fun SwipeExecuteOneActionsEditor(
                 modifier = Modifier.weight(1f),
             )
         }
-        SwipePanelDivider()
-        SwipeHintText(text = stringResource(R.string.settings_swipe_tap_hint))
     }
 }
 

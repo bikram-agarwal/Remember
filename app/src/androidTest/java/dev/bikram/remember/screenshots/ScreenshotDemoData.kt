@@ -25,6 +25,7 @@ internal data class DemoThemeConfig(
     val noteLayoutMode: NoteLayoutMode = NoteLayoutMode.LIST,
     /** Tint an open note's page from its cover image (off = same colours as the list pane). */
     val adaptiveNoteThemes: Boolean = true,
+    val developerOptionsEnabled: Boolean = false,
 )
 
 internal object ScreenshotDemoData {
@@ -45,7 +46,7 @@ internal object ScreenshotDemoData {
         deps.defaultNotePrefs().reset()
         deps.quickCapturePrefs().reset()
         deps.backupPrefs().reset()
-        deps.devModePrefs().setEnabled(false)
+        deps.devModePrefs().setEnabled(themeConfig.developerOptionsEnabled)
 
         deps.onboardingPrefs().markIntroSeen()
         deps.updatePrefs().reset()
@@ -81,7 +82,7 @@ internal object ScreenshotDemoData {
         // Settings starts fully collapsed on a cold start (the state is no longer persisted), so seed the
         // store-listing look: only Appearance, Notifications and the web companion open.
         seedSettingsCollapsedSectionKeysForScreenshots(
-            setOf("notes_ui", "defaults", "haptics", "swipe", "security", "backup", "updates"),
+            setOf("notes_ui", "defaults", "interaction", "security", "backup", "updates"),
         )
     }
 }

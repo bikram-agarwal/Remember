@@ -624,12 +624,19 @@ While Remember is open in a browser tab (your phone will still alert you too):
 
 **Desktop notifications (HTTPS only)**
 
-Browsers block desktop notifications over unencrypted HTTP. On an HTTPS connection:
+Browsers block desktop notifications over unencrypted HTTP (so **Enable notifications** and **Notify** are hidden over HTTP or if notifications are blocked in your browser). On an HTTPS connection:
 1. Click **Enable notifications** at the top of the page and allow permission.
 2. When the tab is in the background or behind other windows, due and overdue reminders trigger persistent desktop notifications. Click a notification to open the note (or the Overdue section).
+3. You can also click **Notify** on any active note to post a desktop-only notification right away without creating a notification on your phone. Notes with **Normal** visibility include formatted text and their framed cover image.
 
-- **Action buttons:** If you installed Remember's root certificate (see *Install the certificate to avoid warnings* above), notifications include **Done** and **Snooze** buttons that work even if you close the tab afterward. A notification's **Snooze** can't ask, so it takes your phone's first choice: the first named time with **Timing**, 10 minutes with **Duration**. Otherwise, notifications have no buttons and simply open the note when clicked.
-- **Good to know:** Keep the page open in a tab to receive new alerts. Closing the tab stops them, but the browser stays paired. Only a notification that's already on your screen keeps working after you close the tab.
+**Action buttons**
+
+- **Trusted HTTPS (root certificate installed):** Notifications include up to two action buttons that work even after you close the tab.
+  - **Notes with a notification action:** Desktop-supported actions (Open link, Call, Message, Email, Get directions, Copy to clipboard, or Share content) appear alongside **Done**.
+  - **Other notes:** Notifications show **Done** and **Snooze**. **Snooze** uses your phone's first preset: the first named time with **Timing**, or 10 minutes with **Duration**.
+- **Bypassed HTTPS (warning skipped):** Desktop notifications still appear with their text and cover image, but without action buttons. Clicking the notification opens the note.
+
+**Good to know:** Keep the page open in a tab to receive new alerts. Closing the tab stops them, but the browser stays paired. Only a notification that's already on your screen keeps working after you close the tab.
 
 ### Troubleshooting
 
@@ -655,7 +662,7 @@ If Remember generates a new root certificate (e.g. if you clear Remember's data 
 
 **I can't open the Browser address.**
 
-Check that both devices are on the same Wi-Fi or network, that **Access from other devices** is on, and that you allowed local network access if Android asked. Some guest and public Wi-Fi networks don't let devices reach each other, so try your home network. If you changed the port, use the new address shown in Remember.
+Check that both devices are on the same Wi-Fi or network, that **Access from other devices** is on, and that you allowed local network access if Android asked. Some guest and public Wi-Fi networks don't let devices reach each other, so try your home network. If you changed the port—or if Remember automatically switched to a free port because the previous one was already in use—use the new address shown in Remember.
 
 **The Pairing PIN doesn't work.**
 

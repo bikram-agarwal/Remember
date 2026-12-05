@@ -173,10 +173,12 @@ enum class SettingsSectionKey(
     Defaults("defaults", "tune", R.string.settings_defaults_section),
     Notifications("notifications", "notifications", R.string.settings_notifications_section),
 
-    // FilePipe files the same toggle under its broader "Touch & Sound" section. Divergent heading
-    // only; the toggle and its behaviour are in parity.
-    Haptics("haptics", "vibration", R.string.settings_haptics_section),
-    Swipe("swipe", "swipe_left", R.string.settings_swipe_section, legacyRouteKeys = listOf("swipe_actions")),
+    Interaction(
+        "interaction",
+        "touch_app",
+        R.string.settings_interaction_section,
+        legacyRouteKeys = listOf("haptics", "swipe", "swipe_actions"),
+    ),
     Security("security", "security", R.string.settings_section_security),
 
     // Remember-only. Opens Remember in a browser on another device over the local network (the web companion).
@@ -810,47 +812,19 @@ fun SettingsRoute(
                     }
                 }
 
-                if (includeSettingsSection(SettingsSectionKey.Haptics)) {
-                    item(key = "haptics") {
+                if (includeSettingsSection(SettingsSectionKey.Interaction)) {
+                    item(key = "interaction") {
                         SettingsExpandableSection(
-                            sectionKey = SettingsSectionKey.Haptics.routeKey,
-                            materialSymbolName = SettingsSectionKey.Haptics.iconName,
-                            title = stringResource(SettingsSectionKey.Haptics.titleRes),
+                            sectionKey = SettingsSectionKey.Interaction.routeKey,
+                            materialSymbolName = SettingsSectionKey.Interaction.iconName,
+                            title = stringResource(SettingsSectionKey.Interaction.titleRes),
                             collapsedSectionKeys = visibleCollapsedSectionKeys,
                             onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
                             showHeader = showSectionHeaders,
                             highlightedSectionKey = activeSectionHighlightKey,
                         ) {
                             GroupedListColumn {
-                                GroupedListItem(position = GroupPosition.ONLY) {
-                                    SettingsToggleRow(
-                                        materialSymbolName = "vibration",
-                                        title = stringResource(R.string.settings_haptic_feedback),
-                                        subtitle = stringResource(R.string.settings_haptic_feedback_desc),
-                                        checked = interactionState.hapticFeedbackEnabled,
-                                        onCheckedChange = { enabled ->
-                                            scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (includeSettingsSection(SettingsSectionKey.Swipe)) {
-                    item(key = "swipe") {
-                        SettingsExpandableSection(
-                            sectionKey = SettingsSectionKey.Swipe.routeKey,
-                            materialSymbolName = SettingsSectionKey.Swipe.iconName,
-                            title = stringResource(SettingsSectionKey.Swipe.titleRes),
-                            collapsedSectionKeys = visibleCollapsedSectionKeys,
-                            onCollapsedSectionKeysChange = ::updateCollapsedSettingsSectionKeys,
-                            showHeader = showSectionHeaders,
-                            highlightedSectionKey = activeSectionHighlightKey,
-                        ) {
-                            GroupedListColumn {
-                                GroupedListItem(position = GroupPosition.ONLY) {
+                                GroupedListItem(position = GroupPosition.FIRST) {
                                     SwipeGestureSettingsPanel(
                                         currentMode = interactionState.swipeGestureMode,
                                         onModeChange = { mode ->
@@ -870,6 +844,17 @@ fun SettingsRoute(
                                             scope.launch {
                                                 interactionPrefs.setSwipeRevealActions(startActions, endActions)
                                             }
+                                        },
+                                    )
+                                }
+                                GroupedListItem(position = GroupPosition.LAST) {
+                                    SettingsToggleRow(
+                                        materialSymbolName = "vibration",
+                                        title = stringResource(R.string.settings_haptic_feedback),
+                                        subtitle = stringResource(R.string.settings_haptic_feedback_desc),
+                                        checked = interactionState.hapticFeedbackEnabled,
+                                        onCheckedChange = { enabled ->
+                                            scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
                                         },
                                     )
                                 }

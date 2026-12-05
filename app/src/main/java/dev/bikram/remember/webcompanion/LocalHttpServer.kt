@@ -22,6 +22,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.SequenceInputStream
+import java.net.BindException
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -182,6 +183,8 @@ class LocalHttpServer(
     private val acceptsPeer: (InetAddress?) -> Boolean = ::isLocalNetworkAddress,
     /** When set, the server speaks HTTPS (and wss) instead of HTTP, on the same port. */
     private val tls: TlsServer? = null,
+    /** When true, a busy preferred port falls back to the next free port (or an OS-assigned one) instead of failing. */
+    private val fallbackToFreePort: Boolean = false,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val running = AtomicBoolean(false)
@@ -212,9 +215,11 @@ class LocalHttpServer(
     fun start() {
         if (!running.compareAndSet(false, true)) return
         val publicSocket =
-            ServerSocket().apply {
-                reuseAddress = true
-                bind(InetSocketAddress(port))
+            try {
+                openPublicSocket()
+            } catch (error: Exception) {
+                running.set(false)
+                throw error
             }
         val tlsListener =
             if (tls == null) {
@@ -224,6 +229,7 @@ class LocalHttpServer(
                     openTlsListener(tls.sslContext)
                 } catch (error: Exception) {
                     val _ = runCatching { publicSocket.close() }
+                    running.set(false)
                     throw error
                 }
             }
@@ -272,6 +278,34 @@ class LocalHttpServer(
 
     /** Listens for TLS on an ephemeral loopback port: only this server's own relay ever connects to it. */
     private fun openTlsListener(context: SSLContext): ServerSocket = context.serverSocketFactory.createServerSocket(0, TLS_BACKLOG, LOOPBACK_ADDRESS)
+
+    private fun openPublicSocket(): ServerSocket {
+        try {
+            return bindServerSocket(port)
+        } catch (bindError: BindException) {
+            if (!fallbackToFreePort || port == 0) throw bindError
+        }
+        val lastCandidate = minOf(port + PORT_FALLBACK_ATTEMPTS, MAX_WEB_COMPANION_PORT)
+        for (candidate in (port + 1)..lastCandidate) {
+            try {
+                return bindServerSocket(candidate)
+            } catch (_: BindException) {
+                // Keep trying the next port until a free one is found.
+            }
+        }
+        return bindServerSocket(0)
+    }
+
+    private fun bindServerSocket(targetPort: Int): ServerSocket =
+        ServerSocket().apply {
+            reuseAddress = true
+            try {
+                bind(InetSocketAddress(targetPort))
+            } catch (error: Exception) {
+                val _ = runCatching { close() }
+                throw error
+            }
+        }
 
     fun stop() {
         if (!running.compareAndSet(true, false)) return
@@ -807,6 +841,7 @@ class LocalHttpServer(
 
     companion object {
         private const val HTTP_READ_TIMEOUT_MS = 15_000
+        private const val PORT_FALLBACK_ATTEMPTS = 20
         private const val TLS_BACKLOG = 50
         private const val TLS_HANDSHAKE_RECORD = 0x16
         private const val RELAY_BUFFER_BYTES = 16 * 1024
