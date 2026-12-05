@@ -203,6 +203,7 @@
     voptPicture: $("vopt-picture"),
     voptAttachments: $("vopt-attachments"),
     viewerCompleteBtn: $("viewer-complete-btn"),
+    viewerNotifyBtn: $("viewer-notify-btn"),
     viewerPinBtn: $("viewer-pin-btn"),
     viewerStarBtn: $("viewer-star-btn"),
     viewerShelfNotice: $("viewer-shelf-notice"),
@@ -286,6 +287,7 @@
     attachFileInput: $("attach-file-input"),
     editorArchiveBtn: $("editor-archive-btn"),
     editorTrashBtn: $("editor-trash-btn"),
+    editorNotifyBtn: $("editor-notify-btn"),
     editorDoneBtn: $("editor-done-btn"),
     editorSaveBtn: $("editor-save-btn"),
     alertStack: $("alert-stack"),
@@ -596,6 +598,9 @@
     } else {
       const message = count > 1 ? `${ACTION_TOASTS[action]} (${count} notes)` : ACTION_TOASTS[action];
       showToast(message, result.undo ? () => undoAction(result.undo) : null);
+    }
+    if (count > 0 && (action === "done" || action === "archive" || action === "trash" || action === "delete")) {
+      result.ids.forEach((id) => closeManualNotice(id));
     }
     loadNotes();
     return result;
@@ -1607,6 +1612,7 @@
     "toggle-done": (note) => runNoteAction([note.id], note.completedAt ? "undone" : "done"),
     "toggle-pin": (note) => runNoteAction([note.id], note.pinned ? "unpin" : "pin"),
     "toggle-star": (note) => runNoteAction([note.id], note.starred ? "unstar" : "star"),
+    "toggle-notify": (note) => toggleNoteNotification(note),
     "done-leave": (note) => leaveAfter(runNoteAction([note.id], note.completedAt ? "undone" : "done")),
     "toggle-archive": (note) => leaveAfter(runNoteAction([note.id], note.archived ? "unarchive" : "archive")),
     trash: (note) => leaveAfter(runNoteAction([note.id], "trash")),
@@ -1747,6 +1753,11 @@
       actions.append(
         makeIconAction("📌", note.pinned ? "Unpin" : "Pin", "toggle-pin", note.pinned),
         makeIconAction(note.starred ? "★" : "☆", note.starred ? "Unstar" : "Star", "toggle-star", note.starred),
+      );
+      if (canUseManualNotify()) {
+        actions.appendChild(makeIconAction("🔔", "Notify", "toggle-notify"));
+      }
+      actions.append(
         makeIconAction("📦", "Archive", "toggle-archive"),
         makeIconAction("🗑", "Move to trash", "trash"),
       );
@@ -1824,9 +1835,10 @@
   // Viewer
   // ---------------------------------------------------------------------------------------------
 
-  function openViewer(note) {
+  function openViewer(note, { animate = true } = {}) {
     appState.viewingNoteId = note.id;
     renderViewer(note);
+    elements.viewerBackdrop.classList.toggle("no-animate", !animate);
     elements.viewerBackdrop.classList.remove("hidden");
   }
 
@@ -1963,14 +1975,16 @@
     renderAttachmentLinks(note, elements.viewerAttachments);
     if (viewerSheetOpen() && !(note.attachments || []).length) closeViewerSheet();
 
-    // The bottom bar, as on the phone: Pin, Star, Done, Archive, Trash; Unarchive and Trash on an archived note;
+    // The bottom bar, as on the phone: Pin, Star, Notify, Done, Archive, Trash; Unarchive and Trash on an archived note;
     // Restore, Archive and Delete forever on a trashed one.
     const { pinned, starred, completedAt, archived, trashed } = note;
     [elements.viewerPinBtn, elements.viewerStarBtn, elements.viewerCompleteBtn].forEach((button) => {
       button.classList.toggle("hidden", settled);
     });
+    elements.viewerNotifyBtn.classList.toggle("hidden", settled || !canUseManualNotify());
     setBarItem(elements.viewerPinBtn, "push_pin", pinned ? "Unpin" : "Pin", Boolean(pinned), Boolean(pinned));
     setBarItem(elements.viewerStarBtn, "star", "Star", Boolean(starred), Boolean(starred));
+    setBarItem(elements.viewerNotifyBtn, "notifications", "Notify", false, false);
     setBarItem(elements.viewerCompleteBtn, "check_circle", completedAt ? "Reopen" : "Done", Boolean(completedAt), Boolean(completedAt));
     elements.viewerArchiveBtn.classList.remove("hidden");
     setBarItem(elements.viewerArchiveBtn, archived ? "unarchive" : "archive", archived ? "Unarchive" : "Archive", false, true);
@@ -2391,7 +2405,7 @@
   function openEditor(note, defaultKind = "NOTE") {
     // The one gate for every way in (Edit button, the E key, ...): archived / trashed notes are viewed, not edited.
     if (isReadOnly(note)) return;
-    closeViewer();
+    const fromViewer = !elements.viewerBackdrop.classList.contains("hidden");
     resetEditorOverlays();
     appState.editingNote = note;
     appState.editorKind = note ? note.kind : defaultKind;
@@ -2430,14 +2444,20 @@
     renderEditorMedia();
     setMarkdownTab("live"); // editing opens on the live preview
 
-    // Done, Archive and Trash need a saved note to act on (a note being edited is never archived or trashed: those are only viewed).
+    // Notify, Done, Archive and Trash need a saved note to act on (a note being edited is never archived or trashed: those are only viewed).
     const isExisting = Boolean(note);
-    [elements.editorDoneBtn, elements.editorArchiveBtn, elements.editorTrashBtn].forEach((button) => button.classList.toggle("hidden", !isExisting));
+    [elements.editorDoneBtn, elements.editorArchiveBtn, elements.editorTrashBtn].forEach((button) =>
+      button.classList.toggle("hidden", !isExisting),
+    );
+    elements.editorNotifyBtn.classList.toggle("hidden", !isExisting || !canUseManualNotify());
+    setBarItem(elements.editorNotifyBtn, "notifications", "Notify", false, false);
     const completed = Boolean(note && note.completedAt);
     setBarItem(elements.editorDoneBtn, "check_circle", completed ? "Reopen" : "Done", completed, completed);
     renderEditorOptions();
 
+    elements.editorBackdrop.classList.toggle("no-animate", fromViewer);
     elements.editorBackdrop.classList.remove("hidden");
+    if (fromViewer) closeViewer();
     elements.editorTitle.focus();
     appState.editorBaseline = serializeEditorState();
   }
@@ -3944,6 +3964,7 @@
       }
       await applyEditorFlags(saved.id, editing);
       const notUploaded = await uploadEditorMedia(saved.id);
+      openViewer(saved, { animate: false });
       closeEditor();
       const done = editing ? "Saved" : "Created";
       showToast(notUploaded.length ? `${done}, but not sent to the phone: ${notUploaded.join("; ")}` : done);
@@ -4052,11 +4073,15 @@
     banner.appendChild(buttons);
     elements.alertStack.appendChild(banner);
 
+    const isDefaultVis = (note.visibility || "DEFAULT") === "DEFAULT";
     showDesktopNotice({
       key,
       noteId: note.id,
       title: note.title || "(Untitled reminder)",
       body: `Due ${formatDateTime(reminder.reminderAt)}`,
+      image: isDefaultVis && note.hasPicture ? note.heroUrl : "",
+      heroFraming: isDefaultVis && note.hasPicture ? note.heroFraming : null,
+      customAction: isDefaultVis ? buildDesktopCustomAction(note, note.title || "(Untitled reminder)", "") : null,
     });
     playChime();
     updateTitleFlash();
@@ -4149,9 +4174,14 @@
     updateTitleFlash();
   }
 
-  // Desktop notifications exist only in a secure context, i.e. when the phone serves HTTPS.
+  // Desktop notifications exist only in a secure context, i.e. when the phone serves HTTPS (or localhost).
   function desktopNotificationsAvailable() {
     return window.isSecureContext && "Notification" in window;
+  }
+
+  // Hide the per-note Notify button whenever the browser can't post notifications (plain HTTP or blocked).
+  function canUseManualNotify() {
+    return desktopNotificationsAvailable() && Notification.permission !== "denied";
   }
 
   // The "Enable notifications" button is there only until the browser has been asked (a granted or blocked
@@ -4159,6 +4189,11 @@
   function updateNotifyButton() {
     const askable = desktopNotificationsAvailable() && Notification.permission === "default";
     elements.notifyBtn.classList.toggle("hidden", !askable);
+    if (!canUseManualNotify()) {
+      elements.viewerNotifyBtn.classList.add("hidden");
+      elements.editorNotifyBtn.classList.add("hidden");
+      elements.notesContainer.querySelectorAll('[data-act="toggle-notify"]').forEach((button) => button.remove());
+    }
   }
 
   async function enableDesktopNotifications() {
@@ -4182,42 +4217,170 @@
     if (Notification.permission !== "granted") return;
     appState.swPending = (async () => {
       try {
-        await navigator.serviceWorker.register("/sw.js");
+        const reg = await navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" });
+        await reg.update().catch(() => {});
         appState.swReg = await navigator.serviceWorker.ready;
       } catch (_) {}
     })();
   }
 
-  // The banner is enough while this tab is in front of you, so the desktop notification is for when it isn't. It stays
-  // until dismissed (like the phone's reminder), and goes by itself when the banner does (done or snoozed elsewhere).
-  // `spec`: { key, title, body, noteId? }. A reminder (with a noteId) gets Done / Snooze buttons where the browser
-  // allows buttons; the overdue summary has none, a click on it shows the list.
+  const NOTICE_HERO_WIDTH = 728;
+  const NOTICE_HERO_HEIGHT = 360;
+
+  // Renders a cover picture onto a 2:1 Windows-toast-sized canvas using the same HeroFraming math as placeHero,
+  // so the OS toast shows the user's chosen framing (or centered crop when unframed) instead of the top-left corner.
+  async function renderFramedNoticeImage(src, framing) {
+    if (!src) return "";
+    try {
+      const img = await new Promise((resolve, reject) => {
+        const element = new Image();
+        element.onload = () => resolve(element);
+        element.onerror = reject;
+        element.src = src;
+      });
+      const imgW = img.naturalWidth;
+      const imgH = img.naturalHeight;
+      if (!imgW || !imgH) return src;
+      const boxW = NOTICE_HERO_WIDTH;
+      const boxH = NOTICE_HERO_HEIGHT;
+      const effective = framing || { x: 0.5, y: 0.5, zoom: 1 };
+      const windowW = boxW / boxH > HERO_ASPECT ? boxW : boxH * HERO_ASPECT;
+      const windowH = windowW / HERO_ASPECT;
+      const scale = Math.max(windowW / imgW, windowH / imgH) * clampNumber(effective.zoom || 1, 1, 8);
+      const width = imgW * scale;
+      const height = imgH * scale;
+      const offset = (box, win, size, focal) => {
+        const low = (box + win) / 2 - size;
+        const high = (box - win) / 2;
+        return low <= high ? clampNumber(box / 2 - focal * size, low, high) : (low + high) / 2;
+      };
+      const left = offset(boxW, windowW, width, effective.x);
+      const top = offset(boxH, windowH, height, effective.y);
+      const canvas = document.createElement("canvas");
+      canvas.width = boxW;
+      canvas.height = boxH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return src;
+      ctx.drawImage(img, left, top, width, height);
+      return canvas.toDataURL("image/jpeg", 0.9);
+    } catch (_) {
+      return src;
+    }
+  }
+
+  // Maps a note's first desktop-supported notification action into the payload carried by the toast button.
+  // Phone-only actions (Open app / Open shortcut) and built-in actions (Done / Snooze) are skipped.
+  function buildDesktopCustomAction(note, title, body, editingThis = false) {
+    const rawAction = editingThis ? appState.editorNotifAction : note.actions && note.actions[0];
+    if (!rawAction || !rawAction.type) return null;
+    const meta = NOTIF_ACTION_TYPES[rawAction.type];
+    if (!meta || meta.phoneOnly || meta.builtIn) return null;
+    const label = (rawAction.title || "").trim() || meta.label;
+    const details = (rawAction.details || "").trim();
+    const shareText = [title, body].filter(Boolean).join("\n");
+    switch (rawAction.type) {
+      case "OPEN_LINK": {
+        if (!details) return null;
+        const url = /^[a-z][a-z0-9+.-]*:/i.test(details) ? details : `https://${details}`;
+        if (!/^https?:/i.test(url)) return null;
+        return { type: rawAction.type, label, url };
+      }
+      case "SEND_EMAIL":
+        return details ? { type: rawAction.type, label, url: `mailto:${details}` } : null;
+      case "CALL_NUMBER":
+        return details ? { type: rawAction.type, label, url: `tel:${details}` } : null;
+      case "SEND_MESSAGE":
+        return details ? { type: rawAction.type, label, url: `sms:${details}` } : null;
+      case "GET_DIRECTIONS":
+        return details
+          ? { type: rawAction.type, label, url: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(details)}` }
+          : null;
+      case "COPY_TO_CLIPBOARD":
+      case "SHARE_CONTENT":
+        return { type: rawAction.type, label, title, text: shareText };
+      default:
+        return null;
+    }
+  }
+
+  async function runDesktopCustomAction(custom) {
+    if (!custom) return;
+    if (custom.url) {
+      if (/^https?:/i.test(custom.url)) {
+        window.open(custom.url, "_blank", "noopener,noreferrer");
+      } else {
+        window.location.href = custom.url;
+      }
+      return;
+    }
+    if (custom.type === "SHARE_CONTENT" && navigator.share) {
+      try {
+        await navigator.share({ title: custom.title || "Remember", text: custom.text || "" });
+        return;
+      } catch (_) {
+        // User cancelled or share failed; fall through to clipboard if needed only on non-abort.
+      }
+    }
+    if (custom.type === "COPY_TO_CLIPBOARD" || custom.type === "SHARE_CONTENT") {
+      try {
+        await navigator.clipboard.writeText(custom.text || custom.title || "");
+        showToast("Copied to clipboard");
+      } catch (_) {
+        showToast("Could not copy to clipboard");
+      }
+    }
+  }
+
+  // The banner is enough while this tab is in front of you, so the desktop notification is for when it isn't
+  // (unless `spec.force` is true, as when the user explicitly clicks Notify). It stays until dismissed (like the
+  // phone's reminder), and goes by itself when the banner does (done or snoozed elsewhere).
+  // `spec`: { key, title, body, noteId?, force?, image?, heroFraming?, customAction? }.
+  // Windows caps web notifications at 2 action buttons: when a note has a desktop-supported custom action, it takes
+  // the first slot alongside Done; otherwise the buttons are Done and Snooze.
   async function showDesktopNotice(spec) {
-    if (!desktopNotificationsAvailable() || Notification.permission !== "granted") return;
-    if (!document.hidden && document.hasFocus()) return;
+    if (!desktopNotificationsAvailable() || Notification.permission !== "granted") return false;
+    if (!spec.force && !document.hidden && document.hasFocus()) return false;
     const options = { body: spec.body, tag: spec.key, icon: "/icon.png", requireInteraction: true, renotify: true };
+    if (spec.image) {
+      options.image = await renderFramedNoticeImage(spec.image, spec.heroFraming);
+    }
     try {
       if (appState.swPending) await appState.swPending;
       if (appState.swReg) {
-        // A notification can't ask how long, so its Snooze button takes the phone's first choice: the first named time
-        // with Timing ("Soon"), a short length of time with Duration. The worker works it out again when it is pressed.
-        const presets = spec.noteId ? await loadPresets() : null;
-        const first = presets && presets.type === "TIMING" && presets.presets.length > 0 ? presets.presets[0] : null;
-        const snoozeTitle = first ? `Snooze · ${first.title}` : `Snooze ${DEFAULT_SNOOZE_MINUTES} min`;
-        const buttons = spec.noteId
-          ? [
+        let buttons = [];
+        if (spec.noteId) {
+          if (spec.customAction) {
+            buttons = [
+              { action: "custom", title: spec.customAction.label },
+              { action: "done", title: "Done" },
+            ];
+          } else {
+            // A notification can't ask how long, so its Snooze button takes the phone's first choice: the first named time
+            // with Timing ("Soon"), a short length of time with Duration. The worker works it out again when it is pressed.
+            const presets = await loadPresets();
+            const first = presets && presets.type === "TIMING" && presets.presets.length > 0 ? presets.presets[0] : null;
+            const snoozeTitle = first ? `Snooze · ${first.title}` : `Snooze ${DEFAULT_SNOOZE_MINUTES} min`;
+            buttons = [
               { action: "done", title: "Done" },
               { action: "snooze", title: snoozeTitle },
-            ].slice(0, Notification.maxActions || 0)
-          : [];
+            ];
+          }
+          buttons = buttons.slice(0, Notification.maxActions || 0);
+        }
         await appState.swReg.showNotification(
           spec.title,
           Object.assign(options, {
             actions: buttons,
-            data: { key: spec.key, noteId: spec.noteId, token: appState.token, snoozeMinutes: DEFAULT_SNOOZE_MINUTES },
+            data: {
+              key: spec.key,
+              noteId: spec.noteId,
+              token: appState.token,
+              snoozeMinutes: DEFAULT_SNOOZE_MINUTES,
+              customAction: spec.customAction || null,
+            },
           }),
         );
-        return;
+        return true;
       }
       const notice = new Notification(spec.title, options);
       notice.onclick = () => {
@@ -4229,8 +4392,112 @@
         if (appState.desktopNotices.get(spec.key) === notice) appState.desktopNotices.delete(spec.key);
       };
       appState.desktopNotices.set(spec.key, notice);
+      return true;
     } catch (_) {
       // Some browsers (Chrome on Android) only show notifications through a service worker; the banner remains.
+      return false;
+    }
+  }
+
+  function manualNoticePrefix(noteId) {
+    return `manual:${noteId}:`;
+  }
+
+  // Closes any active manual desktop notification(s) for [noteId].
+  async function closeManualNotice(noteId) {
+    const prefix = manualNoticePrefix(noteId);
+    for (const [key, notice] of Array.from(appState.desktopNotices.entries())) {
+      if (key.startsWith(prefix)) {
+        appState.desktopNotices.delete(key);
+        notice.close();
+      }
+    }
+    if (appState.swReg) {
+      try {
+        const list = await appState.swReg.getNotifications();
+        list.forEach((notice) => {
+          if (notice.tag && notice.tag.startsWith(prefix)) notice.close();
+        });
+      } catch (_) {}
+    }
+  }
+
+  // Builds the desktop notification's title and body for a note, matching the phone's visibility rules and
+  // reflecting any unsaved edits if this note is open in the editor.
+  function buildManualNoticeContent(note) {
+    const editingThis = Boolean(appState.editingNote && appState.editingNote.id === note.id);
+    const kind = editingThis ? appState.editorKind : note.kind;
+    const visibility = editingThis ? elements.editorVisibility.value : note.visibility || "DEFAULT";
+    const rawTitle = (editingThis ? elements.editorTitle.value : note.title || "").trim();
+    const fallbackTitle = kind === "LIST" ? "(Untitled list)" : "(Untitled note)";
+    if (visibility === "SECRET") {
+      return { title: "Remember", body: "Hidden content", image: "", heroFraming: null, customAction: null };
+    }
+    const title = rawTitle || fallbackTitle;
+    if (visibility === "PRIVATE") {
+      return { title, body: "Hidden content", image: "", heroFraming: null, customAction: null };
+    }
+    const image = editingThis
+      ? appState.editorMedia.hero
+        ? appState.editorMedia.heroPreviewUrl
+        : !appState.editorMedia.removeHero && note.hasPicture
+          ? note.heroUrl
+          : ""
+      : note.hasPicture
+        ? note.heroUrl
+        : "";
+    const heroFraming = editingThis && appState.editorMedia.hero ? null : note.heroFraming || null;
+    let body = "";
+    if (kind === "LIST") {
+      const items = editingThis ? appState.editorItems : note.items || [];
+      const remaining = items
+        .filter((item) => !item.checked && (item.text || "").trim())
+        .map((item) => RememberMarkdown.plainSnippet(item.text.trim(), 120));
+      if (remaining.length > 0) {
+        const preview = remaining.slice(0, 5).map((text) => `☐ ${text}`);
+        if (remaining.length > 5) preview.push(`+${remaining.length - 5} more`);
+        body = preview.join("\n");
+      } else {
+        const anyText = items.some((item) => (item.text || "").trim());
+        body = anyText ? "All items completed" : "";
+      }
+    } else {
+      const rawBody = editingThis ? elements.editorBody.value : note.body || "";
+      body = RememberMarkdown.plainSnippet(rawBody, 220);
+    }
+    const customAction = buildDesktopCustomAction(note, title, body, editingThis);
+    return { title, body, image, heroFraming, customAction };
+  }
+
+  // Posts (or re-posts) a desktop-only notification for [note] on this browser (never notifies the phone).
+  // Uses a per-note tag with renotify:true so re-clicking updates any existing toast without duplicating.
+  async function toggleNoteNotification(note) {
+    if (!desktopNotificationsAvailable()) {
+      showToast("Desktop notifications require HTTPS (turn on Secure connection in Device pairing)");
+      return;
+    }
+    if (Notification.permission === "default") {
+      try {
+        await Notification.requestPermission();
+      } catch (_) {}
+      updateNotifyButton();
+      if (Notification.permission === "granted") {
+        registerNotificationWorker();
+      }
+    }
+    if (Notification.permission !== "granted") {
+      showToast("Notifications are blocked in your browser's site settings");
+      return;
+    }
+    if (appState.swPending) await appState.swPending;
+    await closeManualNotice(note.id);
+    const key = `${manualNoticePrefix(note.id)}${Date.now()}`;
+    const { title, body, image, heroFraming, customAction } = buildManualNoticeContent(note);
+    const shown = await showDesktopNotice({ key, noteId: note.id, title, body, image, heroFraming, customAction, force: true });
+    if (shown) {
+      showToast("Notification posted");
+    } else {
+      showToast("Could not show desktop notification");
     }
   }
 
@@ -4838,11 +5105,12 @@
     }
   }
 
-  // The service worker, when a tab is open, hands a notification click to it.
+  // The service worker, when a tab is open, hands a notification click or custom action to it.
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.onmessage = (event) => {
       const message = event.data || {};
       if (message.type === "open" && message.key) openFromNotice(message.key, message.noteId);
+      if (message.type === "custom-action" && message.customAction) runDesktopCustomAction(message.customAction);
     };
   }
 

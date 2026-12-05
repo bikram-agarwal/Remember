@@ -366,6 +366,7 @@ class FastlaneScreenshotsTest {
                     useBlackTheme = true,
                     colorSource = ColorSource.MATERIAL_YOU,
                     customSeeds = listOf("#78909C", "#EC407A"),
+                    developerOptionsEnabled = true,
                 ),
             markdownNoteTitle = "",
         ) {

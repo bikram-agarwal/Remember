@@ -73,6 +73,8 @@ class WebCompanionService : Service() {
     private var notesObserverJob: Job? = null
     private var startJob: Job? = null
 
+    @Volatile private var startFailed = false
+
     // What the notification was last built from. "Share PIN" carries the PIN itself (an action can't read it later: the
     // system won't let a service open the share sheet), and a pairing replaces the PIN, so the notification is rebuilt
     // whenever the PIN differs from [notifiedPin].
@@ -117,7 +119,7 @@ class WebCompanionService : Service() {
     }
 
     override fun onDestroy() {
-        stopServerInternal()
+        stopServerInternal(preserveError = startFailed)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -154,6 +156,7 @@ class WebCompanionService : Service() {
 
     @OptIn(FlowPreview::class)
     private suspend fun startEmbeddedServer() {
+        startFailed = false
         publish(webCompanionPrefs.ensureCredentials())
 
         prefsObserverJob?.cancel()
@@ -202,6 +205,7 @@ class WebCompanionService : Service() {
                 bodyPolicy = api::bodyPolicy,
                 spoolDirectory = uploadSpool,
                 tls = webCompanionTls.takeIf { secure },
+                fallbackToFreePort = true,
                 onClientCountChanged = { count ->
                     webCompanionController.markClientCount(count)
                     val primaryUrl =
@@ -216,6 +220,13 @@ class WebCompanionService : Service() {
             if (secure) webCompanionTls.prepare()
             server.start()
             httpServer = server
+            if (server.boundPort != creds.port) {
+                DiagnosticLog.record(this, "WebCompanionService port ${creds.port} was in use; fell back to port ${server.boundPort}")
+                webCompanionPrefs.setPort(server.boundPort)
+            }
+            if (!creds.shouldRun) {
+                webCompanionPrefs.setShouldRun(true)
+            }
             val urls = WebCompanionController.discoverLanUrls(server.boundPort, secure)
             webCompanionController.markRunning(server.boundPort, urls)
             updateNotification(urls.firstOrNull(), 0)
@@ -238,6 +249,8 @@ class WebCompanionService : Service() {
                 }
         } catch (throwable: Exception) {
             DiagnosticLog.record(this, "WebCompanionService failed to start", throwable)
+            startFailed = true
+            webCompanionController.rememberManualStop()
             webCompanionController.markStopped(throwable.message ?: getString(R.string.web_companion_error_start_failed))
             stopSelf()
         }
@@ -268,14 +281,16 @@ class WebCompanionService : Service() {
         stopSelf()
     }
 
-    private fun stopServerInternal() {
+    private fun stopServerInternal(preserveError: Boolean = false) {
         notesObserverJob?.cancel()
         notesObserverJob = null
         prefsObserverJob?.cancel()
         prefsObserverJob = null
         httpServer?.stop()
         httpServer = null
-        webCompanionController.markStopped()
+        if (!preserveError) {
+            webCompanionController.markStopped()
+        }
     }
 
     /**

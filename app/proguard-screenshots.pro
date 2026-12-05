@@ -43,6 +43,7 @@
 -keep class dev.bikram.remember.data.ViewOptions { *; }
 -keep class dev.bikram.remember.data.ViewOptionsPrefs { *; }
 -keep class dev.bikram.remember.data.Visibility { *; }
+-keep class dev.bikram.remember.demo.** { *; }
 -keep class dev.bikram.remember.di.DevOptionsDependenciesEntryPoint { *; }
 
 # Top-level screenshot seeding hook in SettingsScreen.kt. Nothing in the app calls it, so R8 would

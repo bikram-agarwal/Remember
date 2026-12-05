@@ -897,7 +897,7 @@
     <string name="snooze_duration_days">Days</string>
 
     <!-- Settings: haptics, notifications, swipe -->
-    <string name="settings_haptics_section">Haptics</string>
+    <string name="settings_interaction_section">Interaction</string>
     <string name="settings_haptic_feedback">Haptic feedback</string>
     <string name="settings_haptic_feedback_desc">Vibration on long-press and swipe actions</string>
     <string name="settings_notifications_section">Notifications</string>
@@ -926,12 +926,12 @@
     <string name="settings_reliable_reminders_exact_desc">Triggers reminders at exact scheduled time</string>
     <string name="settings_run_in_background">Run in background</string>
     <string name="settings_run_in_background_desc">Prevents the system from putting the app to sleep and delaying your reminders</string>
-    <string name="settings_swipe_section">Swipe gestures</string>
+    <string name="settings_swipe_gestures_title">Swipe gestures</string>
     <string name="settings_swipe_right_label">Swipe right</string>
     <string name="settings_swipe_left_label">Swipe left</string>
     <string name="settings_swipe_reveal_title">Reveal</string>
     <string name="settings_swipe_execute_title">Execute</string>
-    <string name="settings_swipe_drag_hint">Each swipe reveals three actions. Tap to change or drag to reorder.</string>
+    <string name="settings_swipe_drag_hint">Each swipe reveals 3 actions. Tap to change / drag to reorder.</string>
     <string name="settings_swipe_tap_hint">Each swipe runs one action. Tap to change the action.</string>
     <string name="settings_swipe_action_done_short">Done</string>
     <string name="swipe_action_open">Edit</string>

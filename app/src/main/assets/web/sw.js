@@ -39,6 +39,17 @@ async function snoozeBody(token, minutes) {
 }
 
 async function handleClick(action, data) {
+  if (action === "custom" && data.customAction) {
+    const custom = data.customAction;
+    if (custom.url) {
+      try {
+        await self.clients.openWindow(custom.url);
+        return;
+      } catch (_) {}
+    }
+    await dispatchToPage({ type: "custom-action", customAction: custom, key: data.key, noteId: data.noteId }, data);
+    return;
+  }
   if (data.noteId && (action === "done" || action === "snooze")) {
     try {
       if (action === "done") {
@@ -52,6 +63,25 @@ async function handleClick(action, data) {
     }
   }
   await openPage(data);
+}
+
+async function dispatchToPage(message, data) {
+  const pages = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  if (pages.length > 0) {
+    const page = pages[0];
+    try {
+      await page.focus();
+    } catch (_) {}
+    page.postMessage(message);
+    return;
+  }
+  if (message.customAction && message.customAction.url) {
+    try {
+      await self.clients.openWindow(message.customAction.url);
+      return;
+    } catch (_) {}
+  }
+  await self.clients.openWindow(data.noteId ? `/#note=${data.noteId}` : "/#overdue");
 }
 
 async function openPage(data) {

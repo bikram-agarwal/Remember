@@ -1,7 +1,10 @@
 package dev.bikram.remember.webcompanion
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Assume
 import org.junit.Rule
 import org.junit.Test
@@ -9,9 +12,11 @@ import org.junit.rules.TemporaryFolder
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
+import java.net.BindException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.URI
 import java.nio.charset.StandardCharsets
@@ -819,6 +824,56 @@ class LocalHttpServerTest {
         assertEquals("active", parsed["shelf"])
         assertEquals("buy milk", parsed["q"])
         assertEquals("home/work", parsed["tag"])
+    }
+
+    @Test
+    fun fallsBackToFreePortWhenPreferredPortIsInUse() {
+        ServerSocket().use { blocker ->
+            blocker.reuseAddress = false
+            blocker.bind(InetSocketAddress(0))
+            val occupiedPort = blocker.localPort
+            val server =
+                LocalHttpServer(
+                    port = occupiedPort,
+                    handleHttp = { HttpResponse.json("""{"ok":true}""") },
+                    authorizeWebSocket = { false },
+                    fallbackToFreePort = true,
+                )
+            server.start()
+            try {
+                assertTrue(server.isRunning)
+                assertNotEquals(occupiedPort, server.boundPort)
+                val connection = URI("http://127.0.0.1:${server.boundPort}/api/ping").toURL().openConnection() as HttpURLConnection
+                assertEquals(200, connection.responseCode)
+                assertEquals("""{"ok":true}""", connection.inputStream.bufferedReader().readText())
+            } finally {
+                server.stop()
+            }
+        }
+    }
+
+    @Test
+    fun resetsRunningFlagWhenBindFailsWithoutFallback() {
+        ServerSocket().use { blocker ->
+            blocker.reuseAddress = false
+            blocker.bind(InetSocketAddress(0))
+            val occupiedPort = blocker.localPort
+            val server =
+                LocalHttpServer(
+                    port = occupiedPort,
+                    handleHttp = { HttpResponse.json("""{"ok":true}""") },
+                    authorizeWebSocket = { false },
+                    fallbackToFreePort = false,
+                )
+            try {
+                server.start()
+                fail("Expected BindException when port $occupiedPort is already in use")
+            } catch (_: BindException) {
+                assertFalse(server.isRunning)
+            } finally {
+                server.stop()
+            }
+        }
     }
 
     private fun readHeaders(input: BufferedInputStream): String {

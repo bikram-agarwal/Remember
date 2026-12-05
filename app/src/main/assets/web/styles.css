@@ -1261,6 +1261,12 @@ a.btn svg {
   }
 }
 
+/* Mode switch inside an already-open note (viewer <-> editor): swap in place without replaying the open animation. */
+.modal-backdrop.no-animate,
+.modal-backdrop.no-animate .editor-modal {
+  animation: none;
+}
+
 /* Security help (the login screen's footer link): the editor modal's lifted look, narrower. Must stay below .editor-modal. */
 .help-modal {
   max-width: 520px;
