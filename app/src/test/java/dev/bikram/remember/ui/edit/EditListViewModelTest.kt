@@ -9,10 +9,15 @@ import dev.bikram.remember.data.NoteAttachmentEntity
 import dev.bikram.remember.data.NoteDao
 import dev.bikram.remember.data.NoteEntity
 import dev.bikram.remember.data.NoteKind
+import dev.bikram.remember.data.NoteOptions
+import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.NoteTagCacheRow
 import dev.bikram.remember.data.NoteTagLink
 import dev.bikram.remember.data.NoteWithItems
+import dev.bikram.remember.data.PersistableChecklistItem
+import dev.bikram.remember.data.RecurrenceRule
+import dev.bikram.remember.data.RecurrenceUnit
 import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.ui.nav.Routes
 import kotlinx.coroutines.Dispatchers
@@ -311,6 +316,164 @@ class EditListViewModelTest {
             assertEquals(1, child.depth)
         }
 
+    @Test
+    fun uncheckAllOnDone_enabled_unchecksAllItemsOnDoneAndRestoresOnUndo() =
+        runTest {
+            val store = FakeRepositoryStore()
+            val repo = store.repository()
+            val dailyRule =
+                dev.bikram.remember.data
+                    .RecurrenceRule(unit = dev.bikram.remember.data.RecurrenceUnit.DAY, interval = 1)
+            val reminderAt = 10_000L
+            val noteId =
+                repo.createListWithItems(
+                    title = "Morning routine",
+                    colorIndex = 0,
+                    items =
+                        listOf(
+                            PersistableChecklistItem(localKey = -1L, text = "Brush teeth", checked = true, sortOrder = 1.0),
+                            PersistableChecklistItem(localKey = -2L, text = "Drink water", checked = true, sortOrder = 2.0),
+                            PersistableChecklistItem(localKey = -3L, text = "Stretch", checked = false, sortOrder = 3.0),
+                        ),
+                    options =
+                        NoteOptions(
+                            reminderAt = reminderAt,
+                            recurrence = dailyRule,
+                            reminders =
+                                listOf(
+                                    dev.bikram.remember.data
+                                        .NoteReminder(reminderAt = reminderAt, recurrence = dailyRule),
+                                ),
+                            uncheckAllOnDone = true,
+                        ),
+                )
+
+            val snapshot = repo.markCompleted(noteId)
+
+            val afterDone = store.noteWithItems(noteId)!!
+            assertEquals(null, afterDone.note.completedAt)
+            assertTrue(afterDone.note.reminderAt!! > reminderAt)
+            assertTrue(afterDone.items.none { item -> item.checked })
+
+            repo.markIncomplete(noteId, snapshot)
+
+            val afterUndo = store.noteWithItems(noteId)!!
+            assertEquals(reminderAt, afterUndo.note.reminderAt)
+            assertEquals(
+                setOf("Brush teeth", "Drink water"),
+                afterUndo.items
+                    .filter { item -> item.checked }
+                    .map { item -> item.text }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun uncheckAllOnDone_disabled_keepsItemsCheckedOnDone() =
+        runTest {
+            val store = FakeRepositoryStore()
+            val repo = store.repository()
+            val dailyRule =
+                dev.bikram.remember.data
+                    .RecurrenceRule(unit = dev.bikram.remember.data.RecurrenceUnit.DAY, interval = 1)
+            val reminderAt = 10_000L
+            val noteId =
+                repo.createListWithItems(
+                    title = "Morning routine",
+                    colorIndex = 0,
+                    items =
+                        listOf(
+                            PersistableChecklistItem(localKey = -1L, text = "Brush teeth", checked = true, sortOrder = 1.0),
+                        ),
+                    options =
+                        NoteOptions(
+                            reminderAt = reminderAt,
+                            recurrence = dailyRule,
+                            reminders =
+                                listOf(
+                                    dev.bikram.remember.data
+                                        .NoteReminder(reminderAt = reminderAt, recurrence = dailyRule),
+                                ),
+                            uncheckAllOnDone = false,
+                        ),
+                )
+
+            repo.markCompleted(noteId)
+
+            val afterDone = store.noteWithItems(noteId)!!
+            assertTrue(afterDone.items.all { item -> item.checked })
+        }
+
+    @Test
+    fun notificationDoneAction_unchecksItemsAndSyncsOpenEditListViewModel() =
+        runTest {
+            val store = FakeRepositoryStore()
+            val repo = store.repository()
+            val dailyRule =
+                dev.bikram.remember.data
+                    .RecurrenceRule(unit = dev.bikram.remember.data.RecurrenceUnit.DAY, interval = 1)
+            val reminderAt = 10_000L
+            val noteId =
+                repo.createListWithItems(
+                    title = "Evening checklist",
+                    colorIndex = 0,
+                    items =
+                        listOf(
+                            PersistableChecklistItem(localKey = -1L, text = "Lock door", checked = true, sortOrder = 1.0),
+                            PersistableChecklistItem(localKey = -2L, text = "Plug in phone", checked = true, sortOrder = 2.0),
+                        ),
+                    options =
+                        NoteOptions(
+                            reminderAt = reminderAt,
+                            recurrence = dailyRule,
+                            reminders =
+                                listOf(
+                                    dev.bikram.remember.data
+                                        .NoteReminder(reminderAt = reminderAt, recurrence = dailyRule),
+                                ),
+                            uncheckAllOnDone = true,
+                        ),
+                )
+
+            val vm = editListViewModel(store, noteId = noteId)
+            advanceUntilIdle()
+            assertTrue(vm.uncheckAllOnDone.value)
+            assertTrue(vm.items.value.all { item -> item.checked })
+
+            repo.clearReminderFromNotificationAction(noteId)
+            advanceUntilIdle()
+
+            assertTrue(vm.items.value.none { item -> item.checked })
+            assertTrue(store.noteWithItems(noteId)!!.items.none { item -> item.checked })
+        }
+
+    @Test
+    fun editListViewModel_clearingRepeatingRemindersResetsUncheckAllOnDone() =
+        runTest {
+            val store = FakeRepositoryStore()
+            val vm = editListViewModel(store)
+            val dailyRule =
+                dev.bikram.remember.data
+                    .RecurrenceRule(unit = dev.bikram.remember.data.RecurrenceUnit.DAY, interval = 1)
+
+            vm.setReminders(
+                listOf(
+                    dev.bikram.remember.data
+                        .NoteReminder(reminderAt = 10_000L, recurrence = dailyRule),
+                ),
+            )
+            vm.setUncheckAllOnDone(true)
+            assertTrue(vm.uncheckAllOnDone.value)
+
+            vm.setReminders(
+                listOf(
+                    dev.bikram.remember.data
+                        .NoteReminder(reminderAt = 10_000L, recurrence = null),
+                ),
+            )
+            assertEquals(false, vm.uncheckAllOnDone.value)
+        }
+
     private fun editListViewModel(
         store: FakeRepositoryStore,
         noteId: Long? = null,
@@ -523,6 +686,7 @@ private class FakeChecklistItemDao(
         val existingIndex = noteItems.indexOfFirst { existingItem -> existingItem.id == item.id }
         if (existingIndex >= 0) {
             noteItems[existingIndex] = item
+            store.publishNote(item.noteId)
         }
     }
 

@@ -61,6 +61,7 @@ import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimeInputDefaults
@@ -144,6 +145,8 @@ import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberUnsavedChangesDialog
 import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.settings.SettingsInfoDropdown
+import dev.bikram.remember.ui.settings.SettingsRowSwitch
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import java.time.Instant
 import java.time.LocalTime
@@ -300,8 +303,8 @@ internal fun NoteReminder.toDraft(defaultRecurrence: RecurrenceRule? = null): Re
         repeatExpanded = false,
         // With no rule of its own, only the unit comes from the default.
         unit = rule?.unit ?: defaultRecurrence?.unit ?: RecurrenceUnit.DAY,
-        intervalText = (rule?.interval ?: 1).toString(),
-        daysOfWeek = rule?.daysOfWeek ?: setOf(cal.get(Calendar.DAY_OF_WEEK)),
+        intervalText = (rule?.interval?.coerceAtLeast(1) ?: 1).toString(),
+        daysOfWeek = rule?.daysOfWeek?.takeIf { it.isNotEmpty() } ?: setOf(cal.get(Calendar.DAY_OF_WEEK)),
         monthlyKind =
             when (rule?.monthlyMode) {
                 is MonthlyMode.ByNthWeekday -> MonthlyKind.BY_WEEKDAY
@@ -310,9 +313,14 @@ internal fun NoteReminder.toDraft(defaultRecurrence: RecurrenceRule? = null): Re
         dayOfMonth = (rule?.monthlyMode as? MonthlyMode.ByDayOfMonth)?.day ?: cal.get(Calendar.DAY_OF_MONTH),
         nthOrdinal = (rule?.monthlyMode as? MonthlyMode.ByNthWeekday)?.ordinal ?: (((cal.get(Calendar.DAY_OF_MONTH) - 1) / 7) + 1),
         nthWeekday = (rule?.monthlyMode as? MonthlyMode.ByNthWeekday)?.weekday ?: cal.get(Calendar.DAY_OF_WEEK),
-        endKind = rule?.endKind ?: RecurrenceEndKind.NEVER,
+        endKind =
+            if (rule?.endKind == RecurrenceEndKind.ON_DATE && rule.endDate == null) {
+                RecurrenceEndKind.NEVER
+            } else {
+                rule?.endKind ?: RecurrenceEndKind.NEVER
+            },
         endDate = rule?.endDate,
-        endCountText = (rule?.endCount ?: DEFAULT_END_COUNT).toString(),
+        endCountText = (rule?.endCount?.coerceAtLeast(1) ?: DEFAULT_END_COUNT).toString(),
         originalReminderAt = originalReminderAt,
         snoozedUntil = if (originalReminderAt != null) reminderAt else null,
         originalRecurrence = if (originalReminderAt != null) recurrence else null,
@@ -469,6 +477,36 @@ private fun formatCollapsedHeader(
     }
 }
 
+internal fun isReminderSheetSaveEnabled(
+    drafts: List<ReminderDraft>,
+    initialReminders: List<NoteReminder>,
+    initialAsEdited: List<NoteReminder>,
+    controlsEnabled: Boolean,
+    isChecklist: Boolean,
+    initialUncheckAllOnDone: Boolean,
+    uncheckAllOnDone: Boolean,
+    nowMillis: Long,
+): Boolean {
+    if (drafts.isEmpty()) return initialReminders.isNotEmpty()
+    if (!controlsEnabled) return initialReminders.isNotEmpty()
+    drafts.forEach { draft ->
+        if (!draft.reminderDateExplicit && !draft.reminderTimeExplicit) return false
+        if (draft.repeatOn) {
+            if (draft.unit == RecurrenceUnit.WEEK && draft.daysOfWeek.isEmpty()) return false
+            if (draft.endKind == RecurrenceEndKind.ON_DATE && draft.endDate == null) return false
+            if (draft.endKind == RecurrenceEndKind.AFTER_COUNT && (draft.endCountText.toIntOrNull() == null || draft.endCountText.toInt() < 1)) return false
+            if (draft.intervalText.toIntOrNull() == null || draft.intervalText.toInt() < 1) return false
+        }
+    }
+    val hasRepeatingReminder = drafts.any { draft -> draft.repeatOn }
+    val initialEffectiveUncheck =
+        isChecklist && initialReminders.any { reminder -> reminder.recurrence != null } && initialUncheckAllOnDone
+    val currentEffectiveUncheck = isChecklist && hasRepeatingReminder && uncheckAllOnDone
+    if (currentEffectiveUncheck != initialEffectiveUncheck) return true
+    val currentReminders = drafts.map { draft -> draft.toReminder(nowMillis) }
+    return currentReminders != initialAsEdited
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun ReminderPickerSheet(
@@ -478,6 +516,9 @@ fun ReminderPickerSheet(
     defaultReminderMinutesOfDay: Int = DEFAULT_REMINDER_MINUTES_OF_DAY,
     defaultRecurrence: RecurrenceRule? = null,
     useDurationPresets: Boolean = false,
+    isChecklist: Boolean = false,
+    initialUncheckAllOnDone: Boolean = false,
+    onUncheckAllOnDoneChange: ((Boolean) -> Unit)? = null,
 ) {
     val now = remember { System.currentTimeMillis() }
     var drafts by rememberSaveable(stateSaver = ReminderDraftListSaver) {
@@ -499,6 +540,12 @@ fun ReminderPickerSheet(
     var draftKeys by rememberSaveable { mutableStateOf(List(drafts.size) { index -> index.toLong() }) }
     var nextDraftKey by rememberSaveable { mutableLongStateOf(drafts.size.toLong()) }
     var enteringExpandedDraftKey by remember { mutableLongStateOf(Long.MIN_VALUE) }
+    var uncheckAllOnDone by rememberSaveable { mutableStateOf(initialUncheckAllOnDone) }
+    val hasRepeatingReminder = drafts.any { draft -> draft.repeatOn }
+    val initialEffectiveUncheckAllOnDone =
+        isChecklist && initialReminders.any { reminder -> reminder.recurrence != null } && initialUncheckAllOnDone
+    val effectiveUncheckAllOnDone = isChecklist && hasRepeatingReminder && uncheckAllOnDone
+    val uncheckAllOnDoneChanged = effectiveUncheckAllOnDone != initialEffectiveUncheckAllOnDone
 
     // Compared against the initial reminders put through the same draft round trip rather than
     // against the stored values: the picker only edits down to the minute, so a stored reminder
@@ -512,7 +559,7 @@ fun ReminderPickerSheet(
         if (initialReminders.isEmpty()) {
             drafts.any { it.reminderDateExplicit || it.reminderTimeExplicit }
         } else {
-            drafts.map { it.toReminder(now) } != initialAsEdited
+            drafts.map { it.toReminder(now) } != initialAsEdited || uncheckAllOnDoneChanged
         }
     val currentHasChanges = rememberUpdatedState(hasChanges)
     var showUnsavedDialog by rememberSaveable { mutableStateOf(false) }
@@ -967,6 +1014,69 @@ fun ReminderPickerSheet(
                         }
                     }
                 }
+
+                AnimatedVisibility(
+                    visible = isChecklist && hasRepeatingReminder && controlsEnabled,
+                    enter = expandVertically(animationSpec = expansionSpec) + fadeIn(animationSpec = fadeInSpec),
+                    exit = shrinkVertically(animationSpec = expansionSpec) + fadeOut(animationSpec = fadeOutSpec),
+                ) {
+                    Surface(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .border(
+                                    width = 1.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                                    shape = MaterialTheme.shapes.medium,
+                                ),
+                        shape = MaterialTheme.shapes.medium,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    ) {
+                        Row(
+                            modifier =
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .appClickable { uncheckAllOnDone = !uncheckAllOnDone }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.reminder_uncheck_all_when_done),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                SettingsInfoDropdown(
+                                    tipText = stringResource(R.string.reminder_uncheck_all_when_done_tooltip),
+                                    contentDescription = stringResource(R.string.reminder_uncheck_all_when_done_info_cd),
+                                )
+                            }
+                            SettingsRowSwitch(
+                                checked = uncheckAllOnDone,
+                                onCheckedChange = { checked -> uncheckAllOnDone = checked },
+                                thumbContent =
+                                    if (uncheckAllOnDone) {
+                                        {
+                                            RememberMaterialRoundedSymbol(
+                                                name = "check",
+                                                size = SwitchDefaults.IconSize,
+                                                weight = FontWeight.Bold,
+                                            )
+                                        }
+                                    } else {
+                                        null
+                                    },
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -1022,32 +1132,29 @@ fun ReminderPickerSheet(
             ) { Text(stringResource(R.string.common_cancel)) }
 
             val isDoneEnabled =
-                run {
-                    if (drafts.isEmpty()) return@run initialReminders.isNotEmpty()
-                    if (!controlsEnabled) return@run initialReminders.isNotEmpty()
-                    drafts.forEach { draft ->
-                        if (!draft.reminderDateExplicit && !draft.reminderTimeExplicit) return@run false
-                        if (draft.repeatOn) {
-                            if (draft.unit == RecurrenceUnit.WEEK && draft.daysOfWeek.isEmpty()) return@run false
-                            if (draft.endKind == RecurrenceEndKind.ON_DATE && draft.endDate == null) return@run false
-                            if (draft.endKind == RecurrenceEndKind.AFTER_COUNT && (draft.endCountText.toIntOrNull() == null || draft.endCountText.toInt() < 1)) return@run false
-                            if (draft.intervalText.toIntOrNull() == null || draft.intervalText.toInt() < 1) return@run false
-                        }
-                    }
-                    val currentReminders = drafts.map { it.toReminder(now) }
-                    if (currentReminders == initialReminders) return@run false
-                    true
-                }
+                isReminderSheetSaveEnabled(
+                    drafts = drafts,
+                    initialReminders = initialReminders,
+                    initialAsEdited = initialAsEdited,
+                    controlsEnabled = controlsEnabled,
+                    isChecklist = isChecklist,
+                    initialUncheckAllOnDone = initialUncheckAllOnDone,
+                    uncheckAllOnDone = uncheckAllOnDone,
+                    nowMillis = now,
+                )
 
             RememberButton(
                 enabled = isDoneEnabled,
                 onClick = {
                     if (drafts.isEmpty()) {
                         onConfirm(emptyList())
+                        onUncheckAllOnDoneChange?.invoke(false)
                     } else {
                         val remindersList = drafts.map { it.toReminder(now) }
                         onConfirm(remindersList)
+                        onUncheckAllOnDoneChange?.invoke(effectiveUncheckAllOnDone)
                     }
+                    onDismiss()
                 },
             ) { Text(stringResource(R.string.common_save)) }
         }
@@ -1123,6 +1230,8 @@ fun ReminderPickerSheet(
                 showClearAllConfirmDialog = false
                 drafts = emptyList()
                 onConfirm(emptyList())
+                onUncheckAllOnDoneChange?.invoke(false)
+                onDismiss()
             },
             onDismiss = { showClearAllConfirmDialog = false },
             destructive = true,

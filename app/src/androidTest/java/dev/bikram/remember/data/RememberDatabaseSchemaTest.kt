@@ -28,6 +28,7 @@ class RememberDatabaseSchemaTest {
             RememberDatabase.MIGRATION_2_3,
             RememberDatabase.MIGRATION_3_4,
             RememberDatabase.MIGRATION_4_5,
+            RememberDatabase.MIGRATION_5_6,
         )
     }
 
@@ -42,6 +43,7 @@ class RememberDatabaseSchemaTest {
             RememberDatabase.MIGRATION_2_3,
             RememberDatabase.MIGRATION_3_4,
             RememberDatabase.MIGRATION_4_5,
+            RememberDatabase.MIGRATION_5_6,
         )
     }
 
@@ -55,6 +57,7 @@ class RememberDatabaseSchemaTest {
             true,
             RememberDatabase.MIGRATION_3_4,
             RememberDatabase.MIGRATION_4_5,
+            RememberDatabase.MIGRATION_5_6,
         )
     }
 
@@ -67,14 +70,28 @@ class RememberDatabaseSchemaTest {
             CURRENT_VERSION,
             true,
             RememberDatabase.MIGRATION_4_5,
+            RememberDatabase.MIGRATION_5_6,
+        )
+    }
+
+    @Test
+    fun migration_from_version_5_reaches_current_schema() {
+        migrationHelper.createDatabase(VERSION_5_DATABASE_NAME, 5).close()
+
+        migrationHelper.runMigrationsAndValidate(
+            VERSION_5_DATABASE_NAME,
+            CURRENT_VERSION,
+            true,
+            RememberDatabase.MIGRATION_5_6,
         )
     }
 
     companion object {
-        private const val CURRENT_VERSION = 5
+        private const val CURRENT_VERSION = 6
         private const val VERSION_1_DATABASE_NAME = "remember-schema-v1-test.db"
         private const val VERSION_2_DATABASE_NAME = "remember-schema-v2-test.db"
         private const val VERSION_3_DATABASE_NAME = "remember-schema-v3-test.db"
         private const val VERSION_4_DATABASE_NAME = "remember-schema-v4-test.db"
+        private const val VERSION_5_DATABASE_NAME = "remember-schema-v5-test.db"
     }
 }

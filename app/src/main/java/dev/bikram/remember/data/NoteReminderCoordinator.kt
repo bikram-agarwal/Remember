@@ -13,6 +13,7 @@ import dev.bikram.remember.reminders.needsCriticalRepeat
  */
 internal class NoteReminderCoordinator(
     private val noteDao: NoteDao,
+    private val itemDao: ChecklistItemDao,
     private val scheduler: ReminderScheduler?,
     private val clock: () -> Long,
     private val database: RememberDatabase?,
@@ -144,20 +145,33 @@ internal class NoteReminderCoordinator(
         val existingWithItems = noteDao.get(noteId) ?: return null
         val existing = existingWithItems.note
         val activeReminders = existing.getActiveReminders()
+        val checkedItemsToUncheck =
+            if (existing.kind == NoteKind.LIST && existing.uncheckAllOnDone) {
+                existingWithItems.items.filter { item -> item.checked }
+            } else {
+                emptyList()
+            }
         val snapshot =
             NoteCompletionSnapshot(
                 reminderAt = existing.reminderAt,
                 recurrence = existing.recurrence,
                 reminders = existing.reminders,
+                checkedItemIds = checkedItemsToUncheck.map { item -> item.id }.toSet(),
             )
+        val updatedItems =
+            if (checkedItemsToUncheck.isEmpty()) {
+                existingWithItems.items
+            } else {
+                existingWithItems.items.map { item -> if (item.checked) item.copy(checked = false) else item }
+            }
 
         if (activeReminders.isEmpty()) {
-            noteDao.update(
+            val completedNote =
                 existing.copy(
                     completedAt = clock(),
                     updatedAt = clock(),
-                ),
-            )
+                )
+            persistNoteAndItemUpdates(completedNote, checkedItemsToUncheck, checked = false)
             scheduler?.cancel(noteId)
             scheduler?.cancelNotification(noteId)
             return snapshot
@@ -207,12 +221,12 @@ internal class NoteReminderCoordinator(
                     ).withSyncedPrimaryReminder()
             }
 
-        noteDao.update(nextNote)
+        persistNoteAndItemUpdates(nextNote, checkedItemsToUncheck, checked = false)
         scheduler?.cancelNotification(noteId)
         if (nextNote.completedAt != null) {
             scheduler?.cancel(noteId)
         } else {
-            scheduler?.scheduleOrShow(nextNote, existingWithItems.items)
+            scheduler?.scheduleOrShow(nextNote, updatedItems)
         }
         return snapshot
     }
@@ -225,8 +239,21 @@ internal class NoteReminderCoordinator(
         val existing = existingWithItems.note
         if (existing.completedAt == null && snapshot == null) return false
         val restoredNote = restoredIncompleteNote(existing, snapshot)
-        noteDao.update(restoredNote)
-        scheduler?.scheduleOrShow(restoredNote, existingWithItems.items)
+        val itemsToRecheck =
+            if (snapshot != null && snapshot.checkedItemIds.isNotEmpty()) {
+                existingWithItems.items.filter { item -> item.id in snapshot.checkedItemIds && !item.checked }
+            } else {
+                emptyList()
+            }
+        val restoredItems =
+            if (itemsToRecheck.isEmpty()) {
+                existingWithItems.items
+            } else {
+                val recheckIds = itemsToRecheck.map { item -> item.id }.toSet()
+                existingWithItems.items.map { item -> if (item.id in recheckIds) item.copy(checked = true) else item }
+            }
+        persistNoteAndItemUpdates(restoredNote, itemsToRecheck, checked = true)
+        scheduler?.scheduleOrShow(restoredNote, restoredItems)
         return true
     }
 
@@ -237,12 +264,42 @@ internal class NoteReminderCoordinator(
                 val existingWithItems = noteDao.get(id) ?: return@forEach
                 val existing = existingWithItems.note
                 val restoredNote = restoredIncompleteNote(existing, snapshot)
+                val itemsToRecheck =
+                    if (snapshot.checkedItemIds.isNotEmpty()) {
+                        existingWithItems.items.filter { item -> item.id in snapshot.checkedItemIds && !item.checked }
+                    } else {
+                        emptyList()
+                    }
+                val restoredItems =
+                    if (itemsToRecheck.isEmpty()) {
+                        existingWithItems.items
+                    } else {
+                        val recheckIds = itemsToRecheck.map { item -> item.id }.toSet()
+                        existingWithItems.items.map { item -> if (item.id in recheckIds) item.copy(checked = true) else item }
+                    }
                 noteDao.update(restoredNote)
+                itemsToRecheck.forEach { item -> itemDao.update(item.copy(checked = true)) }
                 scheduler?.cancel(id)
-                scheduler?.scheduleOrShow(restoredNote, existingWithItems.items)
+                scheduler?.scheduleOrShow(restoredNote, restoredItems)
             }
         }
         if (database != null) database.withTransaction { applyAll() } else applyAll()
+    }
+
+    private suspend fun persistNoteAndItemUpdates(
+        note: NoteEntity,
+        itemsToUpdate: List<ChecklistItemEntity>,
+        checked: Boolean,
+    ) {
+        val applyUpdates: suspend () -> Unit = {
+            itemsToUpdate.forEach { item -> itemDao.update(item.copy(checked = checked)) }
+            noteDao.update(note)
+        }
+        if (database != null && itemsToUpdate.isNotEmpty()) {
+            database.withTransaction { applyUpdates() }
+        } else {
+            applyUpdates()
+        }
     }
 
     private fun restoredIncompleteNote(

@@ -447,6 +447,7 @@ class HomeViewModel
                                 actions = note.actions,
                                 tags = nextTags,
                                 recurrence = note.recurrence,
+                                uncheckAllOnDone = note.uncheckAllOnDone,
                             ),
                     )
                 }

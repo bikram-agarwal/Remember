@@ -1284,6 +1284,7 @@ class WebCompanionApi(
             tags = finalTags,
             recurrence = primaryReminder?.recurrence,
             reminders = reminderList,
+            uncheckAllOnDone = existing?.uncheckAllOnDone ?: false,
         )
     }
 

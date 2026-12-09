@@ -96,6 +96,7 @@ internal class NoteContentWriter(
                 tags = options.tags,
                 recurrence = options.recurrence?.sanitized(),
                 reminders = resolvedReminders,
+                uncheckAllOnDone = options.uncheckAllOnDone,
             )
         val noteEntity = unsyncedNote.withSyncedPrimaryReminder()
         val id = noteDao.insert(noteEntity)
@@ -161,6 +162,7 @@ internal class NoteContentWriter(
                 tags = options.tags,
                 recurrence = options.recurrence?.sanitized(),
                 reminders = resolvedReminders,
+                uncheckAllOnDone = options.uncheckAllOnDone,
             )
         val noteEntity = unsyncedNote.withSyncedPrimaryReminder()
         val id = noteDao.insert(noteEntity)
@@ -256,6 +258,7 @@ internal class NoteContentWriter(
                         tags = options.tags,
                         recurrence = options.recurrence?.sanitized(),
                         reminders = resolvedReminders,
+                        uncheckAllOnDone = options.uncheckAllOnDone,
                         completedAt =
                             if (existing.completedAt != null && (options.reminderAt != null || resolvedReminders.isNotEmpty())) {
                                 null
@@ -327,6 +330,7 @@ internal class NoteContentWriter(
                         tags = options.tags,
                         recurrence = options.recurrence?.sanitized(),
                         reminders = resolvedReminders,
+                        uncheckAllOnDone = options.uncheckAllOnDone,
                     )
                 val noteEntity = unsyncedNote.withSyncedPrimaryReminder()
                 noteDao.update(noteEntity)
@@ -380,6 +384,7 @@ internal class NoteContentWriter(
                         tags = options.tags,
                         recurrence = options.recurrence?.sanitized(),
                         reminders = resolvedReminders,
+                        uncheckAllOnDone = false,
                     )
                 val noteEntity = unsyncedNote.withSyncedPrimaryReminder()
                 noteDao.update(noteEntity)

@@ -111,11 +111,13 @@ fun EditorOptionSheets(
     activeTagSuggestions: List<String>,
     attachments: List<NoteAttachmentEntity>,
     currentReminders: List<NoteReminder>,
+    currentUncheckAllOnDone: Boolean = false,
     currentIconKey: String?,
     currentActions: List<NoteAction>,
     currentTags: List<String>,
     heroImageContentDescription: String,
     onReminderChange: (List<NoteReminder>) -> Unit,
+    onUncheckAllOnDoneChange: (Boolean) -> Unit = {},
     onIconKeyChange: (String?) -> Unit,
     onActionsChange: (List<NoteAction>) -> Unit,
     onTagsWithColorsChange: (List<String>, Map<String, String>) -> Unit,
@@ -157,10 +159,12 @@ fun EditorOptionSheets(
             defaultReminderMinutesOfDay = defaultNoteState.defaultReminderMinutesOfDay,
             defaultRecurrence = defaultNoteState.defaultRecurrence,
             useDurationPresets = reminderState.snoozeType == SnoozeType.ABSOLUTE,
+            isChecklist = contentKind == NoteKind.LIST,
+            initialUncheckAllOnDone = currentUncheckAllOnDone,
             onConfirm = { reminders ->
                 onReminderChange(reminders)
-                onDismissReminder()
             },
+            onUncheckAllOnDoneChange = onUncheckAllOnDoneChange,
             onDismiss = onDismissReminder,
         )
     }

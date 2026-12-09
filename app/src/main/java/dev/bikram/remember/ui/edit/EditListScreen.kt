@@ -275,6 +275,7 @@ fun EditListScreen(
     val completed by vm.completed.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val uncheckAllOnDone by vm.uncheckAllOnDone.collectAsStateWithLifecycle()
     val importance by vm.importance.collectAsStateWithLifecycle()
     val visibility by vm.visibility.collectAsStateWithLifecycle()
     val pictureUri by vm.pictureUri.collectAsStateWithLifecycle()
@@ -1088,11 +1089,13 @@ fun EditListScreen(
                 activeTagSuggestions = activeTagSuggestions,
                 attachments = attachments,
                 currentReminders = reminders,
+                currentUncheckAllOnDone = uncheckAllOnDone,
                 currentIconKey = iconKey,
                 currentActions = actions,
                 currentTags = tags,
                 heroImageContentDescription = stringResource(R.string.viewer_cover_image_cd),
                 onReminderChange = vm::setReminders,
+                onUncheckAllOnDoneChange = vm::setUncheckAllOnDone,
                 onIconKeyChange = vm::setIconKey,
                 onActionsChange = vm::setActions,
                 onTagsWithColorsChange = vm::saveTagsWithColors,

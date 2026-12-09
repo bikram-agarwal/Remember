@@ -17,8 +17,8 @@ val rememberCompileSdk = 37
 val rememberCompileSdkMinor = 2
 val rememberMinSdk = 31
 val rememberTargetSdk = 37
-val versionCode = 13101
-val versionName = "1.31.1"
+val versionCode = 13200
+val versionName = "1.32.0"
 
 kotlin {
     jvmToolchain(

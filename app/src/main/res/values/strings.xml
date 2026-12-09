@@ -516,6 +516,9 @@
 
     <!-- Reminders -->
     <string name="reminder_add_button">Add reminder</string>
+    <string name="reminder_uncheck_all_when_done">Uncheck all when done</string>
+    <string name="reminder_uncheck_all_when_done_tooltip">When you mark the checklist done, the checklist will be reset by unchecking all items in it.</string>
+    <string name="reminder_uncheck_all_when_done_info_cd">Uncheck all when done info</string>
     <string name="reminder_clear_all">Clear all</string>
     <string name="reminder_clear_all_confirm_title">Remove all reminders?</string>
     <string name="reminder_clear_all_confirm_body">All scheduled reminders for this note will be removed.</string>

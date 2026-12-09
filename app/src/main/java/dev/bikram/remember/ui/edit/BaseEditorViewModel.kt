@@ -95,6 +95,9 @@ abstract class BaseEditorViewModel(
     private val _reminders = MutableStateFlow<List<NoteReminder>>(emptyList())
     val reminders: StateFlow<List<NoteReminder>> = _reminders.asStateFlow()
 
+    private val _uncheckAllOnDone = MutableStateFlow(false)
+    val uncheckAllOnDone: StateFlow<Boolean> = _uncheckAllOnDone.asStateFlow()
+
     private val _importance = MutableStateFlow(Importance.DEFAULT)
     val importance: StateFlow<Importance> = _importance.asStateFlow()
 
@@ -202,6 +205,7 @@ abstract class BaseEditorViewModel(
     protected var originalNote: dev.bikram.remember.data.NoteEntity? = null
     private var starredEditedLocally = false
     private var remindersEditedLocally = false
+    private var uncheckAllOnDoneEditedLocally = false
     private var visibilityEditedLocally = false
     private var importanceEditedLocally = false
 
@@ -238,6 +242,7 @@ abstract class BaseEditorViewModel(
         originalNote = note
         starredEditedLocally = false
         remindersEditedLocally = note != null && _reminders.value != note.getActiveReminders()
+        uncheckAllOnDoneEditedLocally = note != null && _uncheckAllOnDone.value != note.uncheckAllOnDone
     }
 
     /**
@@ -253,6 +258,7 @@ abstract class BaseEditorViewModel(
         val soonest = activeRems.minByOrNull { it.reminderAt }
         _reminderAt.value = soonest?.reminderAt
         _recurrence.value = soonest?.recurrence?.sanitized()
+        _uncheckAllOnDone.value = n.uncheckAllOnDone
         _importance.value = n.importance
         _visibility.value = n.visibility
         _locked.value = n.locked
@@ -299,6 +305,9 @@ abstract class BaseEditorViewModel(
                     _reminderAt.value = soonest?.reminderAt
                     _recurrence.value = soonest?.recurrence?.sanitized()
                 }
+                if (!uncheckAllOnDoneEditedLocally && _uncheckAllOnDone.value != n.uncheckAllOnDone) {
+                    _uncheckAllOnDone.value = n.uncheckAllOnDone
+                }
                 val externallyStarred = n.starred || n.tags.contains(RememberReservedTags.STARRED)
                 if (!starredEditedLocally && _starred.value != externallyStarred) {
                     _starred.value = externallyStarred
@@ -320,12 +329,16 @@ abstract class BaseEditorViewModel(
                         reminderAt = n.reminderAt,
                         recurrence = n.recurrence,
                         reminders = n.reminders,
+                        uncheckAllOnDone = n.uncheckAllOnDone,
                         createdAt = n.createdAt,
                         updatedAt = n.updatedAt,
                     )
+                onExternalRowObserved(row)
             }
         }
     }
+
+    protected open fun onExternalRowObserved(row: NoteWithItems) {}
 
     fun setTitle(value: String) {
         if (_title.value == value) return
@@ -357,12 +370,30 @@ abstract class BaseEditorViewModel(
     }
 
     fun setReminders(remindersList: List<NoteReminder>) {
-        if (_reminders.value == remindersList) return
+        val nextUncheckAll =
+            if (remindersList.any { reminder -> reminder.recurrence != null }) {
+                _uncheckAllOnDone.value
+            } else {
+                false
+            }
+        if (_reminders.value == remindersList && _uncheckAllOnDone.value == nextUncheckAll) return
         _reminders.value = remindersList
         val soonest = remindersList.minByOrNull { it.reminderAt }
         _reminderAt.value = soonest?.reminderAt
         _recurrence.value = soonest?.recurrence?.sanitized()
         remindersEditedLocally = true
+        if (_uncheckAllOnDone.value != nextUncheckAll) {
+            _uncheckAllOnDone.value = nextUncheckAll
+            uncheckAllOnDoneEditedLocally = true
+        }
+        markDirty()
+    }
+
+    fun setUncheckAllOnDone(enabled: Boolean) {
+        val effective = enabled && _reminders.value.any { reminder -> reminder.recurrence != null }
+        if (_uncheckAllOnDone.value == effective) return
+        _uncheckAllOnDone.value = effective
+        uncheckAllOnDoneEditedLocally = true
         markDirty()
     }
 
@@ -557,6 +588,7 @@ abstract class BaseEditorViewModel(
             tags = tagsForPersistence(),
             recurrence = _recurrence.value,
             reminders = _reminders.value,
+            uncheckAllOnDone = _uncheckAllOnDone.value,
         )
 
     /**
@@ -602,7 +634,7 @@ abstract class BaseEditorViewModel(
      * completing a recurring note rolls it forward instead of moving it to Done. The live observer
      * started in `init` picks up the new value and updates [completed] automatically.
      */
-    suspend fun toggleCompleted() {
+    open suspend fun toggleCompleted() {
         val id = loadedId ?: return
         if (_completed.value) {
             repository.markIncomplete(id)

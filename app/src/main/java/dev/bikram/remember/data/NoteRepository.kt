@@ -24,6 +24,7 @@ data class NoteOptions(
     val tags: List<String> = emptyList(),
     val recurrence: RecurrenceRule? = null,
     val reminders: List<NoteReminder> = emptyList(),
+    val uncheckAllOnDone: Boolean = false,
 )
 
 /**
@@ -52,6 +53,7 @@ data class NoteCompletionSnapshot(
     val reminderAt: Long?,
     val recurrence: RecurrenceRule?,
     val reminders: List<NoteReminder> = emptyList(),
+    val checkedItemIds: Set<Long> = emptySet(),
 )
 
 /**
@@ -88,6 +90,7 @@ class NoteRepository(
     private val reminderCoordinator =
         NoteReminderCoordinator(
             noteDao = noteDao,
+            itemDao = itemDao,
             scheduler = scheduler,
             clock = clock,
             database = database,
@@ -313,6 +316,7 @@ class NoteRepository(
                 tags = note.tags,
                 recurrence = note.recurrence,
                 reminders = updatedReminders,
+                uncheckAllOnDone = note.uncheckAllOnDone,
             )
         if (note.kind == NoteKind.NOTE) {
             updateNote(note.id, note.title, note.body, note.colorIndex, options)

@@ -405,6 +405,7 @@ class EditListViewModel
                 if (opts.tags != old.tags) return true
                 if (opts.recurrence != old.recurrence) return true
                 if (opts.reminders != old.getActiveReminders()) return true
+                if (opts.uncheckAllOnDone != old.uncheckAllOnDone) return true
                 if (nonEmpty.size != oldItems.size) return true
                 // Compare by sortOrder-sorted traversal rather than raw list index, since the editor
                 // reorders items by sortOrder while the persisted list also comes back ordered by
@@ -519,6 +520,7 @@ class EditListViewModel
                                         tags = old.tags,
                                         recurrence = old.recurrence,
                                         reminders = old.getActiveReminders(),
+                                        uncheckAllOnDone = old.uncheckAllOnDone,
                                     ),
                             )
                             repository.setStarred(id, old.starred)
@@ -526,6 +528,48 @@ class EditListViewModel
                     } else {
                         return@withLock null
                     }
+                }
+            }
+        }
+
+        override fun onExternalRowObserved(row: dev.bikram.remember.data.NoteWithItems) {
+            if (originalItems.isEmpty() || row.items.isEmpty()) return
+            val oldCheckedById = originalItems.associate { item -> item.id to item.checked }
+            val newCheckedById = row.items.associate { item -> item.id to item.checked }
+            val externallyFlippedIds =
+                newCheckedById.filter { (itemId, newChecked) ->
+                    val oldChecked = oldCheckedById[itemId]
+                    oldChecked != null && oldChecked != newChecked
+                }
+            if (externallyFlippedIds.isEmpty()) return
+            _items.value =
+                _items.value.map { item ->
+                    val newChecked = externallyFlippedIds[item.localId]
+                    val oldChecked = oldCheckedById[item.localId]
+                    if (newChecked != null && item.checked == oldChecked) {
+                        item.copy(checked = newChecked)
+                    } else {
+                        item
+                    }
+                }
+            originalItems =
+                originalItems.map { item ->
+                    val newChecked = externallyFlippedIds[item.id]
+                    if (newChecked != null) item.copy(checked = newChecked) else item
+                }
+        }
+
+        override suspend fun toggleCompleted() {
+            val shouldUncheckLocal = !completed.value && uncheckAllOnDone.value
+            super.toggleCompleted()
+            if (shouldUncheckLocal && _items.value.any { item -> item.checked }) {
+                _items.value =
+                    _items.value.map { item ->
+                        if (item.checked) item.copy(checked = false) else item
+                    }
+                val persistedStillChecked = loadedId?.let { id -> repository.get(id)?.items?.any { item -> item.checked } } == true
+                if (persistedStillChecked) {
+                    markDirty()
                 }
             }
         }
