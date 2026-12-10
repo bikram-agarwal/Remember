@@ -3,11 +3,13 @@ package dev.bikram.remember.ui.home
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -22,13 +24,22 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -50,7 +61,9 @@ import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberInputChip
 import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.components.tagColor
+import dev.bikram.remember.ui.feedback.appCombinedClickable
 import kotlinx.collections.immutable.toPersistentSet
+import kotlin.math.roundToInt
 
 private val ActiveChipHeight = 32.dp
 
@@ -65,7 +78,22 @@ internal fun ActiveFilterChips(
     scrollState: ScrollState = rememberScrollState(),
     expandedDropdown: ActiveFilterDropdown? = null,
     onExpandedDropdownChange: (ActiveFilterDropdown?) -> Unit = {},
+    onTagLongClick: ((String) -> Unit)? = null,
+    scrollToTagsChipRequest: Int = 0,
 ) {
+    var tagsChipOffsetPx by remember { mutableIntStateOf(0) }
+    var lastHandledTagsScrollRequest by remember { mutableIntStateOf(0) }
+    LaunchedEffect(scrollToTagsChipRequest, tagsChipOffsetPx, scrollState.maxValue) {
+        val maxScroll = scrollState.maxValue
+        if (
+            scrollToTagsChipRequest > lastHandledTagsScrollRequest &&
+            tagsChipOffsetPx > 0 &&
+            maxScroll in 1 until Int.MAX_VALUE
+        ) {
+            scrollState.animateScrollTo(tagsChipOffsetPx.coerceIn(0, maxScroll))
+            lastHandledTagsScrollRequest = scrollToTagsChipRequest
+        }
+    }
     val defaultFilter = NotesFilter()
     val defaultViewOptions = ViewOptions()
     val canReset =
@@ -168,6 +196,10 @@ internal fun ActiveFilterChips(
             onExpandedChange = { expanded ->
                 onExpandedDropdownChange(if (expanded) ActiveFilterDropdown.TAGS else null)
             },
+            modifier =
+                Modifier.onGloballyPositioned { coordinates ->
+                    tagsChipOffsetPx = coordinates.positionInParent().x.roundToInt()
+                },
             avatar =
                 filter.tags.singleOrNull()?.let { selectedTag ->
                     {
@@ -189,6 +221,14 @@ internal fun ActiveFilterChips(
                         }
                         onChange(filter.copy(tags = nextTags.toPersistentSet()))
                     },
+                    onLongClick =
+                        onTagLongClick?.let { handleLongClick ->
+                            {
+                                onExpandedDropdownChange(null)
+                                handleLongClick(tag)
+                            }
+                        },
+                    onLongClickLabel = stringResource(R.string.tag_filter_delete_long_click_label),
                 )
             }
         }
@@ -281,10 +321,11 @@ private fun FilterDropdownChip(
     enabled: Boolean = true,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
     avatar: @Composable (() -> Unit)? = null,
     menuContent: @Composable () -> Unit,
 ) {
-    Box {
+    Box(modifier = modifier) {
         RememberInputChip(
             selected = selected,
             onClick = { onExpandedChange(true) },
@@ -330,18 +371,50 @@ private fun CheckableMenuItem(
     label: String,
     checked: Boolean,
     onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
-    RememberDropdownMenuItem(
-        text = { Text(label) },
-        onClick = onClick,
-        leadingIcon = {
+    if (onLongClick == null) {
+        RememberDropdownMenuItem(
+            text = { Text(label) },
+            onClick = onClick,
+            leadingIcon = {
+                RememberCheckbox(
+                    checked = checked,
+                    onCheckedChange = null,
+                    modifier = Modifier.size(24.dp),
+                )
+            },
+        )
+    } else {
+        val interactionSource = remember { MutableInteractionSource() }
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .appCombinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick,
+                        onLongClickLabel = onLongClickLabel,
+                        indication = ripple(),
+                        interactionSource = interactionSource,
+                    ).padding(MenuDefaults.DropdownMenuItemContentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
             RememberCheckbox(
                 checked = checked,
                 onCheckedChange = null,
                 modifier = Modifier.size(24.dp),
             )
-        },
-    )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+    }
 }
 
 @Composable

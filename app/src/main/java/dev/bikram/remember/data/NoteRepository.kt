@@ -136,6 +136,8 @@ class NoteRepository(
     /** Every stored tag spelling, including tags that are only on archived or trashed notes. */
     fun observeStoredTagNames(): Flow<List<String>> = tagRepository?.observeStoredTagNames()?.flowOn(ioDispatcher) ?: flowOf(emptyList())
 
+    fun observeTagNoteCounts(): Flow<Map<String, Int>> = tagRepository?.observeTagNoteCounts()?.flowOn(ioDispatcher) ?: flowOf(emptyMap())
+
     suspend fun alignStoredTagSpellings() {
         tagRepository?.alignStoredTagSpellings()
     }

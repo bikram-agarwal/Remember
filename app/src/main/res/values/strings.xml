@@ -657,8 +657,14 @@
     <string name="tag_editor_reserved_name">This tag name is reserved by the app</string>
     <string name="tag_editor_edit_mode_label">Edit mode</string>
     <string name="tag_editor_edit_mode_cd">Edit tags</string>
-    <string name="tag_editor_edit_mode_hint">Create new tag or tap a tag to change its name and color</string>
+    <string name="tag_editor_edit_mode_hint">Create new tag or tap a tag to rename, recolor, or delete it</string>
     <string name="tag_editor_assign_mode_hint">Tap a tag to change its state: (+) Assign, (x) Remove</string>
+    <string name="tag_editor_delete_action">Delete</string>
+    <string name="tag_editor_delete_show_notes">Show notes</string>
+    <string name="tag_editor_delete_confirm_title">Delete tag \"%1$s\"?</string>
+    <string name="tag_editor_delete_confirm_body">This will permanently remove this tag from all notes (%1$d) and from the app. This cannot be undone.</string>
+    <string name="tag_delete_snackbar_message">Tag: %1$s</string>
+    <string name="tag_filter_delete_long_click_label">Delete tag</string>
 
 
     <!-- Note actions (sheet and editor) -->

@@ -9,6 +9,7 @@ import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.getActiveReminders
+import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.domain.checklist.ChecklistEditResult
 import dev.bikram.remember.domain.checklist.ChecklistEditor
 import dev.bikram.remember.domain.checklist.EditableItem
@@ -31,7 +32,8 @@ class EditListViewModel
         appMediaStorage: AppMediaStorage? = null,
         savedStateHandle: SavedStateHandle,
         defaultNotePrefs: DefaultNotePrefs? = null,
-    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs) {
+        pendingTagDeletion: PendingTagDeletion? = null,
+    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs, pendingTagDeletion) {
         private val _items = MutableStateFlow<List<EditableItem>>(emptyList())
         val items: StateFlow<List<EditableItem>> = _items.asStateFlow()
 

@@ -85,6 +85,7 @@ fun EditNoteRoute(
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()
     val currentNoteId by vm.currentNoteId.collectAsStateWithLifecycle()
     val activeTagSuggestions by vm.activeTagSuggestions.collectAsStateWithLifecycle()
+    val tagNoteCounts by vm.tagNoteCounts.collectAsStateWithLifecycle()
     LaunchedEffect(currentNoteId) {
         currentNoteId?.let(onPersistedNoteIdChanged)
     }
@@ -111,6 +112,7 @@ fun EditNoteRoute(
                 existing = noteId != null,
                 persistedForToolbar = hasPersistedRow,
                 activeTagSuggestions = activeTagSuggestions,
+                tagNoteCounts = tagNoteCounts,
                 forceEdit = forceEdit,
                 showNavigateBack = showNavigateBack,
                 allowInitialTitleFocus = allowInitialTitleFocus,
@@ -139,6 +141,7 @@ fun EditNoteScreen(
     existing: Boolean,
     persistedForToolbar: Boolean,
     activeTagSuggestions: List<String>,
+    tagNoteCounts: Map<String, Int>,
     forceEdit: Boolean = false,
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
@@ -713,6 +716,7 @@ fun EditNoteScreen(
                 currentPictureHeroFraming = pictureHeroFraming,
                 readOnly = readOnly,
                 activeTagSuggestions = activeTagSuggestions,
+                tagNoteCounts = tagNoteCounts,
                 attachments = attachments,
                 currentReminders = reminders,
                 currentIconKey = iconKey,
@@ -724,6 +728,12 @@ fun EditNoteScreen(
                 onActionsChange = vm::setActions,
                 onTagsWithColorsChange = vm::saveTagsWithColors,
                 onEditExistingTag = vm::editExistingTag,
+                onDeleteExistingTag = vm::deleteExistingTag,
+                onShowNotesForTag = { tagName ->
+                    vm.requestShowNotesForTag(tagName)
+                    tagsPickerOpen = false
+                    editorActions.saveAndBack()
+                },
                 onAddAttachment = vm::addAttachment,
                 onRemoveAttachment = vm::removeAttachment,
                 onHeroCommitted = vm::setHeroWithFraming,

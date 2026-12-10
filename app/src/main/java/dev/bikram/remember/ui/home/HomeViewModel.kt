@@ -14,6 +14,7 @@ import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.di.PendingNoteSelection
+import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.ui.common.BulkUndoableAction
 import kotlinx.collections.immutable.persistentSetOf
 import kotlinx.collections.immutable.toPersistentSet
@@ -23,6 +24,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -58,10 +61,13 @@ class HomeViewModel
         private val repository: NoteRepository,
         private val viewOptionsPrefs: ViewOptionsPrefs,
         private val pendingNoteSelection: PendingNoteSelection,
+        private val pendingTagDeletion: PendingTagDeletion,
     ) : ViewModel() {
         private val filter = MutableStateFlow(NotesFilter())
         private val selectedIds = MutableStateFlow(persistentSetOf<Long>())
         private val viewOptionsFlow = viewOptionsPrefs.state.distinctUntilChanged()
+        private val _stickyDeleteTag = MutableStateFlow<String?>(null)
+        val stickyDeleteTag: StateFlow<String?> = _stickyDeleteTag.asStateFlow()
 
         // One-shot UI events: a Channel (not a SharedFlow) so emission never suspends the
         // view model, each event is delivered exactly once, and nothing replays on rotation.
@@ -90,22 +96,26 @@ class HomeViewModel
             }
 
         private val archivedSearchSource: Flow<List<NoteWithItems>> =
-            queryText.flatMapLatest { text ->
-                if (text.isBlank()) {
-                    flowOf(emptyList())
-                } else {
-                    repository.searchArchivedNotes(text)
+            combine(queryText, _stickyDeleteTag) { text, stickyTag -> text to (stickyTag != null) }
+                .distinctUntilChanged()
+                .flatMapLatest { (text, previewingTagDeletion) ->
+                    when {
+                        text.isNotBlank() -> repository.searchArchivedNotes(text)
+                        previewingTagDeletion -> repository.observeArchived()
+                        else -> flowOf(emptyList())
+                    }
                 }
-            }
 
         private val trashedSearchSource: Flow<List<NoteWithItems>> =
-            queryText.flatMapLatest { text ->
-                if (text.isBlank()) {
-                    flowOf(emptyList())
-                } else {
-                    repository.searchTrashedNotes(text)
+            combine(queryText, _stickyDeleteTag) { text, stickyTag -> text to (stickyTag != null) }
+                .distinctUntilChanged()
+                .flatMapLatest { (text, previewingTagDeletion) ->
+                    when {
+                        text.isNotBlank() -> repository.searchTrashedNotes(text)
+                        previewingTagDeletion -> repository.observeTrashed()
+                        else -> flowOf(emptyList())
+                    }
                 }
-            }
 
         private val allActiveNotes: Flow<List<NoteWithItems>> = repository.observeActive()
 
@@ -119,11 +129,20 @@ class HomeViewModel
                 archivedSearchSource = archivedSearchSource,
                 trashedSearchSource = trashedSearchSource,
                 availableTagNames = repository.observeActiveTagSuggestions(),
+                includeExtendedWithoutQuery = _stickyDeleteTag.map { it != null }.distinctUntilChanged(),
             ).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeState())
 
         /** Ids the list should scroll to once (the first of them in display order); cleared by [onScrollHandled]. */
         private val _scrollToNoteIds = MutableStateFlow<Set<Long>>(emptySet())
         val scrollToNoteIds: StateFlow<Set<Long>> = _scrollToNoteIds
+
+        val tagNoteCounts: StateFlow<Map<String, Int>> =
+            repository
+                .observeTagNoteCounts()
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+        private val _tagsChipScrollRequest = MutableStateFlow(0)
+        val tagsChipScrollRequest: StateFlow<Int> = _tagsChipScrollRequest.asStateFlow()
 
         fun onScrollHandled() {
             _scrollToNoteIds.value = emptySet()
@@ -136,6 +155,13 @@ class HomeViewModel
                     pendingNoteSelection.ids.value = null
                     selectedIds.value = ids.toPersistentSet()
                     _scrollToNoteIds.value = ids
+                }
+            }
+            viewModelScope.launch {
+                pendingTagDeletion.tagName.collect { tag ->
+                    if (tag.isNullOrBlank()) return@collect
+                    pendingTagDeletion.tagName.value = null
+                    showNotesForTagDeletion(tag)
                 }
             }
             viewModelScope.launch {
@@ -159,6 +185,48 @@ class HomeViewModel
 
         fun setFilter(value: NotesFilter) {
             filter.value = value
+        }
+
+        fun showNotesForTagDeletion(tagName: String) {
+            val trimmed = tagName.trim()
+            if (trimmed.isBlank()) return
+            filter.value = NotesFilter(tags = persistentSetOf(trimmed))
+            _stickyDeleteTag.value = trimmed
+            _tagsChipScrollRequest.value += 1
+        }
+
+        fun cancelStickyDeleteTag(tagName: String? = null) {
+            val targetTag = tagName ?: _stickyDeleteTag.value
+            if (tagName == null || _stickyDeleteTag.value.equals(tagName, ignoreCase = true)) {
+                _stickyDeleteTag.value = null
+            }
+            if (targetTag != null) {
+                val nextTags =
+                    filter.value.tags
+                        .filterNot { selectedTag -> selectedTag.equals(targetTag, ignoreCase = true) }
+                        .toPersistentSet()
+                if (nextTags != filter.value.tags) {
+                    filter.value = filter.value.copy(tags = nextTags)
+                }
+            }
+        }
+
+        fun deleteTagPermanently(tagName: String) {
+            val trimmed = tagName.trim()
+            if (trimmed.isBlank()) return
+            if (_stickyDeleteTag.value.equals(trimmed, ignoreCase = true)) {
+                _stickyDeleteTag.value = null
+            }
+            viewModelScope.launch {
+                val deletedName = repository.tagRepository?.deleteTag(trimmed) ?: trimmed
+                val nextTags =
+                    filter.value.tags
+                        .filterNot { selectedTag -> selectedTag.equals(deletedName, ignoreCase = true) }
+                        .toPersistentSet()
+                if (nextTags != filter.value.tags) {
+                    filter.value = filter.value.copy(tags = nextTags)
+                }
+            }
         }
 
         fun setQuery(value: String) {

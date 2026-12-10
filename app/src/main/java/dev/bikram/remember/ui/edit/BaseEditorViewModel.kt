@@ -21,6 +21,7 @@ import dev.bikram.remember.data.getActiveReminders
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.data.tagNamesUsingStoredSpellings
+import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.di.SettingsDependenciesEntryPoint
 import dev.bikram.remember.ui.common.HeroFraming
 import dev.bikram.remember.ui.nav.Routes
@@ -50,6 +51,7 @@ abstract class BaseEditorViewModel(
     protected val appMediaStorage: AppMediaStorage?,
     savedStateHandle: SavedStateHandle,
     private val defaultNotePrefs: DefaultNotePrefs? = null,
+    private val pendingTagDeletion: PendingTagDeletion? = null,
 ) : ViewModel() {
     protected val noteId: Long? =
         savedStateHandle
@@ -129,6 +131,11 @@ abstract class BaseEditorViewModel(
         repository
             .observeStoredTagNames()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tagNoteCounts: StateFlow<Map<String, Int>> =
+        repository
+            .observeTagNoteCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
         viewModelScope.launch {
@@ -523,6 +530,27 @@ abstract class BaseEditorViewModel(
                 markDirty()
             }
         }
+    }
+
+    fun deleteExistingTag(tagName: String) {
+        val trimmedName = tagName.trim()
+        if (trimmedName.isBlank()) return
+        viewModelScope.launch {
+            val deletedName = repository.tagRepository?.deleteTag(trimmedName)
+            val nameToRemove = deletedName ?: trimmedName
+            val updatedTags =
+                _tags.value.filterNot { existingTag ->
+                    existingTag.equals(nameToRemove, ignoreCase = true)
+                }
+            if (_tags.value != updatedTags) {
+                _tags.value = updatedTags
+                markDirty()
+            }
+        }
+    }
+
+    fun requestShowNotesForTag(tagName: String) {
+        pendingTagDeletion?.offer(tagName)
     }
 
     fun addAttachment(

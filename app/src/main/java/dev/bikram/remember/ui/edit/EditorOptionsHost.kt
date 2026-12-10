@@ -109,6 +109,7 @@ fun EditorOptionSheets(
     currentPictureHeroFraming: String?,
     readOnly: Boolean,
     activeTagSuggestions: List<String>,
+    tagNoteCounts: Map<String, Int> = emptyMap(),
     attachments: List<NoteAttachmentEntity>,
     currentReminders: List<NoteReminder>,
     currentUncheckAllOnDone: Boolean = false,
@@ -122,6 +123,8 @@ fun EditorOptionSheets(
     onActionsChange: (List<NoteAction>) -> Unit,
     onTagsWithColorsChange: (List<String>, Map<String, String>) -> Unit,
     onEditExistingTag: (String, String, String?, Boolean) -> Unit,
+    onDeleteExistingTag: (String) -> Unit,
+    onShowNotesForTag: ((String) -> Unit)? = null,
     onAddAttachment: (Uri, String, String?) -> Unit,
     onRemoveAttachment: (Long) -> Unit,
     onHeroCommitted: (String, HeroFraming) -> Unit,
@@ -193,8 +196,11 @@ fun EditorOptionSheets(
         TagEditorSheet(
             initial = currentTags,
             availableTags = activeTagSuggestions,
+            tagNoteCounts = tagNoteCounts,
             onConfirm = onTagsWithColorsChange,
             onEditExistingTag = onEditExistingTag,
+            onDeleteExistingTag = onDeleteExistingTag,
+            onShowNotesForTag = onShowNotesForTag,
             onDismiss = onDismissTags,
         )
     }

@@ -163,6 +163,11 @@ class ShareCaptureViewModel internal constructor(
             .observeActiveTagSuggestions()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val tagNoteCounts: StateFlow<Map<String, Int>> =
+        noteRepository
+            .observeTagNoteCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     private val eventChannel = Channel<ShareCaptureUiEvent>(Channel.BUFFERED)
     internal val events: Flow<ShareCaptureUiEvent> = eventChannel.receiveAsFlow()
 
@@ -326,6 +331,21 @@ class ShareCaptureViewModel internal constructor(
                     .map { tagName ->
                         if (tagName.equals(result.oldName, ignoreCase = true)) result.newName else tagName
                     }.distinctBy(::normalizeTagName)
+            _tags.value = updated
+            savedStateHandle[KEY_TAGS] = ArrayList(updated)
+        }
+    }
+
+    fun deleteExistingTag(tagName: String) {
+        val trimmedName = tagName.trim()
+        if (trimmedName.isBlank()) return
+        viewModelScope.launch {
+            val deletedName = noteRepository.tagRepository?.deleteTag(trimmedName)
+            val nameToRemove = deletedName ?: trimmedName
+            val updated =
+                _tags.value.filterNot { existingTag ->
+                    existingTag.equals(nameToRemove, ignoreCase = true)
+                }
             _tags.value = updated
             savedStateHandle[KEY_TAGS] = ArrayList(updated)
         }

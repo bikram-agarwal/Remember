@@ -19,6 +19,11 @@ data class NoteTagLink(
     val sortOrder: Int,
 )
 
+data class TagNoteCountRow(
+    val normalizedName: String,
+    val noteCount: Int,
+)
+
 data class NoteWithItems(
     @androidx.room.Embedded val note: NoteEntity,
     @androidx.room.Relation(parentColumn = "id", entityColumn = "noteId")
@@ -309,6 +314,16 @@ interface TagDao {
     @Query("SELECT noteId FROM note_tags WHERE tagId = :tagId")
     suspend fun noteIdsForTag(tagId: Long): List<Long>
 
+    @Query(
+        """
+        SELECT tags.normalizedName AS normalizedName, COUNT(DISTINCT note_tags.noteId) AS noteCount
+        FROM tags
+        LEFT JOIN note_tags ON tags.id = note_tags.tagId
+        GROUP BY tags.id
+        """,
+    )
+    fun observeTagNoteCounts(): Flow<List<TagNoteCountRow>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertTag(tag: TagEntity): Long
 
@@ -317,6 +332,12 @@ interface TagDao {
 
     @Query("DELETE FROM note_tags WHERE noteId = :noteId")
     suspend fun deleteAssignmentsForNote(noteId: Long)
+
+    @Query("DELETE FROM note_tags WHERE tagId = :tagId")
+    suspend fun deleteAssignmentsForTag(tagId: Long)
+
+    @Query("DELETE FROM tags WHERE id = :tagId")
+    suspend fun deleteTagById(tagId: Long)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAssignments(assignments: List<NoteTagCrossRef>)

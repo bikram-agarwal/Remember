@@ -4,11 +4,14 @@ import android.annotation.SuppressLint
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -44,6 +48,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -77,6 +82,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -94,13 +100,16 @@ import dev.bikram.remember.data.NoteSwipeAction
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.NotesFilter
 import dev.bikram.remember.data.ViewOptions
+import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.bulkActionSnackbarMessage
 import dev.bikram.remember.ui.common.noteMosaicColumnCount
 import dev.bikram.remember.ui.common.rememberNotificationsAllowed
+import dev.bikram.remember.ui.components.DeleteTagConfirmDialog
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.NoteCardUiModel
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
+import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.SwipeableRememberNoteCard
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.components.rememberSelectionActionBarListClearance
@@ -116,6 +125,7 @@ import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
+import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 
@@ -183,6 +193,10 @@ fun HomeRoute(
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
     val scrollToNoteIds by vm.scrollToNoteIds.collectAsStateWithLifecycle()
+    val tagNoteCounts by vm.tagNoteCounts.collectAsStateWithLifecycle()
+    val stickyDeleteTag by vm.stickyDeleteTag.collectAsStateWithLifecycle()
+    val tagsChipScrollRequest by vm.tagsChipScrollRequest.collectAsStateWithLifecycle()
+    var pendingDeleteTag by rememberSaveable { mutableStateOf<String?>(null) }
     val interaction by interactionPrefs.state.collectAsStateWithLifecycle(
         initialValue = InteractionState(),
     )
@@ -231,6 +245,11 @@ fun HomeRoute(
         onArchiveSelected = vm::archiveSelected,
         onTrashSelected = vm::trashSelected,
         onApplyTagsToSelection = vm::applyTagsToSelection,
+        onRequestDeleteTag = { tagName -> pendingDeleteTag = tagName },
+        stickyDeleteTag = stickyDeleteTag,
+        onCancelStickyDeleteTag = { vm.cancelStickyDeleteTag() },
+        onConfirmStickyDeleteTag = { tagName -> vm.deleteTagPermanently(tagName) },
+        tagsChipScrollRequest = tagsChipScrollRequest,
         closeRevealRequest = closeRevealRequest,
         onCreateNote = onCreateNote,
         onCreateList = onCreateList,
@@ -241,6 +260,21 @@ fun HomeRoute(
         scrollToNoteIds = scrollToNoteIds,
         onScrollToNoteHandled = vm::onScrollHandled,
     )
+    pendingDeleteTag?.let { tagToDelete ->
+        DeleteTagConfirmDialog(
+            tagName = tagToDelete,
+            noteCount = tagNoteCounts[normalizeTagName(tagToDelete)] ?: 0,
+            onConfirmDelete = {
+                pendingDeleteTag = null
+                vm.deleteTagPermanently(tagToDelete)
+            },
+            onShowNotes = {
+                pendingDeleteTag = null
+                vm.showNotesForTagDeletion(tagToDelete)
+            },
+            onDismiss = { pendingDeleteTag = null },
+        )
+    }
 }
 
 @OptIn(
@@ -268,6 +302,11 @@ fun HomeScreen(
     onArchiveSelected: () -> Unit,
     onTrashSelected: () -> Unit,
     onApplyTagsToSelection: (Set<String>, Set<String>, Map<String, String>) -> Unit,
+    onRequestDeleteTag: (String) -> Unit = {},
+    stickyDeleteTag: String? = null,
+    onCancelStickyDeleteTag: () -> Unit = {},
+    onConfirmStickyDeleteTag: (String) -> Unit = {},
+    tagsChipScrollRequest: Int = 0,
     closeRevealRequest: Int,
     onCreateNote: () -> Unit,
     onCreateList: () -> Unit,
@@ -659,12 +698,14 @@ fun HomeScreen(
                 onCreateList = onCreateList,
                 onFilterChange = onFilterChange,
                 onViewOptionsChange = onViewOptionsChange,
+                onRequestDeleteTag = onRequestDeleteTag,
             )
         val homeListSectionState =
             HomeListSectionState(
                 filterControlScrollState = filterControlScrollState,
                 expandedFilterDropdown = expandedFilterDropdown,
                 onExpandedFilterDropdownChange = { dropdown -> expandedFilterDropdown = dropdown },
+                tagsChipScrollRequest = tagsChipScrollRequest,
                 collapsedSectionKeys = collapsedSectionKeys,
                 onCollapsedSectionKeysChange = { newKeys -> collapsedSectionKeys = newKeys },
                 archiveSectionExpanded = archiveSectionExpanded,
@@ -869,6 +910,17 @@ fun HomeScreen(
                     }
                 }
             }
+
+            StickyDeleteTagSnackbar(
+                tagName = stickyDeleteTag,
+                onCancel = onCancelStickyDeleteTag,
+                onDelete = { tagName -> onConfirmStickyDeleteTag(tagName) },
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 80.dp),
+            )
         }
     }
 
@@ -917,12 +969,14 @@ private class HomeListActions(
     val onCreateList: () -> Unit,
     val onFilterChange: (NotesFilter) -> Unit,
     val onViewOptionsChange: (ViewOptions) -> Unit,
+    val onRequestDeleteTag: (String) -> Unit,
 )
 
 private class HomeListSectionState(
     val filterControlScrollState: ScrollState,
     val expandedFilterDropdown: ActiveFilterDropdown?,
     val onExpandedFilterDropdownChange: (ActiveFilterDropdown?) -> Unit,
+    val tagsChipScrollRequest: Int,
     val collapsedSectionKeys: Set<String>,
     val onCollapsedSectionKeysChange: (Set<String>) -> Unit,
     val archiveSectionExpanded: Boolean,
@@ -1054,6 +1108,8 @@ private fun LazyStaggeredGridScope.mosaicListContent(
                 scrollState = sectionState.filterControlScrollState,
                 expandedDropdown = sectionState.expandedFilterDropdown,
                 onExpandedDropdownChange = sectionState.onExpandedFilterDropdownChange,
+                onTagLongClick = actions.onRequestDeleteTag,
+                scrollToTagsChipRequest = sectionState.tagsChipScrollRequest,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1270,6 +1326,8 @@ private fun LazyListScope.linearListContent(
                 scrollState = sectionState.filterControlScrollState,
                 expandedDropdown = sectionState.expandedFilterDropdown,
                 onExpandedDropdownChange = sectionState.onExpandedFilterDropdownChange,
+                onTagLongClick = actions.onRequestDeleteTag,
+                scrollToTagsChipRequest = sectionState.tagsChipScrollRequest,
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -1449,6 +1507,62 @@ private fun LazyListScope.linearListContent(
                         ),
                 )
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun StickyDeleteTagSnackbar(
+    tagName: String?,
+    onCancel: () -> Unit,
+    onDelete: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var displayedTag by rememberSaveable { mutableStateOf(tagName) }
+    if (tagName != null) {
+        displayedTag = tagName
+    }
+    val fadeInSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
+    val fadeOutSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec<Float>())
+    val slideInSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>())
+    val slideOutSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastSpatialSpec<IntOffset>())
+
+    AnimatedVisibility(
+        visible = tagName != null,
+        enter = fadeIn(animationSpec = fadeInSpec) + slideInVertically(animationSpec = slideInSpec) { it / 2 },
+        exit = fadeOut(animationSpec = fadeOutSpec) + slideOutVertically(animationSpec = slideOutSpec) { it / 2 },
+        modifier = modifier,
+    ) {
+        val activeTag = displayedTag ?: return@AnimatedVisibility
+        Snackbar(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            action = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    RememberTextButton(onClick = onCancel) {
+                        Text(
+                            text = stringResource(R.string.common_cancel),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    RememberTextButton(onClick = { onDelete(activeTag) }) {
+                        Text(
+                            text = stringResource(R.string.tag_editor_delete_action),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            },
+        ) {
+            Text(
+                text = stringResource(R.string.tag_delete_snackbar_message, activeTag),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
