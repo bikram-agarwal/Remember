@@ -68,9 +68,25 @@ internal class NoteReminderCoordinator(
 
     suspend fun refreshActiveReminderNotifications() {
         val schedulerNonNull = scheduler ?: return
+        val now = clock()
+        val restoreMissingOverdue = schedulerNonNull.keepReminderNotificationsUntilDone()
         val reminders = noteDao.activeRemindersUntil(Long.MAX_VALUE)
         reminders.forEach { noteWithItems ->
-            schedulerNonNull.refreshNotificationIfActive(noteWithItems.note, noteWithItems.items)
+            if (schedulerNonNull.isNotificationActive(noteWithItems.note.id)) {
+                schedulerNonNull.refreshNotificationIfActive(noteWithItems.note, noteWithItems.items)
+            } else if (restoreMissingOverdue) {
+                schedulerNonNull.restoreMissingOverdueNotification(noteWithItems.note, noteWithItems.items, now)
+            }
+        }
+    }
+
+    suspend fun reconcileMissingOverdueReminderNotifications() {
+        val schedulerNonNull = scheduler ?: return
+        if (!schedulerNonNull.keepReminderNotificationsUntilDone()) return
+        val now = clock()
+        val dueReminders = noteDao.activeRemindersUntil(now - ReminderScheduler.OVERDUE_RESTORE_GRACE_MILLIS)
+        dueReminders.forEach { noteWithItems ->
+            schedulerNonNull.restoreMissingOverdueNotification(noteWithItems.note, noteWithItems.items, now)
         }
     }
 

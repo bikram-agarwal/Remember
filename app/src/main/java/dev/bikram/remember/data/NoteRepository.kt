@@ -687,6 +687,8 @@ class NoteRepository(
 
     suspend fun refreshActiveReminderNotifications() = reminderCoordinator.refreshActiveReminderNotifications()
 
+    suspend fun reconcileMissingOverdueReminderNotifications() = reminderCoordinator.reconcileMissingOverdueReminderNotifications()
+
     @Suppress("ktlint:standard:function-expression-body")
     suspend fun activeReminderNotes(): List<NoteWithItems> {
         return noteDao.activeRemindersUntil(Long.MAX_VALUE)

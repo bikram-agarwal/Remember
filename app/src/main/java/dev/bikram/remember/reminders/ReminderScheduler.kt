@@ -43,7 +43,7 @@ class ReminderScheduler(
     ) {
         if (whenMillis <= System.currentTimeMillis()) return
         val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-        val pi = pendingIntent(noteId, reminderIndex)
+        val pi = pendingIntent(noteId, reminderIndex, scheduledAt = whenMillis)
         scheduleWithExactAlarmFallback(
             canScheduleExactAlarms = am.canScheduleExactAlarms(),
             scheduleExact = {
@@ -224,6 +224,28 @@ class ReminderScheduler(
         notificationManager.cancel(pendingRequestCodeForNote(noteId))
         cancelReminderSlotNotifications(context, noteId)
         ManualPinnedNotificationStore.setPinned(context, noteId, pinned = false)
+    }
+
+    fun restoreMissingOverdueNotification(
+        note: NoteEntity,
+        items: List<ChecklistItemEntity>,
+        now: Long,
+    ) {
+        val reminderIndex = latestDueReminderIndex(note, now - OVERDUE_RESTORE_GRACE_MILLIS) ?: return
+        if (isNotificationActive(note.id)) return
+        ReminderReceiver.showNotification(
+            context = context,
+            note = note,
+            items = items,
+            reminderIndex = reminderIndex,
+            keepUntilDone = true,
+            onlyAlertOnce = true,
+            silent = true,
+        )
+        DiagnosticLog.record(
+            context,
+            "Restored missing overdue notification for noteId=${note.id} reminderIndex=$reminderIndex",
+        )
     }
 
     suspend fun refreshNotificationIfActive(
@@ -441,12 +463,16 @@ class ReminderScheduler(
     private fun pendingIntent(
         noteId: Long,
         reminderIndex: Int,
+        scheduledAt: Long? = null,
     ): PendingIntent {
         val intent =
             Intent(context, ReminderReceiver::class.java).apply {
                 action = ACTION_FIRE_REMINDER
                 putExtra(EXTRA_NOTE_ID, noteId)
                 putExtra(EXTRA_REMINDER_INDEX, reminderIndex)
+                if (scheduledAt != null) {
+                    putExtra(EXTRA_SCHEDULED_AT, scheduledAt)
+                }
             }
         return PendingIntent.getBroadcast(
             context,
@@ -465,6 +491,8 @@ class ReminderScheduler(
         const val ACTION_FIRE_REMINDER = "dev.bikram.remember.reminders.FIRE"
         const val EXTRA_NOTE_ID = "note_id"
         const val EXTRA_REMINDER_INDEX = "reminder_index"
+        const val EXTRA_SCHEDULED_AT = "scheduled_at"
+        const val OVERDUE_RESTORE_GRACE_MILLIS = 60_000L
         const val ACTION_REPEAT_CRITICAL = "dev.bikram.remember.reminders.REPEAT_CRITICAL"
         const val ACTION_STOP_CRITICAL_RING = "dev.bikram.remember.reminders.STOP_CRITICAL_RING"
 

@@ -64,15 +64,43 @@ class ReminderReceiver : BroadcastReceiver() {
         val noteId = intent.getLongExtra(ReminderScheduler.EXTRA_NOTE_ID, -1L)
         if (noteId <= 0L) return
         val reminderIndex = intent.getIntExtra(ReminderScheduler.EXTRA_REMINDER_INDEX, 0)
+        val scheduledAt = intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, -1L).takeIf { it > 0L }
 
         val pendingResult = goAsync()
 
         applicationScope.launch {
             try {
-                val noteWithItems = noteRepository.get(noteId) ?: return@launch
+                val noteWithItems = noteRepository.get(noteId)
+                if (noteWithItems == null) {
+                    DiagnosticLog.record(context, "Reminder alarm skipped: noteId=$noteId not found")
+                    return@launch
+                }
                 val note = noteWithItems.note
                 val now = System.currentTimeMillis()
-                if (!isReminderDeliveryCurrent(note, reminderIndex, now)) return@launch
+                val reminder = note.getActiveReminders().getOrNull(reminderIndex)
+                when (evaluateReminderDelivery(note, reminderIndex, now, scheduledAt)) {
+                    ReminderDeliveryDecision.SKIP -> {
+                        val deltaMillis = reminder?.let { it.reminderAt - now }
+                        DiagnosticLog.record(
+                            context,
+                            "Reminder alarm skipped for noteId=$noteId reminderIndex=$reminderIndex " +
+                                "deltaMs=$deltaMillis scheduledAt=$scheduledAt currentAt=${reminder?.reminderAt}",
+                        )
+                        return@launch
+                    }
+                    ReminderDeliveryDecision.RESCHEDULE -> {
+                        if (reminder != null) {
+                            reminderScheduler.schedule(note.id, reminderIndex, reminder.reminderAt, note.importance)
+                            DiagnosticLog.record(
+                                context,
+                                "Reminder alarm arrived early for noteId=$noteId reminderIndex=$reminderIndex " +
+                                    "deltaMs=${reminder.reminderAt - now}; rescheduled",
+                            )
+                        }
+                        return@launch
+                    }
+                    ReminderDeliveryDecision.DELIVER -> Unit
+                }
 
                 val prefs = reminderPrefs.snapshot()
                 showNotification(
@@ -83,7 +111,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     keepUntilDone = prefs.keepReminderNotificationsUntilDone,
                     ringCritical = prefs.criticalRingDuration.ringsLikeAlarm,
                 )
-                if (needsCriticalRepeat(note, now)) {
+                val effectiveNow = reminder?.let { maxOf(now, it.reminderAt) } ?: now
+                if (needsCriticalRepeat(note, effectiveNow)) {
                     reminderScheduler.ensureCriticalRepeat(now)
                     prefs.criticalRingDuration.ringMillis?.let { ringMillis ->
                         reminderScheduler.scheduleCriticalRingStop(now + ringMillis)
@@ -822,12 +851,32 @@ internal fun ringsContinuously(
     onlyAlertOnce: Boolean,
 ): Boolean = ringCritical && importance == Importance.CRITICAL && !silent && !onlyAlertOnce
 
-internal fun isReminderDeliveryCurrent(
+internal const val EARLY_DELIVERY_TOLERANCE_MILLIS = 5_000L
+
+internal enum class ReminderDeliveryDecision {
+    DELIVER,
+    RESCHEDULE,
+    SKIP,
+}
+
+internal fun evaluateReminderDelivery(
     note: NoteEntity,
     reminderIndex: Int,
     now: Long,
-): Boolean {
-    if (note.trashed || note.archived || note.completedAt != null) return false
-    val reminder = note.getActiveReminders().getOrNull(reminderIndex) ?: return false
-    return reminder.reminderAt <= now
+    scheduledAt: Long? = null,
+): ReminderDeliveryDecision {
+    if (note.trashed || note.archived || note.completedAt != null) return ReminderDeliveryDecision.SKIP
+    val reminder = note.getActiveReminders().getOrNull(reminderIndex) ?: return ReminderDeliveryDecision.SKIP
+    val hasScheduledAt = scheduledAt != null && scheduledAt > 0L
+    if (hasScheduledAt && reminder.reminderAt != scheduledAt) {
+        return ReminderDeliveryDecision.SKIP
+    }
+    if (reminder.reminderAt <= now + EARLY_DELIVERY_TOLERANCE_MILLIS) {
+        return ReminderDeliveryDecision.DELIVER
+    }
+    return if (hasScheduledAt) {
+        ReminderDeliveryDecision.RESCHEDULE
+    } else {
+        ReminderDeliveryDecision.SKIP
+    }
 }
