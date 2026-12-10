@@ -2889,6 +2889,12 @@ internal val bundledMaterialSymbolIconCategories: List<IconCategory> =
                         label = "Kde",
                     ),
                     IconChoice(
+                        key = "${ICON_DRAWABLE_PREFIX}ic_brand_kroger",
+                        symbolName = null,
+                        drawableRes = R.drawable.ic_brand_kroger,
+                        label = "Kroger",
+                    ),
+                    IconChoice(
                         key = "${ICON_DRAWABLE_PREFIX}ic_stat_lastpass",
                         symbolName = null,
                         drawableRes = R.drawable.ic_stat_lastpass,

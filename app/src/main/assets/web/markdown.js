@@ -20,15 +20,20 @@
       .replace(/"/g, "&quot;");
   }
 
-  // "2026-12-05" -> the browser's short local date, or null when it isn't a real date.
+  // "2026-12-05" -> local numeric date with a 4-digit year (matching the phone's chips), or null when invalid.
   function formatDateChip(iso) {
     const [year, month, day] = iso.split("-").map(Number);
     const date = new Date(year, month - 1, day);
     if (Number.isNaN(date.getTime())) return null;
-    return date.toLocaleDateString(undefined, { dateStyle: "short" });
+    return date.toLocaleDateString(undefined, { year: "numeric", month: "numeric", day: "numeric" });
   }
 
   const dateOf = (span) => span.url.trim().slice(S.DATE_SCHEME.length);
+
+  function renderDateChip(span, inner) {
+    const label = formatDateChip(dateOf(span));
+    return `<span class="date-chip"><span class="sym outlined" aria-hidden="true">calendar_month</span>${label ? escapeHtml(label) : inner}</span>`;
+  }
 
   // Returns a safe href for a link target, or null when it must not become a link.
   // Like the phone, a scheme-less target gets https://; anything else (javascript:, data:, ...) is dropped.
@@ -58,7 +63,7 @@
           case "Strikethrough":
             return `<del>${inner}</del>`;
           case "Date":
-            return `<span class="date-chip">${formatDateChip(dateOf(span)) || inner}</span>`;
+            return renderDateChip(span, inner);
           default: {
             // Link
             const href = safeHref(span.url);
@@ -210,5 +215,101 @@
     return snippet.length > maxChars ? `${snippet.slice(0, maxChars).trimEnd()}…` : snippet;
   }
 
-  window.RememberMarkdown = { render, plainSnippet, toggleTaskLine };
+  function takeText(raw, budget) {
+    if (budget.truncated || !raw) return "";
+    if (raw.length <= budget.remaining) {
+      budget.remaining -= raw.length;
+      return escapeHtml(raw);
+    }
+    const part = raw.slice(0, budget.remaining).trimEnd();
+    budget.remaining = 0;
+    budget.truncated = true;
+    return escapeHtml(part);
+  }
+
+  function renderSnippetInline(text, budget) {
+    if (budget.truncated) return "";
+    const spans = S.parseInline(text);
+    if (!spans.length) return takeText(text, budget);
+    return S.renderInline(text, spans, {
+      text: (raw) => takeText(raw, budget),
+      code: (_span, content) => {
+        const part = takeText(content, budget);
+        return part ? `<code>${part}</code>` : "";
+      },
+      wrap: (span, inner) => {
+        if (!inner) return "";
+        switch (span.kind) {
+          case "Bold":
+            return `<strong>${inner}</strong>`;
+          case "Italic":
+            return `<em>${inner}</em>`;
+          case "BoldItalic":
+            return `<strong><em>${inner}</em></strong>`;
+          case "Underline":
+            return `<u>${inner}</u>`;
+          case "Strikethrough":
+            return `<del>${inner}</del>`;
+          case "Date":
+            return renderDateChip(span, inner);
+          default:
+            // Links stay non-interactive on cards so clicking the card opens the viewer cleanly.
+            return inner;
+        }
+      },
+    });
+  }
+
+  // Safe HTML preview for note cards: mirrors the phone's card preview (compact block layout with inline formatting and date chips).
+  function cardSnippet(source, maxChars = 320) {
+    const text = normalize(source);
+    const out = [];
+    const budget = { remaining: maxChars, truncated: false };
+    for (const line of S.parseLines(text)) {
+      if (budget.truncated) break;
+      const raw = text.slice(line.start, line.end);
+      const content = text.slice(line.contentStart, line.end);
+      if (line.kind === "CodeFence") continue;
+      if (line.kind === "Rule" || !raw.trim()) {
+        if (out.length && out[out.length - 1] !== "") {
+          if (budget.remaining > 0) {
+            budget.remaining -= 1;
+            out.push("");
+          } else {
+            budget.truncated = true;
+          }
+        }
+        continue;
+      }
+      if (out.length > 0) {
+        if (budget.remaining <= 0) {
+          budget.truncated = true;
+          break;
+        }
+        budget.remaining -= 1;
+      }
+      if (line.kind === "Code") {
+        out.push(takeText(raw, budget));
+      } else if (line.kind === "Heading" || line.kind === "Quote") {
+        out.push(renderSnippetInline(content, budget));
+      } else if (line.kind === "Checklist") {
+        const prefix = takeText(line.checked ? "☑ " : "☐ ", budget);
+        const body = renderSnippetInline(content, budget);
+        out.push(line.checked && body ? `${prefix}<del>${body}</del>` : `${prefix}${body}`);
+      } else if (line.kind === "Bullet") {
+        const prefix = takeText("• ", budget);
+        out.push(`${prefix}${renderSnippetInline(content, budget)}`);
+      } else if (line.kind === "Numbered") {
+        const prefix = takeText(`${line.number}. `, budget);
+        out.push(`${prefix}${renderSnippetInline(content, budget)}`);
+      } else {
+        out.push(renderSnippetInline(raw, budget));
+      }
+    }
+    while (out.length && out[out.length - 1] === "") out.pop();
+    const snippet = out.join("\n").replace(/^\s+/, "").replace(/\s+$/, "");
+    return budget.truncated && snippet ? `${snippet}…` : snippet;
+  }
+
+  window.RememberMarkdown = { render, cardSnippet, plainSnippet, toggleTaskLine };
 })();

@@ -1716,7 +1716,9 @@
       if (items.length > 8) listEl.appendChild(node("div", "badge", `+${items.length - 8} more items`));
       if (items.length > 0) content.appendChild(listEl);
     } else if ((note.body || "").trim()) {
-      content.appendChild(node("div", "note-body-snippet", MD.plainSnippet(note.body, 320)));
+      const snippet = node("div", "note-body-snippet");
+      snippet.innerHTML = MD.cardSnippet(note.body, 320);
+      content.appendChild(snippet);
     } else {
       // Like the phone: a dim "Empty note" in the body's place, so the chips never sit right under the title.
       content.appendChild(node("div", "note-body-snippet card-empty", "Empty note"));
@@ -4727,7 +4729,7 @@
 
   function insertDateChip(iso) {
     const [year, month, day] = iso.split("-").map(Number);
-    const label = new Date(year, month - 1, day).toLocaleDateString(undefined, { dateStyle: "short" });
+    const label = new Date(year, month - 1, day).toLocaleDateString(undefined, { year: "numeric", month: "numeric", day: "numeric" });
     writeFormatted(MDFormat.apply("date", editorTextState(), { iso, label }));
   }
 
