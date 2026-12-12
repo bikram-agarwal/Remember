@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,14 +16,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,14 +39,18 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.bikram.remember.R
+import dev.bikram.remember.backup.BackupKeyStore
 import dev.bikram.remember.backup.RememberBackupWork
 import dev.bikram.remember.data.BackupIo
 import dev.bikram.remember.data.BackupPreferencesState
 import dev.bikram.remember.data.BackupPrefs
+import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.ResponsiveActionLayout
 import dev.bikram.remember.ui.common.responsiveActionLayout
 import dev.bikram.remember.ui.components.RememberActionLabel
+import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
@@ -57,10 +70,12 @@ import kotlinx.coroutines.withContext
  * cloud folder pick, import-merge, import-replace) are exposed as plain callbacks so
  * this composable does not need to know about the underlying ActivityResult plumbing.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun BackupSection(
     backupState: BackupPreferencesState,
     backupPrefs: BackupPrefs,
+    backupKeyStore: BackupKeyStore,
     backupIo: BackupIo,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
@@ -115,12 +130,25 @@ internal fun BackupSection(
     }
     val localFolderLabel = resolvedLocalFolderLabel
     val cloudFolderLabel = resolvedCloudFolderLabel
-    val exportFolderReady =
-        backupState.exportFolderUri.isNotBlank() ||
-            backupState.cloudExportFolderUri.isNotBlank()
+    val hasLocalFolder = backupState.exportFolderUri.isNotBlank()
+    val hasCloudFolder = backupState.cloudExportFolderUri.isNotBlank()
+    val exportFolderReady = hasLocalFolder || hasCloudFolder
     val includeMediaSwitchEnabled = exportFolderReady || backupState.includeMediaInBackup
     val autoExportSwitchEnabled = exportFolderReady || backupState.autoExportOnChange
     val scheduledExportSwitchEnabled = exportFolderReady || backupState.scheduledExportEnabled
+    val encryptBackupsSwitchEnabled = exportFolderReady || backupState.backupEncryptionEnabled
+
+    var showSetupDialog by remember { mutableStateOf(false) }
+    var setupBusy by remember { mutableStateOf(false) }
+    var setupError by remember { mutableStateOf<String?>(null) }
+    var pendingDisableDestinationCloud by remember { mutableStateOf<Boolean?>(null) }
+    var showDisableAllDialog by remember { mutableStateOf(false) }
+    var disableAllBusy by remember { mutableStateOf(false) }
+    var disableAllError by remember { mutableStateOf<String?>(null) }
+    var showChangePasswordDialog by remember { mutableStateOf(false) }
+    var changePasswordStep by remember { mutableIntStateOf(1) }
+    var changePasswordBusy by remember { mutableStateOf(false) }
+    var changePasswordError by remember { mutableStateOf<String?>(null) }
 
     GroupedListColumn {
         GroupedListItem(position = GroupPosition.FIRST) {
@@ -133,6 +161,9 @@ internal fun BackupSection(
                     if (backupState.exportFolderUri.isNotBlank()) {
                         scope.launch {
                             backupPrefs.setExportFolderUri("")
+                            if (backupState.encryptLocalBackups) {
+                                backupPrefs.setEncryptLocalBackups(false)
+                            }
                             RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
                             snackbarHostState.showSnackbar(
                                 message = resources.getString(R.string.settings_local_backup_folder_cleared),
@@ -153,6 +184,9 @@ internal fun BackupSection(
                     if (backupState.cloudExportFolderUri.isNotBlank()) {
                         scope.launch {
                             backupPrefs.setCloudExportFolderUri("")
+                            if (backupState.encryptCloudBackups) {
+                                backupPrefs.setEncryptCloudBackups(false)
+                            }
                             RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
                             snackbarHostState.showSnackbar(
                                 message = resources.getString(R.string.settings_cloud_backup_file_cleared),
@@ -246,6 +280,247 @@ internal fun BackupSection(
                 },
             )
         }
+        GroupedListItem(position = GroupPosition.MIDDLE) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                BackupFolderSettingsToggleItem(
+                    title = stringResource(R.string.settings_encrypt_backups),
+                    subtitle =
+                        if (backupState.backupEncryptionEnabled) {
+                            stringResource(R.string.settings_encrypt_backups_active_hint)
+                        } else {
+                            stringResource(R.string.settings_encrypt_backups_hint)
+                        },
+                    infoTooltipText =
+                        if (backupState.backupEncryptionEnabled) {
+                            stringResource(R.string.settings_encrypt_backups_tooltip)
+                        } else {
+                            null
+                        },
+                    infoContentDescription =
+                        if (backupState.backupEncryptionEnabled) {
+                            stringResource(R.string.settings_encrypt_backups_info_cd)
+                        } else {
+                            null
+                        },
+                    checked = backupState.backupEncryptionEnabled,
+                    switchEnabled = encryptBackupsSwitchEnabled,
+                    onDisabledInteraction = {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(
+                                message = resources.getString(R.string.settings_export_select_folder_first),
+                                duration = SnackbarDuration.Short,
+                            )
+                        }
+                    },
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            setupError = null
+                            showSetupDialog = true
+                        } else {
+                            disableAllError = null
+                            showDisableAllDialog = true
+                        }
+                    },
+                )
+                if (backupState.backupEncryptionEnabled) {
+                    BoxWithConstraints(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                    ) {
+                        val compactChips = maxWidth < 330.dp
+                        val chipTextStyle =
+                            if (compactChips) {
+                                MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp)
+                            } else {
+                                MaterialTheme.typography.labelMedium
+                            }
+                        val checkIconSize = if (compactChips) 14.dp else 16.dp
+                        val toggleChipSpacing = if (compactChips) 6.dp else 16.dp
+                        FlowRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            val cloudSelected = backupState.encryptCloudBackups && hasCloudFolder
+                            val localSelected = backupState.encryptLocalBackups && hasLocalFolder
+                            val cloudAvailable = hasCloudFolder || cloudSelected
+                            val localAvailable = hasLocalFolder || localSelected
+                            val unavailableChipColors =
+                                FilterChipDefaults.filterChipColors(
+                                    labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                )
+                            val unavailableChipBorder =
+                                FilterChipDefaults.filterChipBorder(
+                                    enabled = false,
+                                    selected = false,
+                                )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(toggleChipSpacing),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RememberFilterChip(
+                                    selected = cloudSelected,
+                                    colors =
+                                        if (cloudAvailable) {
+                                            FilterChipDefaults.filterChipColors()
+                                        } else {
+                                            unavailableChipColors
+                                        },
+                                    border =
+                                        if (cloudAvailable) {
+                                            FilterChipDefaults.filterChipBorder(enabled = true, selected = cloudSelected)
+                                        } else {
+                                            unavailableChipBorder
+                                        },
+                                    onClick = {
+                                        if (!hasCloudFolder) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    message =
+                                                        resources.getString(
+                                                            R.string.backup_encryption_select_cloud_folder_first,
+                                                        ),
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                            return@RememberFilterChip
+                                        }
+                                        if (cloudSelected) {
+                                            if (!localSelected) {
+                                                disableAllError = null
+                                                showDisableAllDialog = true
+                                            } else {
+                                                pendingDisableDestinationCloud = true
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                backupPrefs.setEncryptCloudBackups(true)
+                                                snackbarHostState.showSnackbar(
+                                                    message =
+                                                        resources.getString(
+                                                            R.string.backup_encryption_cloud_enabled_snackbar,
+                                                        ),
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    leadingIcon =
+                                        if (cloudSelected) {
+                                            {
+                                                RememberMaterialRoundedSymbol(
+                                                    name = "check",
+                                                    size = checkIconSize,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    label = {
+                                        Text(
+                                            text = stringResource(R.string.backup_encryption_chip_cloud),
+                                            style = chipTextStyle,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                                RememberFilterChip(
+                                    selected = localSelected,
+                                    colors =
+                                        if (localAvailable) {
+                                            FilterChipDefaults.filterChipColors()
+                                        } else {
+                                            unavailableChipColors
+                                        },
+                                    border =
+                                        if (localAvailable) {
+                                            FilterChipDefaults.filterChipBorder(enabled = true, selected = localSelected)
+                                        } else {
+                                            unavailableChipBorder
+                                        },
+                                    onClick = {
+                                        if (!hasLocalFolder) {
+                                            scope.launch {
+                                                snackbarHostState.showSnackbar(
+                                                    message =
+                                                        resources.getString(
+                                                            R.string.backup_encryption_select_local_folder_first,
+                                                        ),
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                            return@RememberFilterChip
+                                        }
+                                        if (localSelected) {
+                                            if (!cloudSelected) {
+                                                disableAllError = null
+                                                showDisableAllDialog = true
+                                            } else {
+                                                pendingDisableDestinationCloud = false
+                                            }
+                                        } else {
+                                            scope.launch {
+                                                backupPrefs.setEncryptLocalBackups(true)
+                                                snackbarHostState.showSnackbar(
+                                                    message =
+                                                        resources.getString(
+                                                            R.string.backup_encryption_local_enabled_snackbar,
+                                                        ),
+                                                    duration = SnackbarDuration.Short,
+                                                )
+                                            }
+                                        }
+                                    },
+                                    leadingIcon =
+                                        if (localSelected) {
+                                            {
+                                                RememberMaterialRoundedSymbol(
+                                                    name = "check",
+                                                    size = checkIconSize,
+                                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                )
+                                            }
+                                        } else {
+                                            null
+                                        },
+                                    label = {
+                                        Text(
+                                            text = stringResource(R.string.backup_encryption_chip_local),
+                                            style = chipTextStyle,
+                                            maxLines = 1,
+                                        )
+                                    },
+                                )
+                            }
+                            AssistChip(
+                                onClick = {
+                                    changePasswordStep = 1
+                                    changePasswordError = null
+                                    showChangePasswordDialog = true
+                                },
+                                shape = ButtonDefaults.outlinedShape,
+                                border =
+                                    AssistChipDefaults.assistChipBorder(
+                                        enabled = true,
+                                        borderColor = MaterialTheme.colorScheme.primary,
+                                    ),
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.backup_encryption_chip_change_password),
+                                        style = chipTextStyle,
+                                        maxLines = 1,
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         GroupedListItem(position = GroupPosition.LAST) {
             val backupHelpCd = stringResource(R.string.settings_backup_help_icon_cd)
             Column(
@@ -277,12 +552,7 @@ internal fun BackupSection(
                                 onClick = {
                                     if (exportFolderReady) {
                                         scope.launch {
-                                            val backupDestinations =
-                                                listOf(
-                                                    backupState.exportFolderUri,
-                                                    backupState.cloudExportFolderUri,
-                                                ).filter { it.isNotBlank() }
-                                            val exportOutcome = backupIo.exportToTreeFolders(backupDestinations)
+                                            val exportOutcome = backupIo.exportToConfiguredFolders()
                                             val message =
                                                 exportOutcome.fold(
                                                     onSuccess = { fileNames ->
@@ -328,12 +598,7 @@ internal fun BackupSection(
                                 onClick = {
                                     if (exportFolderReady) {
                                         scope.launch {
-                                            val backupDestinations =
-                                                listOf(
-                                                    backupState.exportFolderUri,
-                                                    backupState.cloudExportFolderUri,
-                                                ).filter { it.isNotBlank() }
-                                            val exportOutcome = backupIo.exportToTreeFolders(backupDestinations)
+                                            val exportOutcome = backupIo.exportToConfiguredFolders()
                                             val message =
                                                 exportOutcome.fold(
                                                     onSuccess = { fileNames ->
@@ -412,5 +677,137 @@ internal fun BackupSection(
                 }
             }
         }
+    }
+
+    if (showSetupDialog) {
+        BackupEncryptionSetupDialog(
+            hasCloudFolder = hasCloudFolder,
+            hasLocalFolder = hasLocalFolder,
+            isBusy = setupBusy,
+            errorMessage = setupError,
+            onDismiss = {
+                if (!setupBusy) {
+                    showSetupDialog = false
+                    setupError = null
+                }
+            },
+            onComplete = { encryptCloud, encryptLocal, password ->
+                setupBusy = true
+                setupError = null
+                scope.launch {
+                    val result = backupKeyStore.setupAndVerify(password.toCharArray())
+                    if (result.isSuccess) {
+                        backupPrefs.setBackupEncryption(
+                            enabled = true,
+                            encryptCloud = encryptCloud,
+                            encryptLocal = encryptLocal,
+                        )
+                        setupBusy = false
+                        showSetupDialog = false
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.backup_encryption_enabled_snackbar),
+                            duration = SnackbarDuration.Short,
+                        )
+                    } else {
+                        setupBusy = false
+                        setupError = resources.getString(R.string.backup_encryption_setup_failed)
+                    }
+                }
+            },
+        )
+    }
+
+    pendingDisableDestinationCloud?.let { isCloud ->
+        DisableDestinationEncryptionDialog(
+            isCloud = isCloud,
+            onDismiss = { pendingDisableDestinationCloud = null },
+            onConfirm = {
+                pendingDisableDestinationCloud = null
+                scope.launch {
+                    if (isCloud) {
+                        backupPrefs.setEncryptCloudBackups(false)
+                    } else {
+                        backupPrefs.setEncryptLocalBackups(false)
+                    }
+                }
+            },
+        )
+    }
+
+    if (showDisableAllDialog) {
+        DisableAllEncryptionDialog(
+            isBusy = disableAllBusy,
+            errorMessage = disableAllError,
+            onDismiss = {
+                if (!disableAllBusy) {
+                    showDisableAllDialog = false
+                    disableAllError = null
+                }
+            },
+            onConfirm = { enteredPassword ->
+                disableAllBusy = true
+                disableAllError = null
+                scope.launch {
+                    val valid = backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
+                    if (valid) {
+                        backupKeyStore.clear()
+                        backupPrefs.disableBackupEncryption()
+                        disableAllBusy = false
+                        showDisableAllDialog = false
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.backup_encryption_disabled_snackbar),
+                            duration = SnackbarDuration.Short,
+                        )
+                    } else {
+                        disableAllBusy = false
+                        disableAllError = resources.getString(R.string.backup_encryption_wrong_password)
+                    }
+                }
+            },
+        )
+    }
+
+    if (showChangePasswordDialog) {
+        ChangeBackupPasswordDialog(
+            step = changePasswordStep,
+            isBusy = changePasswordBusy,
+            errorMessage = changePasswordError,
+            onDismiss = {
+                if (!changePasswordBusy) {
+                    showChangePasswordDialog = false
+                    changePasswordError = null
+                }
+            },
+            onVerifyCurrentPassword = { enteredPassword ->
+                changePasswordBusy = true
+                changePasswordError = null
+                scope.launch {
+                    val valid = backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
+                    changePasswordBusy = false
+                    if (valid) {
+                        changePasswordStep = 2
+                    } else {
+                        changePasswordError = resources.getString(R.string.backup_encryption_wrong_password)
+                    }
+                }
+            },
+            onConfirmNewPassword = { newPassword ->
+                changePasswordBusy = true
+                changePasswordError = null
+                scope.launch {
+                    val result = backupKeyStore.setupAndVerify(newPassword.toCharArray())
+                    changePasswordBusy = false
+                    if (result.isSuccess) {
+                        showChangePasswordDialog = false
+                        snackbarHostState.showSnackbar(
+                            message = resources.getString(R.string.backup_encryption_password_updated_snackbar),
+                            duration = SnackbarDuration.Short,
+                        )
+                    } else {
+                        changePasswordError = resources.getString(R.string.backup_encryption_setup_failed)
+                    }
+                }
+            },
+        )
     }
 }
