@@ -147,31 +147,33 @@ private suspend fun extractAverageColor(
     imageUri: String,
 ): Int? =
     withContext(Dispatchers.IO) {
-        val uri = imageUri.toUri()
-        val bounds =
-            BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            BitmapFactory.decodeStream(input, null, bounds)
-        }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@withContext null
-
-        val decodeOptions =
-            BitmapFactory.Options().apply {
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-                inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide = 96)
-            }
-        val bitmap =
+        runCatching {
+            val uri = imageUri.toUri()
+            val bounds =
+                BitmapFactory.Options().apply {
+                    inJustDecodeBounds = true
+                }
             context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, decodeOptions)
-            } ?: return@withContext null
+                BitmapFactory.decodeStream(input, null, bounds)
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
 
-        try {
-            bitmap.averageColor()
-        } finally {
-            bitmap.recycle()
-        }
+            val decodeOptions =
+                BitmapFactory.Options().apply {
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                    inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide = 96)
+                }
+            val bitmap =
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, decodeOptions)
+                } ?: return@runCatching null
+
+            try {
+                bitmap.averageColor()
+            } finally {
+                bitmap.recycle()
+            }
+        }.getOrNull()
     }
 
 private fun sampleSizeFor(
