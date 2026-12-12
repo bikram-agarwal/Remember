@@ -13,4 +13,8 @@
     <exclude
         domain="file"
         path="datastore/web_companion_prefs.preferences_pb" />
+    <!-- Keystore-wrapped backup encryption key belongs to this device only. -->
+    <exclude
+        domain="file"
+        path="datastore/backup_encryption_state.preferences_pb" />
 </full-backup-content>
