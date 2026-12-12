@@ -33,6 +33,7 @@ import dev.bikram.remember.ui.edit.isJsonFileUri
 import dev.bikram.remember.ui.edit.isMarkdownOrPlainTextUri
 import dev.bikram.remember.ui.edit.isZipFileUri
 import dev.bikram.remember.ui.edit.readMarkdownEntriesFromZip
+import dev.bikram.remember.ui.settings.BackupPasswordPromptDialog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -93,10 +94,19 @@ internal object FileImportCoordinator {
             showToast(appContext, appContext.getString(R.string.drag_drop_error_unsupported_type))
             return FileImportOutcome.HandledWithErrorToast
         }
+        val firstUri = uris.first()
+        if (uris.size == 1 && backupIo.isEncryptedBackup(firstUri)) {
+            val stagedFile = stageBackupFile(appContext, firstUri)
+            return if (stagedFile != null) {
+                FileImportOutcome.StagedBackupZip(stagedFile)
+            } else {
+                showToast(appContext, appContext.getString(R.string.backup_zip_import_failed))
+                FileImportOutcome.HandledWithErrorToast
+            }
+        }
         if (uris.any { uri -> !isImportableDocument(appContext, uri) }) {
             return FileImportOutcome.NeedsAttachments(uris, confirmFirst = false)
         }
-        val firstUri = uris.first()
         if (uris.size == 1 && isJsonFileUri(appContext, firstUri)) {
             return handleSingleJson(appContext, firstUri)
         }
@@ -412,8 +422,58 @@ internal fun StagedBackupActionDialog(
     val context = LocalContext.current
     val appContext = context.applicationContext
     val resources = LocalResources.current
+    var isEncryptedChecked by remember(backupFile) { mutableStateOf(false) }
+    var needsPassword by remember(backupFile) { mutableStateOf(false) }
+    var decryptedFile by remember(backupFile) { mutableStateOf<File?>(null) }
+    var passwordBusy by remember(backupFile) { mutableStateOf(false) }
+    var passwordError by remember(backupFile) { mutableStateOf<String?>(null) }
     var confirmingRestore by remember(backupFile) { mutableStateOf(false) }
     var mediaSummary by remember(backupFile) { mutableStateOf<BackupIo.RestoreMediaSummary?>(null) }
+
+    LaunchedEffect(backupFile) {
+        needsPassword = backupIo.isEncryptedBackup(Uri.fromFile(backupFile))
+        isEncryptedChecked = true
+    }
+
+    if (!isEncryptedChecked) return
+
+    if (needsPassword && decryptedFile == null) {
+        BackupPasswordPromptDialog(
+            isBusy = passwordBusy,
+            errorMessage = passwordError,
+            onDismiss = {
+                if (!passwordBusy) {
+                    backupFile.delete()
+                    onClear()
+                }
+            },
+            onConfirm = { enteredPassword ->
+                passwordBusy = true
+                passwordError = null
+                appScope.launch {
+                    val result =
+                        backupIo.decryptBackupToTempZip(
+                            uri = Uri.fromFile(backupFile),
+                            password = enteredPassword.toCharArray(),
+                        )
+                    result.fold(
+                        onSuccess = { decrypted ->
+                            backupFile.delete()
+                            decryptedFile = decrypted
+                            passwordBusy = false
+                        },
+                        onFailure = {
+                            passwordBusy = false
+                            passwordError = resources.getString(R.string.backup_encryption_decrypt_failed)
+                        },
+                    )
+                }
+            },
+        )
+        return
+    }
+
+    val activeBackupFile = decryptedFile ?: backupFile
     RememberBackupZipActionDialog(
         confirmingRestore = confirmingRestore,
         mediaSummary = mediaSummary,
@@ -423,8 +483,9 @@ internal fun StagedBackupActionDialog(
             appScope.launch {
                 val count =
                     try {
-                        backupIo.importFrom(Uri.fromFile(backupFile), preserveIdsForNotes = false)
+                        backupIo.importFrom(Uri.fromFile(activeBackupFile), preserveIdsForNotes = false)
                     } finally {
+                        activeBackupFile.delete()
                         backupFile.delete()
                     }
                 val message =
@@ -438,7 +499,7 @@ internal fun StagedBackupActionDialog(
         },
         onRequestRestore = {
             appScope.launch {
-                mediaSummary = backupIo.inspectRestoreMedia(Uri.fromFile(backupFile))
+                mediaSummary = backupIo.inspectRestoreMedia(Uri.fromFile(activeBackupFile))
                 confirmingRestore = true
             }
         },
@@ -448,8 +509,9 @@ internal fun StagedBackupActionDialog(
             appScope.launch {
                 val result =
                     try {
-                        backupIo.restoreFullReplace(Uri.fromFile(backupFile))
+                        backupIo.restoreFullReplace(Uri.fromFile(activeBackupFile))
                     } finally {
+                        activeBackupFile.delete()
                         backupFile.delete()
                     }
                 if (snackbarHostState != null) {
@@ -460,6 +522,7 @@ internal fun StagedBackupActionDialog(
             }
         },
         onDismiss = {
+            activeBackupFile.delete()
             backupFile.delete()
             onClear()
         },

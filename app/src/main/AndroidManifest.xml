@@ -161,6 +161,7 @@
                 <data android:mimeType="text/plain" />
                 <data android:mimeType="application/zip" />
                 <data android:mimeType="application/x-zip-compressed" />
+                <data android:mimeType="application/octet-stream" />
                 <data android:mimeType="application/json" />
                 <data android:mimeType="text/json" />
             </intent-filter>
