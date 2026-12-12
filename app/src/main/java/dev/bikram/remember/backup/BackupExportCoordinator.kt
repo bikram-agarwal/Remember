@@ -63,7 +63,7 @@ class BackupExportCoordinator(
                                 ).filter { it.isNotBlank() }
                             if (!prefs.autoExportOnChange || backupDestinations.isEmpty()) return@launch
                             noteBackupDirtyTracker.exportPendingChanges {
-                                backupIo.exportToTreeFolders(backupDestinations)
+                                backupIo.exportToConfiguredFolders()
                             }
                         }
                 }
