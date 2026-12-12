@@ -3,6 +3,7 @@ package dev.bikram.remember.di
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
+import dev.bikram.remember.backup.BackupKeyStore
 import dev.bikram.remember.data.BackupIo
 import dev.bikram.remember.data.BackupPrefs
 import dev.bikram.remember.data.DefaultNotePrefs
@@ -45,6 +46,8 @@ interface SettingsDependenciesEntryPoint {
     fun defaultNotePrefs(): DefaultNotePrefs
 
     fun backupPrefs(): BackupPrefs
+
+    fun backupKeyStore(): BackupKeyStore
 
     fun backupIo(): BackupIo
 

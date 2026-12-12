@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import dev.bikram.remember.backup.BackupExportCoordinator
+import dev.bikram.remember.backup.BackupKeyStore
 import dev.bikram.remember.backup.NoteBackupDirtyTracker
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.BackupIo
@@ -158,6 +159,12 @@ object RememberModule {
 
     @Provides
     @Singleton
+    fun provideBackupKeyStore(
+        @ApplicationContext context: Context,
+    ): BackupKeyStore = BackupKeyStore(context)
+
+    @Provides
+    @Singleton
     fun provideWebCompanionPrefs(
         @ApplicationContext context: Context,
     ): WebCompanionPrefs = WebCompanionPrefs(context)
@@ -190,6 +197,7 @@ object RememberModule {
         defaultNotePrefs: DefaultNotePrefs,
         updatePrefs: UpdatePrefs,
         updateCheckWorkScheduler: UpdateCheckWorkScheduler,
+        backupKeyStore: BackupKeyStore,
     ): BackupIo =
         BackupIo(
             context = context,
@@ -205,6 +213,7 @@ object RememberModule {
             defaultNotePrefs = defaultNotePrefs,
             updatePrefs = updatePrefs,
             updateCheckWorkScheduler = updateCheckWorkScheduler,
+            backupKeyStore = backupKeyStore,
         )
 
     @Provides
