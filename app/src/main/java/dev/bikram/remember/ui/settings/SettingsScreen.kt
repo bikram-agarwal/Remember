@@ -138,6 +138,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 
 private enum class BackupFolderTarget {
     Local,
@@ -147,6 +148,17 @@ private enum class BackupFolderTarget {
 private data class PendingRestore(
     val uri: Uri,
     val mediaSummary: BackupIo.RestoreMediaSummary,
+    val tempFileToDelete: File? = null,
+)
+
+private enum class EncryptedBackupAction {
+    ImportMerge,
+    RestoreReplace,
+}
+
+private data class PendingEncryptedBackup(
+    val uri: Uri,
+    val action: EncryptedBackupAction,
 )
 
 private const val SETTINGS_SECTION_EXPAND_SETTLE_DELAY_MS = 900L
@@ -293,6 +305,7 @@ fun SettingsRoute(
     val reminderPrefs = settingsDependencies.reminderPrefs()
     val defaultNotePrefs = settingsDependencies.defaultNotePrefs()
     val backupPrefs = settingsDependencies.backupPrefs()
+    val backupKeyStore = settingsDependencies.backupKeyStore()
     val backupIo = settingsDependencies.backupIo()
     val themePrefs = settingsDependencies.themePrefs()
     val notesUiPrefs = settingsDependencies.notesUiPrefs()
@@ -367,6 +380,9 @@ fun SettingsRoute(
     val maxUpdateSheetHeight = (configuration.screenHeightDp * heightFraction).dp
 
     var pendingRestore by remember { mutableStateOf<PendingRestore?>(null) }
+    var pendingEncryptedBackup by remember { mutableStateOf<PendingEncryptedBackup?>(null) }
+    var encryptedBackupPromptBusy by remember { mutableStateOf(false) }
+    var encryptedBackupPromptError by remember { mutableStateOf<String?>(null) }
     val showUpdateSheet by updateVm.showUpdateSheet.collectAsStateWithLifecycle()
     val isCheckingUpdate by updateVm.isCheckingUpdate.collectAsStateWithLifecycle()
     val updateCheckFinishedWithoutResult by updateVm.updateCheckFinishedWithoutResult.collectAsStateWithLifecycle()
@@ -440,12 +456,21 @@ fun SettingsRoute(
         ) { uri: Uri? ->
             if (uri != null) {
                 scope.launch {
-                    val count = backupIo.importFrom(uri, preserveIdsForNotes = false)
-                    val message = resources.getQuantityString(R.plurals.toast_imported_notes, count, count)
-                    snackbarHostState.showSnackbar(
-                        message = message,
-                        duration = SnackbarDuration.Short,
-                    )
+                    if (backupIo.isEncryptedBackup(uri)) {
+                        encryptedBackupPromptError = null
+                        pendingEncryptedBackup =
+                            PendingEncryptedBackup(
+                                uri = uri,
+                                action = EncryptedBackupAction.ImportMerge,
+                            )
+                    } else {
+                        val count = backupIo.importFrom(uri, preserveIdsForNotes = false)
+                        val message = resources.getQuantityString(R.plurals.toast_imported_notes, count, count)
+                        snackbarHostState.showSnackbar(
+                            message = message,
+                            duration = SnackbarDuration.Short,
+                        )
+                    }
                 }
             }
         }
@@ -455,11 +480,20 @@ fun SettingsRoute(
         ) { uri: Uri? ->
             if (uri != null) {
                 scope.launch {
-                    pendingRestore =
-                        PendingRestore(
-                            uri = uri,
-                            mediaSummary = backupIo.inspectRestoreMedia(uri),
-                        )
+                    if (backupIo.isEncryptedBackup(uri)) {
+                        encryptedBackupPromptError = null
+                        pendingEncryptedBackup =
+                            PendingEncryptedBackup(
+                                uri = uri,
+                                action = EncryptedBackupAction.RestoreReplace,
+                            )
+                    } else {
+                        pendingRestore =
+                            PendingRestore(
+                                uri = uri,
+                                mediaSummary = backupIo.inspectRestoreMedia(uri),
+                            )
+                    }
                 }
             }
         }
@@ -925,6 +959,7 @@ fun SettingsRoute(
                             BackupSection(
                                 backupState = backupState,
                                 backupPrefs = backupPrefs,
+                                backupKeyStore = backupKeyStore,
                                 backupIo = backupIo,
                                 snackbarHostState = snackbarHostState,
                                 scope = scope,
@@ -938,12 +973,12 @@ fun SettingsRoute(
                                 },
                                 onLaunchImportMerge = {
                                     importMergeLauncher.launch(
-                                        arrayOf("application/zip", "application/json"),
+                                        arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"),
                                     )
                                 },
                                 onLaunchImportReplace = {
                                     importReplaceLauncher.launch(
-                                        arrayOf("application/zip", "application/json"),
+                                        arrayOf("application/zip", "application/json", "application/octet-stream", "*/*"),
                                     )
                                 },
                             )
@@ -1146,9 +1181,76 @@ fun SettingsRoute(
         }
     }
 
+    pendingEncryptedBackup?.let { encrypted ->
+        BackupPasswordPromptDialog(
+            isBusy = encryptedBackupPromptBusy,
+            errorMessage = encryptedBackupPromptError,
+            onDismiss = {
+                if (!encryptedBackupPromptBusy) {
+                    pendingEncryptedBackup = null
+                    encryptedBackupPromptError = null
+                }
+            },
+            onConfirm = { enteredPassword ->
+                encryptedBackupPromptBusy = true
+                encryptedBackupPromptError = null
+                scope.launch {
+                    val decryptedResult =
+                        backupIo.decryptBackupToTempZip(
+                            uri = encrypted.uri,
+                            password = enteredPassword.toCharArray(),
+                        )
+                    decryptedResult.fold(
+                        onSuccess = { decryptedFile ->
+                            encryptedBackupPromptBusy = false
+                            pendingEncryptedBackup = null
+                            when (encrypted.action) {
+                                EncryptedBackupAction.ImportMerge -> {
+                                    val count =
+                                        try {
+                                            backupIo.importFrom(
+                                                uri = Uri.fromFile(decryptedFile),
+                                                preserveIdsForNotes = false,
+                                            )
+                                        } finally {
+                                            decryptedFile.delete()
+                                        }
+                                    val message =
+                                        resources.getQuantityString(R.plurals.toast_imported_notes, count, count)
+                                    snackbarHostState.showSnackbar(
+                                        message = message,
+                                        duration = SnackbarDuration.Short,
+                                    )
+                                }
+                                EncryptedBackupAction.RestoreReplace -> {
+                                    val decryptedUri = Uri.fromFile(decryptedFile)
+                                    val summary = backupIo.inspectRestoreMedia(decryptedUri)
+                                    pendingRestore =
+                                        PendingRestore(
+                                            uri = decryptedUri,
+                                            mediaSummary = summary,
+                                            tempFileToDelete = decryptedFile,
+                                        )
+                                }
+                            }
+                        },
+                        onFailure = {
+                            encryptedBackupPromptBusy = false
+                            encryptedBackupPromptError =
+                                resources.getString(R.string.backup_encryption_decrypt_failed)
+                        },
+                    )
+                }
+            },
+        )
+    }
+
     pendingRestore?.let { restore ->
         AlertDialog(
-            onDismissRequest = { pendingRestore = null },
+            onDismissRequest = {
+                restore.tempFileToDelete?.delete()
+                pendingRestore = null
+            },
             title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -1167,7 +1269,15 @@ fun SettingsRoute(
                     onClick = {
                         pendingRestore = null
                         scope.launch {
-                            showBackupRestoreOutcome(context, snackbarHostState, backupIo.restoreFullReplace(restore.uri))
+                            try {
+                                showBackupRestoreOutcome(
+                                    context,
+                                    snackbarHostState,
+                                    backupIo.restoreFullReplace(restore.uri),
+                                )
+                            } finally {
+                                restore.tempFileToDelete?.delete()
+                            }
                         }
                     },
                 ) {
@@ -1179,7 +1289,12 @@ fun SettingsRoute(
                 }
             },
             dismissButton = {
-                RememberTextButton(onClick = { pendingRestore = null }) {
+                RememberTextButton(
+                    onClick = {
+                        restore.tempFileToDelete?.delete()
+                        pendingRestore = null
+                    },
+                ) {
                     Text(
                         text = stringResource(R.string.common_cancel),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
