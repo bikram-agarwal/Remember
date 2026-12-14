@@ -32,7 +32,7 @@ class ScheduledNotesBackupWorker
             }
             val exportOutcome =
                 noteBackupDirtyTracker.exportPendingChanges {
-                    backupIo.exportToTreeFolders(backupDestinations)
+                    backupIo.exportToConfiguredFolders()
                 } ?: return Result.success()
             return exportOutcome.fold(
                 onSuccess = { Result.success() },

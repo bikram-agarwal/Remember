@@ -336,6 +336,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.documentfile)
+    implementation(libs.tink.android)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.splashscreen)
     debugImplementation(libs.androidx.ui.tooling)

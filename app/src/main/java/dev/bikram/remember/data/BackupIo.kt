@@ -6,6 +6,8 @@ import android.provider.DocumentsContract
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import dev.bikram.remember.backup.BackupCrypto
+import dev.bikram.remember.backup.BackupKeyStore
 import dev.bikram.remember.backup.RememberBackupWork
 import dev.bikram.remember.backup.SettingsBackup
 import dev.bikram.remember.diagnostics.DiagnosticLog
@@ -151,6 +153,7 @@ class BackupIo(
     private val defaultNotePrefs: DefaultNotePrefs,
     private val updatePrefs: UpdatePrefs,
     private val updateCheckWorkScheduler: UpdateCheckWorkScheduler,
+    private val backupKeyStore: BackupKeyStore? = null,
 ) {
     private val fileProviderAuthority: String
         get() = "${context.packageName}.fileprovider"
@@ -196,6 +199,7 @@ class BackupIo(
         )
 
     private suspend fun importSettingsFromJson(settingsJson: JSONObject?): BackupSettingsRestoreOutcome {
+        val hadEncryption = backupPrefs.snapshot().backupEncryptionEnabled
         val restoreOutcome =
             SettingsBackup.importJson(
                 settingsJson,
@@ -210,8 +214,12 @@ class BackupIo(
                 defaultNotePrefs,
                 updatePrefs,
             )
+        val restoredPrefs = backupPrefs.snapshot()
+        if (hadEncryption && !restoredPrefs.backupEncryptionEnabled) {
+            backupKeyStore?.clear()
+        }
         runCatching {
-            RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+            RememberBackupWork.updateSchedule(context, restoredPrefs)
         }.onFailure { error ->
             DiagnosticLog.record(context, "Restored backup could not reconcile scheduled exports", error)
         }
@@ -424,32 +432,107 @@ class BackupIo(
             }
         }
 
+    data class BackupExportDestination(
+        val uriString: String,
+        val encrypt: Boolean,
+    )
+
+    suspend fun exportToConfiguredFolders(): Result<List<String>> {
+        val prefs = backupPrefs.snapshot()
+        val destinations =
+            buildList {
+                if (prefs.exportFolderUri.isNotBlank()) {
+                    add(
+                        BackupExportDestination(
+                            uriString = prefs.exportFolderUri,
+                            encrypt = prefs.backupEncryptionEnabled && prefs.encryptLocalBackups,
+                        ),
+                    )
+                }
+                if (prefs.cloudExportFolderUri.isNotBlank()) {
+                    add(
+                        BackupExportDestination(
+                            uriString = prefs.cloudExportFolderUri,
+                            encrypt = prefs.backupEncryptionEnabled && prefs.encryptCloudBackups,
+                        ),
+                    )
+                }
+            }
+        return exportToDestinations(destinations)
+    }
+
     suspend fun exportToTreeFolders(treeUriStrings: List<String>): Result<List<String>> =
+        exportToDestinations(
+            treeUriStrings.map { BackupExportDestination(uriString = it, encrypt = false) },
+        )
+
+    suspend fun exportToDestinations(destinationsInput: List<BackupExportDestination>): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val destinations = treeUriStrings.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+                val destinations =
+                    destinationsInput
+                        .map { it.copy(uriString = it.uriString.trim()) }
+                        .filter { it.uriString.isNotBlank() }
+                        .distinctBy { it.uriString to it.encrypt }
                 if (destinations.isEmpty()) error("No export folder")
                 val includeMedia = backupPrefs.snapshot().includeMediaInBackup
                 val snapshot = snapshotNotes()
-                val fileName = "remember_backup_${backupFileTimestamp()}.zip"
+                val timestamp = backupFileTimestamp()
+                val plainFileName = "remember_backup_$timestamp.zip"
+                val encryptedFileName = "remember_backup_$timestamp.enc"
                 val temporaryArchive = File.createTempFile("remember_backup_", ".zip", context.cacheDir)
+                var temporaryEncryptedArchive: File? = null
                 try {
                     FileOutputStream(temporaryArchive).use { outputStream ->
                         writeZipArchive(outputStream, snapshot.root, includeMedia)
                     }
-                    destinations.forEach { destinationUriString ->
-                        if (!destinationUriString.startsWith("content://")) error("Invalid export folder")
-                        val destinationUri = destinationUriString.toUri()
-                        if (DocumentsContract.isTreeUri(destinationUri)) {
-                            writeTreeDocument(destinationUri, fileName, "application/zip", temporaryArchive)
-                        } else {
-                            writeDocumentFile(destinationUri, temporaryArchive, mode = "wt")
+                    if (destinations.any { it.encrypt }) {
+                        val keyMaterial =
+                            backupKeyStore?.loadActiveKeyMaterial()
+                                ?: error("Backup encryption key unavailable")
+                        val encryptedFile = File.createTempFile("remember_backup_", ".enc", context.cacheDir)
+                        temporaryEncryptedArchive = encryptedFile
+                        try {
+                            temporaryArchive.inputStream().buffered().use { inputStream ->
+                                FileOutputStream(encryptedFile).buffered().use { outputStream ->
+                                    BackupCrypto.encryptStream(
+                                        input = inputStream,
+                                        output = outputStream,
+                                        key = keyMaterial.key,
+                                        salt = keyMaterial.salt,
+                                        iterations = keyMaterial.iterations,
+                                    )
+                                }
+                            }
+                        } finally {
+                            keyMaterial.clear()
                         }
                     }
+                    val exportedNames = mutableListOf<String>()
+                    destinations.forEach { destination ->
+                        val destinationUriString = destination.uriString
+                        if (!destinationUriString.startsWith("content://")) error("Invalid export folder")
+                        val destinationUri = destinationUriString.toUri()
+                        val sourceFile =
+                            if (destination.encrypt) {
+                                temporaryEncryptedArchive ?: error("Encrypted backup archive missing")
+                            } else {
+                                temporaryArchive
+                            }
+                        val fileName = if (destination.encrypt) encryptedFileName else plainFileName
+                        val mimeType = if (destination.encrypt) "application/octet-stream" else "application/zip"
+                        if (DocumentsContract.isTreeUri(destinationUri)) {
+                            writeTreeDocument(destinationUri, fileName, mimeType, sourceFile)
+                        } else {
+                            writeDocumentFile(destinationUri, sourceFile, mode = "wt")
+                        }
+                        exportedNames.add(fileName)
+                    }
+                    exportedNames
                 } finally {
                     temporaryArchive.delete()
+                    temporaryEncryptedArchive?.delete()
                 }
-                List(destinations.size) { fileName }
             }
         }
 
@@ -526,6 +609,60 @@ class BackupIo(
         } ?: error("Failed to open output stream for backup document")
     }
 
+    suspend fun isEncryptedBackup(uri: Uri): Boolean =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                openBackupInputStream(uri)?.use { inputStream ->
+                    val prefix = ByteArray(8)
+                    var offset = 0
+                    while (offset < prefix.size) {
+                        val read = inputStream.read(prefix, offset, prefix.size - offset)
+                        if (read < 0) return@use false
+                        offset += read
+                    }
+                    BackupCrypto.isEncryptedHeader(prefix)
+                } ?: false
+            }.getOrDefault(false)
+        }
+
+    fun cleanupStaleDecryptedTempFiles() = BackupCrypto.cleanupStaleDecryptedTempFiles(context.cacheDir)
+
+    /**
+     * Decrypts an encrypted `.enc` backup into a private temporary `.zip` file.
+     * The caller owns deleting the returned file once done. [password] is zeroed before returning.
+     */
+    suspend fun decryptBackupToTempZip(
+        uri: Uri,
+        password: CharArray,
+    ): Result<File> =
+        withContext(Dispatchers.IO) {
+            BackupCrypto.cleanupStaleDecryptedTempFiles(context.cacheDir)
+            val decryptedFile = File.createTempFile(BackupCrypto.DECRYPTED_TEMP_PREFIX, ".zip", context.cacheDir)
+            try {
+                val inputStream =
+                    openBackupInputStream(uri)
+                        ?: error("Failed to open encrypted backup stream")
+                inputStream.buffered().use { source ->
+                    FileOutputStream(decryptedFile).buffered().use { target ->
+                        BackupCrypto.decryptStream(source, target, password)
+                    }
+                }
+                Result.success(decryptedFile)
+            } catch (error: Exception) {
+                decryptedFile.delete()
+                Result.failure(error)
+            } finally {
+                password.fill('\u0000')
+            }
+        }
+
+    private fun openBackupInputStream(uri: Uri): InputStream? =
+        if (uri.scheme == "file") {
+            uri.path?.let { File(it).takeIf(File::isFile)?.inputStream() }
+        } else {
+            context.contentResolver.openInputStream(uri)
+        }
+
     suspend fun restoreFullReplace(uri: Uri): RestoreResult =
         withContext(Dispatchers.IO) {
             val payload =
@@ -561,7 +698,7 @@ class BackupIo(
                     importFromZip(uri, preserveIdsForNotes)
                 } else {
                     val text =
-                        context.contentResolver.openInputStream(uri)?.use { it.reader().readText() }
+                        openBackupInputStream(uri)?.use { it.reader().readText() }
                             ?: return@runCatching 0
                     importNotesAtomically(
                         text = text,
@@ -752,7 +889,7 @@ class BackupIo(
             return RestorePayload(notesText, settingsJson, manifestJson, extractRoot)
         }
         val text =
-            context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            openBackupInputStream(uri)?.use { inputStream ->
                 readUtf8TextWithinLimit(inputStream, MAX_NOTES_JSON_BYTES)
             }
                 ?: return null
@@ -767,7 +904,7 @@ class BackupIo(
         extractRoot: File,
     ): Boolean {
         return runCatching {
-            context.contentResolver.openInputStream(uri)?.use { inputStream ->
+            openBackupInputStream(uri)?.use { inputStream ->
                 extractZipEntriesWithinLimits(inputStream, extractRoot)
             } ?: false
         }.getOrDefault(false)
@@ -956,7 +1093,7 @@ class BackupIo(
     }
 
     private fun isZipUri(uri: Uri): Boolean =
-        context.contentResolver.openInputStream(uri)?.use { input ->
+        openBackupInputStream(uri)?.use { input ->
             val header = ByteArray(4)
             val read = input.read(header, 0, 4)
             read == 4 && header[0] == 0x50.toByte() && header[1] == 0x4b.toByte()

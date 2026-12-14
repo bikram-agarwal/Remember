@@ -19,6 +19,9 @@ data class BackupPreferencesState(
     val scheduledExportEnabled: Boolean = false,
     val includeMediaInBackup: Boolean = false,
     val compressImages: Boolean = true,
+    val backupEncryptionEnabled: Boolean = false,
+    val encryptCloudBackups: Boolean = false,
+    val encryptLocalBackups: Boolean = false,
 )
 
 data class BackupSettingsRestoreOutcome(
@@ -38,6 +41,9 @@ class BackupPrefs(
         val SCHEDULED_EXPORT = booleanPreferencesKey("scheduled_export_enabled")
         val INCLUDE_MEDIA = booleanPreferencesKey("include_media_in_backup")
         val COMPRESS_IMAGES = booleanPreferencesKey("compress_images")
+        val BACKUP_ENCRYPTION_ENABLED = booleanPreferencesKey("backup_encryption_enabled")
+        val ENCRYPT_CLOUD_BACKUPS = booleanPreferencesKey("encrypt_cloud_backups")
+        val ENCRYPT_LOCAL_BACKUPS = booleanPreferencesKey("encrypt_local_backups")
     }
 
     val state: Flow<BackupPreferencesState> =
@@ -49,6 +55,9 @@ class BackupPrefs(
                 scheduledExportEnabled = prefs[Keys.SCHEDULED_EXPORT] ?: false,
                 includeMediaInBackup = prefs[Keys.INCLUDE_MEDIA] ?: false,
                 compressImages = prefs[Keys.COMPRESS_IMAGES] ?: true,
+                backupEncryptionEnabled = prefs[Keys.BACKUP_ENCRYPTION_ENABLED] ?: false,
+                encryptCloudBackups = prefs[Keys.ENCRYPT_CLOUD_BACKUPS] ?: false,
+                encryptLocalBackups = prefs[Keys.ENCRYPT_LOCAL_BACKUPS] ?: false,
             )
         }
 
@@ -76,6 +85,30 @@ class BackupPrefs(
 
     suspend fun setCompressImages(enabled: Boolean) {
         context.backupDataStore.edit { it[Keys.COMPRESS_IMAGES] = enabled }
+    }
+
+    suspend fun setBackupEncryption(
+        enabled: Boolean,
+        encryptCloud: Boolean,
+        encryptLocal: Boolean,
+    ) {
+        context.backupDataStore.edit { prefs ->
+            prefs[Keys.BACKUP_ENCRYPTION_ENABLED] = enabled
+            prefs[Keys.ENCRYPT_CLOUD_BACKUPS] = if (enabled) encryptCloud else false
+            prefs[Keys.ENCRYPT_LOCAL_BACKUPS] = if (enabled) encryptLocal else false
+        }
+    }
+
+    suspend fun setEncryptCloudBackups(enabled: Boolean) {
+        context.backupDataStore.edit { it[Keys.ENCRYPT_CLOUD_BACKUPS] = enabled }
+    }
+
+    suspend fun setEncryptLocalBackups(enabled: Boolean) {
+        context.backupDataStore.edit { it[Keys.ENCRYPT_LOCAL_BACKUPS] = enabled }
+    }
+
+    suspend fun disableBackupEncryption() {
+        setBackupEncryption(enabled = false, encryptCloud = false, encryptLocal = false)
     }
 
     suspend fun exportForBackup(): JSONObject {
@@ -144,6 +177,15 @@ class BackupPrefs(
         context.backupDataStore.edit { mutable ->
             mutable[Keys.EXPORT_FOLDER_URI] = restoredExportFolder
             mutable[Keys.CLOUD_EXPORT_FOLDER_URI] = restoredCloudExportFolder
+            val reconciledEncryptLocal =
+                existingPreferences.encryptLocalBackups && restoredExportFolder.isNotBlank()
+            val reconciledEncryptCloud =
+                existingPreferences.encryptCloudBackups && restoredCloudExportFolder.isNotBlank()
+            mutable[Keys.ENCRYPT_LOCAL_BACKUPS] = reconciledEncryptLocal
+            mutable[Keys.ENCRYPT_CLOUD_BACKUPS] = reconciledEncryptCloud
+            if (existingPreferences.backupEncryptionEnabled && !reconciledEncryptLocal && !reconciledEncryptCloud) {
+                mutable[Keys.BACKUP_ENCRYPTION_ENABLED] = false
+            }
             if (json.has(Keys.AUTO_EXPORT_ON_CHANGE.name) && !json.isNull(Keys.AUTO_EXPORT_ON_CHANGE.name)) {
                 val requested = json.getBoolean(Keys.AUTO_EXPORT_ON_CHANGE.name)
                 mutable[Keys.AUTO_EXPORT_ON_CHANGE] = requested && hasBackupDestination

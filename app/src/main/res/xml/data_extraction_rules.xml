@@ -14,6 +14,10 @@
         <exclude
             domain="file"
             path="datastore/web_companion_prefs.preferences_pb" />
+        <!-- Keystore-wrapped backup encryption key belongs to this device only. -->
+        <exclude
+            domain="file"
+            path="datastore/backup_encryption_state.preferences_pb" />
     </cloud-backup>
     <device-transfer>
         <exclude
@@ -28,5 +32,8 @@
         <exclude
             domain="file"
             path="datastore/web_companion_prefs.preferences_pb" />
+        <exclude
+            domain="file"
+            path="datastore/backup_encryption_state.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>
