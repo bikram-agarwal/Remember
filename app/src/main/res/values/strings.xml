@@ -1079,7 +1079,6 @@
     <string name="backup_encryption_warning_extension_note">Encrypted backups are saved as .enc files.</string>
     <string name="backup_encryption_warning_proceed_prompt">Do you wish to proceed?</string>
     <string name="backup_encryption_warning_body_primary">Remember uses zero-knowledge encryption. Your password never leaves your device and is never stored on any server, which means that losing your password will render your encrypted backup files useless.</string>
-    <string name="backup_encryption_warning_body_secondary">For your own peace of mind, store your encryption password in a safe place that no one else can access before continuing.</string>
     <string name="backup_encryption_destinations_title">Choose what to encrypt</string>
     <string name="backup_encryption_destinations_subtitle">Select which backup destinations should be protected with your encryption password.</string>
     <string name="backup_encryption_destination_cloud_recommended">Cloud (Recommended)</string>
@@ -1109,10 +1108,13 @@
     <string name="backup_encryption_disable_local_body">Previous local backups will remain encrypted (.enc) and will require the password to restore. Only new local backups will be unencrypted (.zip).</string>
     <string name="backup_encryption_disable_all_title">Turn off backup encryption?</string>
     <string name="backup_encryption_disable_all_body">This will turn off encryption for both cloud and local backups. Previous backups (.enc) will remain encrypted and will still require your password to restore. Only new backups will be unencrypted (.zip).\n\nEnter your current password to continue.</string>
+    <string name="backup_encryption_disable_all_missing_key_body">The local encryption key on this device is unavailable. You can turn off backup encryption now without entering your current password. Previous backups (.enc) will remain encrypted and still require your password to restore.</string>
     <string name="backup_encryption_disabled_snackbar">Backup encryption turned off</string>
+    <string name="backup_encryption_folder_cleared_disabled_snackbar">Backup folder cleared and encryption turned off</string>
     <string name="backup_encryption_change_password_verify_title">Verify current password</string>
     <string name="backup_encryption_change_password_verify_body">Enter your current encryption password to continue.</string>
     <string name="backup_encryption_change_password_new_title">Set new password</string>
+    <string name="backup_encryption_change_password_missing_key_note">The local encryption key on this device is unavailable, so you can set a new password directly for future backups.</string>
     <string name="backup_encryption_change_password_old_note">Older encrypted backups will still require your previous password to restore.</string>
     <string name="backup_encryption_password_updated_snackbar">Encryption password updated</string>
     <string name="backup_encryption_enter_password_title">Enter backup password</string>

@@ -134,11 +134,13 @@ import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.webcompanion.WebCompanionPrefsState
 import dev.bikram.remember.webcompanion.WebCompanionRuntimeState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 private enum class BackupFolderTarget {
     Local,
@@ -1224,7 +1226,13 @@ fun SettingsRoute(
                                 }
                                 EncryptedBackupAction.RestoreReplace -> {
                                     val decryptedUri = Uri.fromFile(decryptedFile)
-                                    val summary = backupIo.inspectRestoreMedia(decryptedUri)
+                                    val summary =
+                                        try {
+                                            backupIo.inspectRestoreMedia(decryptedUri)
+                                        } catch (error: CancellationException) {
+                                            decryptedFile.delete()
+                                            throw error
+                                        }
                                     pendingRestore =
                                         PendingRestore(
                                             uri = decryptedUri,
@@ -1246,6 +1254,14 @@ fun SettingsRoute(
     }
 
     pendingRestore?.let { restore ->
+        val restoreStarted = remember(restore.tempFileToDelete) { AtomicBoolean(false) }
+        androidx.compose.runtime.DisposableEffect(restore.tempFileToDelete) {
+            onDispose {
+                if (!restoreStarted.get()) {
+                    restore.tempFileToDelete?.delete()
+                }
+            }
+        }
         AlertDialog(
             onDismissRequest = {
                 restore.tempFileToDelete?.delete()
@@ -1267,6 +1283,7 @@ fun SettingsRoute(
             confirmButton = {
                 RememberTextButton(
                     onClick = {
+                        restoreStarted.set(true)
                         pendingRestore = null
                         scope.launch {
                             try {

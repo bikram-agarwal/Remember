@@ -143,12 +143,32 @@ internal fun BackupSection(
     var setupError by remember { mutableStateOf<String?>(null) }
     var pendingDisableDestinationCloud by remember { mutableStateOf<Boolean?>(null) }
     var showDisableAllDialog by remember { mutableStateOf(false) }
+    var disableAllRequiresPassword by remember { mutableStateOf(true) }
     var disableAllBusy by remember { mutableStateOf(false) }
     var disableAllError by remember { mutableStateOf<String?>(null) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
     var changePasswordStep by remember { mutableIntStateOf(1) }
+    var changePasswordLocalKeyMissing by remember { mutableStateOf(false) }
     var changePasswordBusy by remember { mutableStateOf(false) }
     var changePasswordError by remember { mutableStateOf<String?>(null) }
+
+    fun openDisableAllDialog() {
+        scope.launch {
+            disableAllRequiresPassword = backupKeyStore.hasStoredKey()
+            disableAllError = null
+            showDisableAllDialog = true
+        }
+    }
+
+    fun openChangePasswordDialog() {
+        scope.launch {
+            val keyUsable = backupKeyStore.hasStoredKey()
+            changePasswordLocalKeyMissing = !keyUsable
+            changePasswordStep = if (keyUsable) 1 else 2
+            changePasswordError = null
+            showChangePasswordDialog = true
+        }
+    }
 
     GroupedListColumn {
         GroupedListItem(position = GroupPosition.FIRST) {
@@ -161,12 +181,26 @@ internal fun BackupSection(
                     if (backupState.exportFolderUri.isNotBlank()) {
                         scope.launch {
                             backupPrefs.setExportFolderUri("")
-                            if (backupState.encryptLocalBackups) {
+                            val turnedOffEncryption =
+                                backupState.backupEncryptionEnabled &&
+                                    backupState.encryptLocalBackups &&
+                                    !backupState.encryptCloudBackups
+                            if (turnedOffEncryption) {
+                                backupKeyStore.clear()
+                                backupPrefs.disableBackupEncryption()
+                            } else if (backupState.encryptLocalBackups) {
                                 backupPrefs.setEncryptLocalBackups(false)
                             }
                             RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
                             snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.settings_local_backup_folder_cleared),
+                                message =
+                                    resources.getString(
+                                        if (turnedOffEncryption) {
+                                            R.string.backup_encryption_folder_cleared_disabled_snackbar
+                                        } else {
+                                            R.string.settings_local_backup_folder_cleared
+                                        },
+                                    ),
                                 duration = SnackbarDuration.Short,
                             )
                         }
@@ -184,12 +218,26 @@ internal fun BackupSection(
                     if (backupState.cloudExportFolderUri.isNotBlank()) {
                         scope.launch {
                             backupPrefs.setCloudExportFolderUri("")
-                            if (backupState.encryptCloudBackups) {
+                            val turnedOffEncryption =
+                                backupState.backupEncryptionEnabled &&
+                                    backupState.encryptCloudBackups &&
+                                    !backupState.encryptLocalBackups
+                            if (turnedOffEncryption) {
+                                backupKeyStore.clear()
+                                backupPrefs.disableBackupEncryption()
+                            } else if (backupState.encryptCloudBackups) {
                                 backupPrefs.setEncryptCloudBackups(false)
                             }
                             RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
                             snackbarHostState.showSnackbar(
-                                message = resources.getString(R.string.settings_cloud_backup_file_cleared),
+                                message =
+                                    resources.getString(
+                                        if (turnedOffEncryption) {
+                                            R.string.backup_encryption_folder_cleared_disabled_snackbar
+                                        } else {
+                                            R.string.settings_cloud_backup_file_cleared
+                                        },
+                                    ),
                                 duration = SnackbarDuration.Short,
                             )
                         }
@@ -317,8 +365,7 @@ internal fun BackupSection(
                             setupError = null
                             showSetupDialog = true
                         } else {
-                            disableAllError = null
-                            showDisableAllDialog = true
+                            openDisableAllDialog()
                         }
                     },
                 )
@@ -390,8 +437,7 @@ internal fun BackupSection(
                                         }
                                         if (cloudSelected) {
                                             if (!localSelected) {
-                                                disableAllError = null
-                                                showDisableAllDialog = true
+                                                openDisableAllDialog()
                                             } else {
                                                 pendingDisableDestinationCloud = true
                                             }
@@ -457,8 +503,7 @@ internal fun BackupSection(
                                         }
                                         if (localSelected) {
                                             if (!cloudSelected) {
-                                                disableAllError = null
-                                                showDisableAllDialog = true
+                                                openDisableAllDialog()
                                             } else {
                                                 pendingDisableDestinationCloud = false
                                             }
@@ -497,11 +542,7 @@ internal fun BackupSection(
                                 )
                             }
                             AssistChip(
-                                onClick = {
-                                    changePasswordStep = 1
-                                    changePasswordError = null
-                                    showChangePasswordDialog = true
-                                },
+                                onClick = ::openChangePasswordDialog,
                                 shape = ButtonDefaults.outlinedShape,
                                 border =
                                     AssistChipDefaults.assistChipBorder(
@@ -736,6 +777,7 @@ internal fun BackupSection(
 
     if (showDisableAllDialog) {
         DisableAllEncryptionDialog(
+            requirePassword = disableAllRequiresPassword,
             isBusy = disableAllBusy,
             errorMessage = disableAllError,
             onDismiss = {
@@ -748,7 +790,9 @@ internal fun BackupSection(
                 disableAllBusy = true
                 disableAllError = null
                 scope.launch {
-                    val valid = backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
+                    val valid =
+                        !disableAllRequiresPassword ||
+                            backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
                     if (valid) {
                         backupKeyStore.clear()
                         backupPrefs.disableBackupEncryption()
@@ -770,6 +814,7 @@ internal fun BackupSection(
     if (showChangePasswordDialog) {
         ChangeBackupPasswordDialog(
             step = changePasswordStep,
+            localKeyMissing = changePasswordLocalKeyMissing,
             isBusy = changePasswordBusy,
             errorMessage = changePasswordError,
             onDismiss = {

@@ -177,6 +177,15 @@ class BackupPrefs(
         context.backupDataStore.edit { mutable ->
             mutable[Keys.EXPORT_FOLDER_URI] = restoredExportFolder
             mutable[Keys.CLOUD_EXPORT_FOLDER_URI] = restoredCloudExportFolder
+            val reconciledEncryptLocal =
+                existingPreferences.encryptLocalBackups && restoredExportFolder.isNotBlank()
+            val reconciledEncryptCloud =
+                existingPreferences.encryptCloudBackups && restoredCloudExportFolder.isNotBlank()
+            mutable[Keys.ENCRYPT_LOCAL_BACKUPS] = reconciledEncryptLocal
+            mutable[Keys.ENCRYPT_CLOUD_BACKUPS] = reconciledEncryptCloud
+            if (existingPreferences.backupEncryptionEnabled && !reconciledEncryptLocal && !reconciledEncryptCloud) {
+                mutable[Keys.BACKUP_ENCRYPTION_ENABLED] = false
+            }
             if (json.has(Keys.AUTO_EXPORT_ON_CHANGE.name) && !json.isNull(Keys.AUTO_EXPORT_ON_CHANGE.name)) {
                 val requested = json.getBoolean(Keys.AUTO_EXPORT_ON_CHANGE.name)
                 mutable[Keys.AUTO_EXPORT_ON_CHANGE] = requested && hasBackupDestination

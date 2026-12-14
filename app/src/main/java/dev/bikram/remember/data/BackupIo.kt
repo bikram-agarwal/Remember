@@ -199,6 +199,7 @@ class BackupIo(
         )
 
     private suspend fun importSettingsFromJson(settingsJson: JSONObject?): BackupSettingsRestoreOutcome {
+        val hadEncryption = backupPrefs.snapshot().backupEncryptionEnabled
         val restoreOutcome =
             SettingsBackup.importJson(
                 settingsJson,
@@ -213,8 +214,12 @@ class BackupIo(
                 defaultNotePrefs,
                 updatePrefs,
             )
+        val restoredPrefs = backupPrefs.snapshot()
+        if (hadEncryption && !restoredPrefs.backupEncryptionEnabled) {
+            backupKeyStore?.clear()
+        }
         runCatching {
-            RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+            RememberBackupWork.updateSchedule(context, restoredPrefs)
         }.onFailure { error ->
             DiagnosticLog.record(context, "Restored backup could not reconcile scheduled exports", error)
         }
@@ -620,8 +625,10 @@ class BackupIo(
             }.getOrDefault(false)
         }
 
+    fun cleanupStaleDecryptedTempFiles() = BackupCrypto.cleanupStaleDecryptedTempFiles(context.cacheDir)
+
     /**
-     * Decrypts an encrypted `.zip.enc` backup into a private temporary `.zip` file.
+     * Decrypts an encrypted `.enc` backup into a private temporary `.zip` file.
      * The caller owns deleting the returned file once done. [password] is zeroed before returning.
      */
     suspend fun decryptBackupToTempZip(
@@ -629,7 +636,8 @@ class BackupIo(
         password: CharArray,
     ): Result<File> =
         withContext(Dispatchers.IO) {
-            val decryptedFile = File.createTempFile("remember_decrypted_", ".zip", context.cacheDir)
+            BackupCrypto.cleanupStaleDecryptedTempFiles(context.cacheDir)
+            val decryptedFile = File.createTempFile(BackupCrypto.DECRYPTED_TEMP_PREFIX, ".zip", context.cacheDir)
             try {
                 val inputStream =
                     openBackupInputStream(uri)
@@ -655,84 +663,52 @@ class BackupIo(
             context.contentResolver.openInputStream(uri)
         }
 
-    suspend fun restoreFullReplace(
-        uri: Uri,
-        password: CharArray? = null,
-    ): RestoreResult =
+    suspend fun restoreFullReplace(uri: Uri): RestoreResult =
         withContext(Dispatchers.IO) {
-            val decryptedTemp =
-                if (password != null && isEncryptedBackup(uri)) {
-                    decryptBackupToTempZip(uri, password).getOrNull()
-                        ?: return@withContext RestoreResult(
-                            noteCount = 0,
-                            settingsOutcome = BackupSettingsRestoreOutcome(),
-                        )
-                } else {
-                    password?.fill('\u0000')
-                    null
-                }
-            val effectiveUri = decryptedTemp?.let { Uri.fromFile(it) } ?: uri
+            val payload =
+                readRestorePayload(uri)
+                    ?: return@withContext RestoreResult(
+                        noteCount = 0,
+                        settingsOutcome = BackupSettingsRestoreOutcome(),
+                    )
             try {
-                val payload =
-                    readRestorePayload(effectiveUri)
-                        ?: return@withContext RestoreResult(
-                            noteCount = 0,
-                            settingsOutcome = BackupSettingsRestoreOutcome(),
-                        )
-                try {
-                    val count =
-                        repository.restoreNotesFullReplace {
-                            importFromJsonText(
-                                text = payload.notesText,
-                                extractDir = payload.extractRoot,
-                                preserveNoteIds = true,
-                                suppressReminderSchedule = true,
-                            ).noteCount
-                        }
-                    val settingsOutcome = importSettingsFromJson(payload.settingsJson)
-                    RestoreResult(noteCount = count, settingsOutcome = settingsOutcome)
-                } finally {
-                    payload.extractRoot?.deleteRecursively()
-                }
+                val count =
+                    repository.restoreNotesFullReplace {
+                        importFromJsonText(
+                            text = payload.notesText,
+                            extractDir = payload.extractRoot,
+                            preserveNoteIds = true,
+                            suppressReminderSchedule = true,
+                        ).noteCount
+                    }
+                val settingsOutcome = importSettingsFromJson(payload.settingsJson)
+                RestoreResult(noteCount = count, settingsOutcome = settingsOutcome)
             } finally {
-                decryptedTemp?.delete()
+                payload.extractRoot?.deleteRecursively()
             }
         }
 
     suspend fun importFrom(
         uri: Uri,
         preserveIdsForNotes: Boolean = false,
-        password: CharArray? = null,
     ): Int =
         withContext(Dispatchers.IO) {
-            val decryptedTemp =
-                if (password != null && isEncryptedBackup(uri)) {
-                    decryptBackupToTempZip(uri, password).getOrNull() ?: return@withContext 0
+            runCatching {
+                if (isZipUri(uri)) {
+                    importFromZip(uri, preserveIdsForNotes)
                 } else {
-                    password?.fill('\u0000')
-                    null
+                    val text =
+                        openBackupInputStream(uri)?.use { it.reader().readText() }
+                            ?: return@runCatching 0
+                    importNotesAtomically(
+                        text = text,
+                        extractDir = null,
+                        preserveNoteIds = preserveIdsForNotes,
+                    ).noteCount
                 }
-            val effectiveUri = decryptedTemp?.let { Uri.fromFile(it) } ?: uri
-            try {
-                runCatching {
-                    if (isZipUri(effectiveUri)) {
-                        importFromZip(effectiveUri, preserveIdsForNotes)
-                    } else {
-                        val text =
-                            openBackupInputStream(effectiveUri)?.use { it.reader().readText() }
-                                ?: return@runCatching 0
-                        importNotesAtomically(
-                            text = text,
-                            extractDir = null,
-                            preserveNoteIds = preserveIdsForNotes,
-                        ).noteCount
-                    }
-                }.onFailure { throwable ->
-                    DiagnosticLog.record(context, "Backup import failed", throwable)
-                }.getOrDefault(0)
-            } finally {
-                decryptedTemp?.delete()
-            }
+            }.onFailure { throwable ->
+                DiagnosticLog.record(context, "Backup import failed", throwable)
+            }.getOrDefault(0)
         }
 
     suspend fun isBackupZip(uri: Uri): Boolean =

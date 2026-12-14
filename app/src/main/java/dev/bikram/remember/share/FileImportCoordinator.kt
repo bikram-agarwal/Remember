@@ -5,6 +5,7 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -429,6 +430,16 @@ internal fun StagedBackupActionDialog(
     var passwordError by remember(backupFile) { mutableStateOf<String?>(null) }
     var confirmingRestore by remember(backupFile) { mutableStateOf(false) }
     var mediaSummary by remember(backupFile) { mutableStateOf<BackupIo.RestoreMediaSummary?>(null) }
+    val actionStarted = remember(backupFile) { AtomicBoolean(false) }
+
+    DisposableEffect(backupFile) {
+        onDispose {
+            if (!actionStarted.get()) {
+                decryptedFile?.delete()
+                backupFile.delete()
+            }
+        }
+    }
 
     LaunchedEffect(backupFile) {
         needsPassword = backupIo.isEncryptedBackup(Uri.fromFile(backupFile))
@@ -478,6 +489,7 @@ internal fun StagedBackupActionDialog(
         confirmingRestore = confirmingRestore,
         mediaSummary = mediaSummary,
         onImportMerge = {
+            actionStarted.set(true)
             onActionChosen()
             onClear()
             appScope.launch {
@@ -504,6 +516,7 @@ internal fun StagedBackupActionDialog(
             }
         },
         onConfirmRestore = {
+            actionStarted.set(true)
             onActionChosen()
             onClear()
             appScope.launch {

@@ -116,23 +116,26 @@ class BackupKeyStore(
 
     suspend fun loadActiveKeyMaterial(): ActiveBackupKeyMaterial? =
         withContext(Dispatchers.IO) {
-            val prefs = dataStore.data.first()
-            val saltB64 = prefs[Keys.SALT_B64] ?: return@withContext null
-            val ivB64 = prefs[Keys.WRAPPED_KEY_IV_B64] ?: return@withContext null
-            val ctB64 = prefs[Keys.WRAPPED_KEY_CT_B64] ?: return@withContext null
-            val iterations = prefs[Keys.KDF_ITERATIONS] ?: BackupCrypto.DEFAULT_PBKDF2_ITERATIONS
-            val wrapperKey = getExistingWrapperKey() ?: return@withContext null
-            val salt = Base64.decode(saltB64, Base64.NO_WRAP)
-            val iv = Base64.decode(ivB64, Base64.NO_WRAP)
-            val ciphertext = Base64.decode(ctB64, Base64.NO_WRAP)
-            val key = unwrapKey(wrapperKey, iv, ciphertext)
-            ActiveBackupKeyMaterial(key = key, salt = salt, iterations = iterations)
+            runCatching {
+                val prefs = dataStore.data.first()
+                val saltB64 = prefs[Keys.SALT_B64] ?: return@runCatching null
+                val ivB64 = prefs[Keys.WRAPPED_KEY_IV_B64] ?: return@runCatching null
+                val ctB64 = prefs[Keys.WRAPPED_KEY_CT_B64] ?: return@runCatching null
+                val iterations = prefs[Keys.KDF_ITERATIONS] ?: BackupCrypto.DEFAULT_PBKDF2_ITERATIONS
+                val wrapperKey = getExistingWrapperKey() ?: return@runCatching null
+                val salt = Base64.decode(saltB64, Base64.NO_WRAP)
+                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+                val ciphertext = Base64.decode(ctB64, Base64.NO_WRAP)
+                val key = unwrapKey(wrapperKey, iv, ciphertext)
+                ActiveBackupKeyMaterial(key = key, salt = salt, iterations = iterations)
+            }.getOrNull()
         }
 
     suspend fun hasStoredKey(): Boolean =
         withContext(Dispatchers.IO) {
-            val prefs = dataStore.data.first()
-            prefs[Keys.WRAPPED_KEY_CT_B64] != null && getExistingWrapperKey() != null
+            val material = loadActiveKeyMaterial() ?: return@withContext false
+            material.clear()
+            true
         }
 
     suspend fun clear() {

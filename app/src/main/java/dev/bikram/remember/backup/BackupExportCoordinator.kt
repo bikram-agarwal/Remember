@@ -7,6 +7,7 @@ import dev.bikram.remember.data.BackupIo
 import dev.bikram.remember.data.BackupPrefs
 import dev.bikram.remember.data.NoteRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -29,6 +30,10 @@ class BackupExportCoordinator(
     private var exitExportJob: Job? = null
 
     fun start() {
+        applicationScope.launch(Dispatchers.IO) {
+            backupIo.cleanupStaleDecryptedTempFiles()
+        }
+
         applicationScope.launch {
             combine(
                 noteRepository.observeActive(),

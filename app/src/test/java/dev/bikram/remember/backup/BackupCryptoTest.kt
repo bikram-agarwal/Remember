@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import kotlin.random.Random
 
 class BackupCryptoTest {
@@ -149,5 +150,23 @@ class BackupCryptoTest {
         assertEquals(BackupCrypto.KDF_ID_PBKDF2_HMAC_SHA256, decoded.kdfId)
         assertEquals(BackupCrypto.DEFAULT_PBKDF2_ITERATIONS, decoded.iterations)
         assertArrayEquals(salt, decoded.salt)
+    }
+
+    @Test
+    fun cleanupStaleDecryptedTempFilesDeletesOnlyDecryptedZips() {
+        val tempDir = Files.createTempDirectory("backup_crypto_cleanup_test").toFile()
+        try {
+            val staleDecrypted = tempDir.resolve("${BackupCrypto.DECRYPTED_TEMP_PREFIX}12345.zip").apply { writeText("temp") }
+            val unrelatedZip = tempDir.resolve("remember_backup_other.zip").apply { writeText("keep") }
+            val unrelatedEnc = tempDir.resolve("${BackupCrypto.DECRYPTED_TEMP_PREFIX}12345.enc").apply { writeText("keep") }
+
+            BackupCrypto.cleanupStaleDecryptedTempFiles(tempDir)
+
+            assertFalse(staleDecrypted.exists())
+            assertTrue(unrelatedZip.exists())
+            assertTrue(unrelatedEnc.exists())
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }

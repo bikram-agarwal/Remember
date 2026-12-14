@@ -412,6 +412,7 @@ internal fun DisableDestinationEncryptionDialog(
 
 @Composable
 internal fun DisableAllEncryptionDialog(
+    requirePassword: Boolean,
     isBusy: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
@@ -433,19 +434,28 @@ internal fun DisableAllEncryptionDialog(
                 verticalArrangement = Arrangement.spacedBy(if (compactLandscape) 6.dp else 12.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.backup_encryption_disable_all_body),
+                    text =
+                        stringResource(
+                            if (requirePassword) {
+                                R.string.backup_encryption_disable_all_body
+                            } else {
+                                R.string.backup_encryption_disable_all_missing_key_body
+                            },
+                        ),
                     style = if (compactLandscape) MaterialTheme.typography.bodySmall else MaterialTheme.typography.bodyMedium,
                 )
-                PasswordInputField(
-                    value = currentPassword,
-                    label = stringResource(R.string.backup_encryption_current_password),
-                    visible = passwordVisible,
-                    enabled = !isBusy,
-                    isError = errorMessage != null,
-                    imeAction = ImeAction.Done,
-                    onValueChange = { currentPassword = it },
-                    onToggleVisible = { passwordVisible = !passwordVisible },
-                )
+                if (requirePassword) {
+                    PasswordInputField(
+                        value = currentPassword,
+                        label = stringResource(R.string.backup_encryption_current_password),
+                        visible = passwordVisible,
+                        enabled = !isBusy,
+                        isError = errorMessage != null,
+                        imeAction = ImeAction.Done,
+                        onValueChange = { currentPassword = it },
+                        onToggleVisible = { passwordVisible = !passwordVisible },
+                    )
+                }
                 if (errorMessage != null) {
                     Text(
                         text = errorMessage,
@@ -458,7 +468,7 @@ internal fun DisableAllEncryptionDialog(
         confirmButton = {
             RememberButton(
                 onClick = { onConfirm(currentPassword) },
-                enabled = currentPassword.isNotBlank() && !isBusy,
+                enabled = (!requirePassword || currentPassword.isNotBlank()) && !isBusy,
             ) {
                 if (isBusy) {
                     CircularProgressIndicator(
@@ -485,6 +495,7 @@ internal fun DisableAllEncryptionDialog(
 @Composable
 internal fun ChangeBackupPasswordDialog(
     step: Int,
+    localKeyMissing: Boolean,
     isBusy: Boolean,
     errorMessage: String?,
     onDismiss: () -> Unit,
@@ -538,6 +549,13 @@ internal fun ChangeBackupPasswordDialog(
                         onToggleVisible = { currentVisible = !currentVisible },
                     )
                 } else {
+                    if (localKeyMissing) {
+                        Text(
+                            text = stringResource(R.string.backup_encryption_change_password_missing_key_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.backup_encryption_password_helper),
                         style = MaterialTheme.typography.bodySmall,

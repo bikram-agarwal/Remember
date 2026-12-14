@@ -1,6 +1,7 @@
 package dev.bikram.remember.backup
 
 import com.google.crypto.tink.subtle.AesGcmHkdfStreaming
+import java.io.File
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -48,6 +49,7 @@ object BackupCrypto {
     const val SALT_BYTES = 32
     const val KEY_BYTES = 32
     const val HEADER_BYTES = 54
+    const val DECRYPTED_TEMP_PREFIX = "remember_decrypted_"
     private const val STREAM_SEGMENT_SIZE_BYTES = 64 * 1024
     private const val COPY_BUFFER_SIZE_BYTES = 32 * 1024
     private const val HKDF_ALG = "HmacSha256"
@@ -189,6 +191,18 @@ object BackupCrypto {
         left: ByteArray,
         right: ByteArray,
     ): Boolean = MessageDigest.isEqual(left, right)
+
+    fun cleanupStaleDecryptedTempFiles(cacheDir: File) {
+        val _ =
+            runCatching {
+                cacheDir
+                    .listFiles { file ->
+                        file.isFile &&
+                            file.name.startsWith(DECRYPTED_TEMP_PREFIX) &&
+                            file.name.endsWith(".zip")
+                    }?.forEach { file -> file.delete() }
+            }
+    }
 
     private fun newStreamingAead(key: ByteArray): AesGcmHkdfStreaming =
         AesGcmHkdfStreaming(
