@@ -26,7 +26,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -147,7 +146,6 @@ internal fun BackupSection(
     var disableAllBusy by remember { mutableStateOf(false) }
     var disableAllError by remember { mutableStateOf<String?>(null) }
     var showChangePasswordDialog by remember { mutableStateOf(false) }
-    var changePasswordStep by remember { mutableIntStateOf(1) }
     var changePasswordLocalKeyMissing by remember { mutableStateOf(false) }
     var changePasswordBusy by remember { mutableStateOf(false) }
     var changePasswordError by remember { mutableStateOf<String?>(null) }
@@ -164,7 +162,6 @@ internal fun BackupSection(
         scope.launch {
             val keyUsable = backupKeyStore.hasStoredKey()
             changePasswordLocalKeyMissing = !keyUsable
-            changePasswordStep = if (keyUsable) 1 else 2
             changePasswordError = null
             showChangePasswordDialog = true
         }
@@ -786,12 +783,14 @@ internal fun BackupSection(
                     disableAllError = null
                 }
             },
-            onConfirm = { enteredPassword ->
+            onVerifyCurrentPassword = backupKeyStore::verifyCurrentPassword,
+            onConfirm = { enteredPassword, alreadyVerified ->
                 disableAllBusy = true
                 disableAllError = null
                 scope.launch {
                     val valid =
                         !disableAllRequiresPassword ||
+                            alreadyVerified ||
                             backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
                     if (valid) {
                         backupKeyStore.clear()
@@ -813,7 +812,6 @@ internal fun BackupSection(
 
     if (showChangePasswordDialog) {
         ChangeBackupPasswordDialog(
-            step = changePasswordStep,
             localKeyMissing = changePasswordLocalKeyMissing,
             isBusy = changePasswordBusy,
             errorMessage = changePasswordError,
@@ -823,19 +821,7 @@ internal fun BackupSection(
                     changePasswordError = null
                 }
             },
-            onVerifyCurrentPassword = { enteredPassword ->
-                changePasswordBusy = true
-                changePasswordError = null
-                scope.launch {
-                    val valid = backupKeyStore.verifyCurrentPassword(enteredPassword.toCharArray())
-                    changePasswordBusy = false
-                    if (valid) {
-                        changePasswordStep = 2
-                    } else {
-                        changePasswordError = resources.getString(R.string.backup_encryption_wrong_password)
-                    }
-                }
-            },
+            onVerifyCurrentPassword = backupKeyStore::verifyCurrentPassword,
             onConfirmNewPassword = { newPassword ->
                 changePasswordBusy = true
                 changePasswordError = null

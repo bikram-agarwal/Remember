@@ -56,6 +56,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -134,7 +135,6 @@ import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.RememberUpdateState
 import dev.bikram.remember.webcompanion.WebCompanionPrefsState
 import dev.bikram.remember.webcompanion.WebCompanionRuntimeState
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1226,12 +1226,16 @@ fun SettingsRoute(
                                 }
                                 EncryptedBackupAction.RestoreReplace -> {
                                     val decryptedUri = Uri.fromFile(decryptedFile)
+                                    var inspectionCompleted = false
                                     val summary =
                                         try {
-                                            backupIo.inspectRestoreMedia(decryptedUri)
-                                        } catch (error: CancellationException) {
-                                            decryptedFile.delete()
-                                            throw error
+                                            backupIo.inspectRestoreMedia(decryptedUri).also {
+                                                inspectionCompleted = true
+                                            }
+                                        } finally {
+                                            if (!inspectionCompleted) {
+                                                decryptedFile.delete()
+                                            }
                                         }
                                     pendingRestore =
                                         PendingRestore(
@@ -1255,7 +1259,7 @@ fun SettingsRoute(
 
     pendingRestore?.let { restore ->
         val restoreStarted = remember(restore.tempFileToDelete) { AtomicBoolean(false) }
-        androidx.compose.runtime.DisposableEffect(restore.tempFileToDelete) {
+        DisposableEffect(restore.tempFileToDelete) {
             onDispose {
                 if (!restoreStarted.get()) {
                     restore.tempFileToDelete?.delete()

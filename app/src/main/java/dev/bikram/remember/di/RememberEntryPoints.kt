@@ -127,5 +127,7 @@ interface DevOptionsDependenciesEntryPoint {
 
     fun backupPrefs(): BackupPrefs
 
+    fun backupKeyStore(): BackupKeyStore
+
     fun rememberUpdateState(): RememberUpdateState
 }

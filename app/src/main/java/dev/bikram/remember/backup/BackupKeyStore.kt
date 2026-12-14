@@ -62,17 +62,7 @@ class BackupKeyStore(
                 val salt = BackupCrypto.generateSalt()
                 val derivedKey = BackupCrypto.deriveKey(password = password, salt = salt, iterations = iterations)
                 try {
-                    val wrapperKey = getOrCreateWrapperKey()
-                    val (iv, ciphertext) = wrapKey(wrapperKey, derivedKey)
-                    // Self-check unwrap before persisting so we never commit an unusable key.
-                    val unwrappedCheck = unwrapKey(wrapperKey, iv, ciphertext)
-                    try {
-                        check(BackupCrypto.constantTimeEquals(derivedKey, unwrappedCheck)) {
-                            "Keystore unwrap verification failed"
-                        }
-                    } finally {
-                        unwrappedCheck.fill(0)
-                    }
+                    val (iv, ciphertext) = wrapWithRecovery(derivedKey)
                     dataStore.edit { prefs ->
                         prefs[Keys.SALT_B64] = Base64.encodeToString(salt, Base64.NO_WRAP)
                         prefs[Keys.KDF_ITERATIONS] = iterations
@@ -141,12 +131,7 @@ class BackupKeyStore(
     suspend fun clear() {
         withContext(Dispatchers.IO) {
             dataStore.edit { it.clear() }
-            runCatching {
-                val keyStore = openKeyStore()
-                if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
-                    keyStore.deleteEntry(KEYSTORE_ALIAS)
-                }
-            }
+            deleteWrapperKeyEntry()
         }
     }
 
@@ -157,8 +142,46 @@ class BackupKeyStore(
         return (keyStore.getEntry(KEYSTORE_ALIAS, null) as? KeyStore.SecretKeyEntry)?.secretKey
     }
 
-    private fun getOrCreateWrapperKey(): SecretKey {
-        getExistingWrapperKey()?.let { return it }
+    private fun wrapWithRecovery(derivedKey: ByteArray): Pair<ByteArray, ByteArray> {
+        val existingWrapperKey = getExistingWrapperKey()
+        if (existingWrapperKey != null) {
+            val wrapped = runCatching { wrapAndVerify(existingWrapperKey, derivedKey) }.getOrNull()
+            if (wrapped != null) return wrapped
+            // An existing alias can become permanently invalidated/corrupted in Android Keystore;
+            // replace it so setting or resetting a backup password still succeeds.
+            deleteWrapperKeyEntry()
+        }
+        return wrapAndVerify(createWrapperKey(), derivedKey)
+    }
+
+    private fun wrapAndVerify(
+        wrapperKey: SecretKey,
+        derivedKey: ByteArray,
+    ): Pair<ByteArray, ByteArray> {
+        val (iv, ciphertext) = wrapKey(wrapperKey, derivedKey)
+        // Self-check unwrap before persisting so we never commit an unusable key.
+        val unwrappedCheck = unwrapKey(wrapperKey, iv, ciphertext)
+        try {
+            check(BackupCrypto.constantTimeEquals(derivedKey, unwrappedCheck)) {
+                "Keystore unwrap verification failed"
+            }
+        } finally {
+            unwrappedCheck.fill(0)
+        }
+        return iv to ciphertext
+    }
+
+    private fun deleteWrapperKeyEntry() {
+        val _ =
+            runCatching {
+                val keyStore = openKeyStore()
+                if (keyStore.containsAlias(KEYSTORE_ALIAS)) {
+                    keyStore.deleteEntry(KEYSTORE_ALIAS)
+                }
+            }
+    }
+
+    private fun createWrapperKey(): SecretKey {
         val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         val spec =
             KeyGenParameterSpec

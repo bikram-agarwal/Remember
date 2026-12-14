@@ -19,6 +19,8 @@ data class BackupPreferencesState(
     val scheduledExportEnabled: Boolean = false,
     val includeMediaInBackup: Boolean = false,
     val compressImages: Boolean = true,
+    // Intentional parity divergence from FilePipe: Remember backs up private personal notes/media
+    // and supports optional zero-knowledge encrypted backups, whereas FilePipe backs up rules only.
     val backupEncryptionEnabled: Boolean = false,
     val encryptCloudBackups: Boolean = false,
     val encryptLocalBackups: Boolean = false,
