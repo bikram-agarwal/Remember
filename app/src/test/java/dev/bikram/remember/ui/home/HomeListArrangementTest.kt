@@ -6,6 +6,7 @@ import dev.bikram.remember.data.NoteEntity
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.NotesFilter
+import dev.bikram.remember.data.RememberReservedTags
 import dev.bikram.remember.data.SortDir
 import dev.bikram.remember.data.SortKey
 import dev.bikram.remember.data.ViewOptions
@@ -463,6 +464,66 @@ class HomeListArrangementTest {
             )
 
         assertEquals(listOf(4L, 3L, 2L, 1L), noteIdsIn(items, PINNED_SECTION_KEY))
+    }
+
+    @Test
+    fun sort_by_tags_uses_lexicographical_tuple_order_with_untagged_last() {
+        val notes =
+            listOf(
+                note(id = 1L, title = "Untagged B", tags = emptyList()),
+                note(id = 2L, title = "Work Only", tags = listOf("work")),
+                note(id = 3L, title = "Work Urgent", tags = listOf("work", "urgent")),
+                note(id = 4L, title = "Work Personal", tags = listOf("work", "Personal")),
+                note(id = 5L, title = "Alpha", tags = listOf("alpha")),
+                note(id = 6L, title = "Untagged A", tags = listOf(RememberReservedTags.STARRED)),
+            )
+
+        val ascending = sortNotes(notes, ViewOptions(sortKey = SortKey.TAG, sortDir = SortDir.ASC))
+        val descending = sortNotes(notes, ViewOptions(sortKey = SortKey.TAG, sortDir = SortDir.DESC))
+
+        // Stored tag tuples:
+        // 5: ("alpha"), 2: ("work"), 4: ("work", "personal"), 3: ("work", "urgent"), 6 & 1: untagged (title A->Z)
+        assertEquals(listOf(5L, 2L, 4L, 3L, 6L, 1L), ascending.map { it.note.id })
+        assertEquals(listOf(3L, 4L, 2L, 5L, 6L, 1L), descending.map { it.note.id })
+    }
+
+    @Test
+    fun sort_by_tags_preserves_tag_order_and_tie_breaks_equal_tuples_by_title() {
+        val notes =
+            listOf(
+                note(id = 1L, title = "Zeta", tags = listOf("personal", "work")),
+                note(id = 2L, title = "Alpha", tags = listOf("personal", "work")),
+                note(id = 3L, title = "Work First", tags = listOf("work", "personal")),
+                note(id = 4L, title = "Prefix", tags = listOf("personal")),
+            )
+
+        val ascending = sortNotes(notes, ViewOptions(sortKey = SortKey.TAG, sortDir = SortDir.ASC))
+        val descending = sortNotes(notes, ViewOptions(sortKey = SortKey.TAG, sortDir = SortDir.DESC))
+
+        // ("personal") < ("personal", "work") < ("work", "personal"); equal tuples tie-break by title A->Z.
+        assertEquals(listOf(4L, 2L, 1L, 3L), ascending.map { it.note.id })
+        assertEquals(listOf(3L, 2L, 1L, 4L), descending.map { it.note.id })
+    }
+
+    @Test
+    fun group_by_tag_reverses_tag_sections_when_sorting_by_tags_desc_keeping_untagged_last() {
+        val items =
+            arrangeItems(
+                notes =
+                    listOf(
+                        note(id = 1L, tags = listOf("alpha")),
+                        note(id = 2L, tags = listOf("work")),
+                        note(id = 3L, tags = emptyList()),
+                    ),
+                opts =
+                    ViewOptions(
+                        sortKey = SortKey.TAG,
+                        sortDir = SortDir.DESC,
+                        groupBy = GroupBy.TAG,
+                    ),
+            )
+
+        assertEquals(listOf("TAG_work", "TAG_alpha", "TAG_UNTAGGED"), headerKeys(items))
     }
 
     private fun headerKeys(items: List<HomeListItem>): List<String> = items.filterIsInstance<HomeListItem.Header>().map { it.stableKey }

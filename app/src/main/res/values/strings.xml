@@ -171,6 +171,7 @@
     <string name="view_options_sort_created">Created</string>
     <string name="view_options_sort_alphabetical">Title</string>
     <string name="view_options_sort_importance">Importance</string>
+    <string name="view_options_sort_tags">Tags</string>
     <string name="view_options_sort_dir_soonest">Soonest</string>
     <string name="view_options_sort_dir_farthest">Farthest</string>
     <string name="view_options_sort_dir_oldest">Oldest</string>

@@ -19,7 +19,7 @@ Set reminders and snooze with Timing (named times such as soon, later today, thi
 
 <b>━━ 📅 RECURRING SCHEDULES ━━</b>
 * Create hourly, daily, weekly, monthly, or yearly reminders. 
-* Supports richer calendar-style patterns like "the last Friday of every month", with optional end dates or occurrence counts.
+* Supports calendar-style patterns like "the last Friday of every month", with end dates, repeat counts, and auto-reset checklists.
 
 <b>━━ 📝 MARKDOWN NOTES AND CHECKLISTS ━━</b>
 * Write rich markdown notes with headings, bold, italics, underline, links, and code blocks
@@ -43,7 +43,7 @@ Pair Remember with any device on your local network — no account or cloud need
 Move into Remember from Google Tasks (connected account or Takeout JSON), Tasks.org backups, or .md, .txt, and .zip files. Drag and drop files onto the Remember window. Task imports are read-only; Remember never modifies or deletes your external data.
 
 <b>━━ 💾 BACKUP AND RESTORE ━━</b>
-Export your notes and settings to a backup, optionally including attached media. Restore when moving to a new device, or import a backup to merge notes into your current collection.
+Export notes and settings to password protected local or cloud backups, optionally including attached media. Restore on a new device or import to merge into your current collection.
 
 <b>━━ 🎨 MAKE IT YOURS ━━</b>
 Choose Material You wallpaper colors, hand-tuned color presets, your own custom colors & fonts, palette styles, gradient backgrounds, black OLED mode, cover images, and more. Theming is deep - the app can look and feel very different from any other notes app on your phone.

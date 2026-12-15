@@ -1,16 +1,19 @@
-## v1.32.0 — Auto-reset checklists, Delete tags
+## v1.32.0 — Encrypted backups, Auto-reset checklists, Delete & sort by tags
 
 ### ✨ New Features
+- **Encrypted backups:** Protect your backups with optional zero-knowledge password encryption. Enable encryption independently for Cloud, Local, or both backups.
 - **Uncheck all when done:** Checklists with a repeating reminder now have an **Uncheck all when done** option in the reminder picker. Marking the checklist done (in the app or from a notification) resets all items to unchecked for the next cycle.
 - **Delete tags:** Permanently delete tags from the tag editor's **Edit mode** or by long-pressing a tag in the Home **Tags** filter menu. The confirmation dialog shows how many notes use the tag and offers a **Show notes** option to review affected notes (including archived and trashed ones) with a bottom bar to confirm or cancel deletion.
+- **Sort by Tags:** Sort notes and checklists by their tags, with untagged items at the bottom. When combined with **Group by Tags** in descending order, tag sections also reverse from Z to A.
 
 ### 🛠 Improved Features
 - **Paired device previews & date chips:** Note cards on paired devices now show formatted Markdown previews (including inline formatting, checklists, and date chips) instead of plain text, and date chips now display a calendar icon and 4-digit year to match the phone app.
-- **New brand icon:** Added a **Kroger** icon (also searchable as *QFC* and *Fred Meyer*).
+- **New brand icons:** Added **Kroger** (also searchable as *QFC* and *Fred Meyer*) and **Google Fi** icons.
 
 ### 🐛 Bug Fixes
 - **More reliable reminder notifications:** Reminder alarms that arrive slightly early are now delivered or rescheduled instead of being silently skipped, and missing overdue notifications are automatically restored when you open Remember if **Restore notifications** is enabled.
 - **Reminder picker edge cases:** Fixed saving and restoring repeating reminders when a rule had missing or out-of-range repeat settings.
+- **Missing cover images:** Prevented crashes when extracting adaptive note colors from a cover image whose file is missing or unreadable.
 
 ---
 

@@ -447,6 +447,7 @@ private fun SortDirectionToggleRow(
         when (sortKey) {
             SortKey.REMINDER,
             SortKey.ALPHABETICAL,
+            SortKey.TAG,
             ->
                 listOf(
                     SortDir.ASC to sortDirectionLabel(sortKey, SortDir.ASC),
@@ -527,6 +528,7 @@ private fun sortKeyLabel(sortKey: SortKey): String =
         SortKey.CREATED -> stringResource(R.string.view_options_sort_created)
         SortKey.ALPHABETICAL -> stringResource(R.string.view_options_sort_alphabetical)
         SortKey.IMPORTANCE -> stringResource(R.string.view_options_sort_importance)
+        SortKey.TAG -> stringResource(R.string.view_options_sort_tags)
     }
 
 @Composable
@@ -553,7 +555,9 @@ private fun sortDirectionLabel(
                     R.string.view_options_sort_dir_newest
                 },
             )
-        SortKey.ALPHABETICAL ->
+        SortKey.ALPHABETICAL,
+        SortKey.TAG,
+        ->
             stringResource(
                 if (sortDir == SortDir.ASC) {
                     R.string.view_options_sort_dir_az
@@ -575,10 +579,11 @@ private fun sortDirectionLabel(
 private fun sortKeyOptions(): List<Pair<SortKey, String>> =
     listOf(
         SortKey.REMINDER to stringResource(R.string.view_options_sort_reminder),
-        SortKey.LAST_MODIFIED to stringResource(R.string.view_options_sort_modified),
         SortKey.CREATED to stringResource(R.string.view_options_sort_created),
-        SortKey.ALPHABETICAL to stringResource(R.string.view_options_sort_alphabetical),
+        SortKey.LAST_MODIFIED to stringResource(R.string.view_options_sort_modified),
         SortKey.IMPORTANCE to stringResource(R.string.view_options_sort_importance),
+        SortKey.TAG to stringResource(R.string.view_options_sort_tags),
+        SortKey.ALPHABETICAL to stringResource(R.string.view_options_sort_alphabetical),
     )
 
 private fun sortChipArrow(
@@ -590,6 +595,7 @@ private fun defaultSortDirFor(sortKey: SortKey): SortDir =
     when (sortKey) {
         SortKey.REMINDER,
         SortKey.ALPHABETICAL,
+        SortKey.TAG,
         -> SortDir.ASC
         SortKey.LAST_MODIFIED,
         SortKey.CREATED,

@@ -282,7 +282,7 @@ private fun arrangeByGroupBy(
                 )
             }
         GroupBy.TYPE -> arrangeByType(activeNotes)
-        GroupBy.TAG -> arrangeByTag(activeNotes)
+        GroupBy.TAG -> arrangeByTag(activeNotes, opts)
         GroupBy.IMPORTANCE -> arrangeByImportance(activeNotes, opts)
     }
 
@@ -375,7 +375,10 @@ private fun arrangeByImportance(
     }
 }
 
-private fun arrangeByTag(activeNotes: List<NoteWithItems>): List<HomeListItem> {
+private fun arrangeByTag(
+    activeNotes: List<NoteWithItems>,
+    opts: ViewOptions,
+): List<HomeListItem> {
     val taggedNotes =
         activeNotes.filter { noteWithItems ->
             RememberReservedTags.userVisibleTags(noteWithItems.note.tags).isNotEmpty()
@@ -392,7 +395,13 @@ private fun arrangeByTag(activeNotes: List<NoteWithItems>): List<HomeListItem> {
             if (trimmedName.isBlank()) return@forEach
             tagsByKey.putIfAbsent(normalizeTagName(trimmedName), trimmedName)
         }
-    val tags = tagsByKey.entries.sortedBy { entry -> entry.key }.map { entry -> entry.value }
+    val ascendingTags = tagsByKey.entries.sortedBy { entry -> entry.key }.map { entry -> entry.value }
+    val tags =
+        if (opts.sortKey == SortKey.TAG && opts.sortDir == SortDir.DESC) {
+            ascendingTags.reversed()
+        } else {
+            ascendingTags
+        }
 
     return buildList {
         tags.forEach { tag ->
@@ -501,6 +510,38 @@ private fun compareAlphabetically(
     return tieBreaker.compare(firstNote, secondNote)
 }
 
+private fun tagTuple(noteWithItems: NoteWithItems): List<String> =
+    RememberReservedTags
+        .userVisibleTags(noteWithItems.note.tags)
+        .map(::normalizeTagName)
+        .filter { tagName -> tagName.isNotBlank() }
+        .distinct()
+
+private fun compareByTags(
+    firstNote: NoteWithItems,
+    secondNote: NoteWithItems,
+    sortDir: SortDir,
+    tieBreaker: Comparator<NoteWithItems>,
+): Int {
+    val firstTags = tagTuple(firstNote)
+    val secondTags = tagTuple(secondNote)
+    if (firstTags.isEmpty() && secondTags.isEmpty()) {
+        return compareAlphabetically(firstNote, secondNote, SortDir.ASC, tieBreaker)
+    }
+    if (firstTags.isEmpty()) return 1
+    if (secondTags.isEmpty()) return -1
+
+    val sharedLength = minOf(firstTags.size, secondTags.size)
+    for (tagIndex in 0 until sharedLength) {
+        val tagComp = firstTags[tagIndex].compareTo(secondTags[tagIndex])
+        if (tagComp != 0) return if (sortDir == SortDir.DESC) -tagComp else tagComp
+    }
+    val sizeComp = firstTags.size.compareTo(secondTags.size)
+    if (sizeComp != 0) return if (sortDir == SortDir.DESC) -sizeComp else sizeComp
+
+    return compareAlphabetically(firstNote, secondNote, SortDir.ASC, tieBreaker)
+}
+
 private fun buildComparator(opts: ViewOptions): Comparator<NoteWithItems> {
     val ascendingBase: Comparator<NoteWithItems> =
         when (opts.sortKey) {
@@ -512,6 +553,7 @@ private fun buildComparator(opts: ViewOptions): Comparator<NoteWithItems> {
                     normalizeForAlphabeticalSort(noteWithItems.note.title)
                 }
             SortKey.IMPORTANCE -> compareBy { noteWithItems -> noteWithItems.note.importance.ordinal }
+            SortKey.TAG -> compareBy { noteWithItems -> tagTuple(noteWithItems).firstOrNull().orEmpty() }
         }
     val createdTieBreaker: Comparator<NoteWithItems> =
         compareBy<NoteWithItems> { noteWithItems -> noteWithItems.note.createdAt }
@@ -551,6 +593,10 @@ private fun buildComparator(opts: ViewOptions): Comparator<NoteWithItems> {
         SortKey.ALPHABETICAL ->
             Comparator { firstNote, secondNote ->
                 compareAlphabetically(firstNote, secondNote, opts.sortDir, directedCreatedTieBreaker)
+            }
+        SortKey.TAG ->
+            Comparator { firstNote, secondNote ->
+                compareByTags(firstNote, secondNote, opts.sortDir, directedCreatedTieBreaker)
             }
         else -> directed
     }
