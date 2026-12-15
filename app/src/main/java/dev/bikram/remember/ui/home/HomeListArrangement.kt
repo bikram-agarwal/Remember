@@ -9,6 +9,7 @@ import dev.bikram.remember.data.RememberReservedTags
 import dev.bikram.remember.data.SortDir
 import dev.bikram.remember.data.SortKey
 import dev.bikram.remember.data.ViewOptions
+import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
@@ -21,7 +22,7 @@ internal const val PINNED_SECTION_KEY = "PINNED"
 
 internal const val OVERDUE_SECTION_KEY = "OVERDUE"
 
-internal const val DONE_SECTION_KEY = "DONE"
+internal const val DONE_SECTION_KEY = ViewOptionsPrefs.DONE_SECTION_KEY
 
 internal const val PINNED_SECTION_BADGE_SYMBOL = "push_pin"
 

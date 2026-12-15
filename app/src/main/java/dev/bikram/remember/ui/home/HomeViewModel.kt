@@ -141,6 +141,15 @@ class HomeViewModel
                 .observeTagNoteCounts()
                 .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
+        val collapsedSectionKeys: StateFlow<Set<String>> =
+            viewOptionsPrefs.collapsedSectionKeys
+                .distinctUntilChanged()
+                .stateIn(
+                    viewModelScope,
+                    SharingStarted.WhileSubscribed(5_000),
+                    ViewOptionsPrefs.DEFAULT_COLLAPSED_SECTION_KEYS,
+                )
+
         private val _tagsChipScrollRequest = MutableStateFlow(0)
         val tagsChipScrollRequest: StateFlow<Int> = _tagsChipScrollRequest.asStateFlow()
 
@@ -235,6 +244,10 @@ class HomeViewModel
 
         fun setViewOptions(value: ViewOptions) {
             viewModelScope.launch { viewOptionsPrefs.setViewOptions(value) }
+        }
+
+        fun setCollapsedSectionKeys(keys: Set<String>) {
+            viewModelScope.launch { viewOptionsPrefs.setCollapsedSectionKeys(keys) }
         }
 
         fun toggleSelection(noteId: Long) {

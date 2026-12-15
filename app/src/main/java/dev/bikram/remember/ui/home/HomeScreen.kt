@@ -132,7 +132,6 @@ import kotlinx.coroutines.launch
 private object HomeScreenSessionState {
     var archiveSectionExpanded: Boolean = false
     var trashSectionExpanded: Boolean = false
-    var collapsedSectionKeys: Set<String> = setOf(DONE_SECTION_KEY)
     var listFirstVisibleItemIndex: Int = 0
     var listFirstVisibleItemScrollOffset: Int = 0
     var initialListLiftApplied: Boolean = false
@@ -192,6 +191,7 @@ fun HomeRoute(
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
+    val collapsedSectionKeys by vm.collapsedSectionKeys.collectAsStateWithLifecycle()
     val scrollToNoteIds by vm.scrollToNoteIds.collectAsStateWithLifecycle()
     val tagNoteCounts by vm.tagNoteCounts.collectAsStateWithLifecycle()
     val stickyDeleteTag by vm.stickyDeleteTag.collectAsStateWithLifecycle()
@@ -233,6 +233,8 @@ fun HomeRoute(
         onQueryChange = vm::setQuery,
         onFilterChange = vm::setFilter,
         onViewOptionsChange = vm::setViewOptions,
+        collapsedSectionKeys = collapsedSectionKeys,
+        onCollapsedSectionKeysChange = vm::setCollapsedSectionKeys,
         onOpenNote = vm::openNote,
         onSwipeAction = vm::handleSwipeAction,
         onToggleSelection = vm::toggleSelection,
@@ -290,6 +292,8 @@ fun HomeScreen(
     onQueryChange: (String) -> Unit,
     onFilterChange: (NotesFilter) -> Unit,
     onViewOptionsChange: (ViewOptions) -> Unit,
+    collapsedSectionKeys: Set<String> = setOf(DONE_SECTION_KEY),
+    onCollapsedSectionKeysChange: (Set<String>) -> Unit = {},
     onOpenNote: (NoteWithItems) -> Unit,
     onSwipeAction: (NoteWithItems, NoteSwipeAction) -> Unit,
     onToggleSelection: (Long) -> Unit,
@@ -335,9 +339,6 @@ fun HomeScreen(
     var revealedNoteCardId by rememberSaveable { mutableStateOf<Long?>(null) }
     var revealedNoteCardBounds by remember { mutableStateOf<Rect?>(null) }
     var homeScreenBounds by remember { mutableStateOf<Rect?>(null) }
-    // Every section header is collapsible. Done starts collapsed by default because those
-    // tasks are already finished; every other section starts expanded.
-    var collapsedSectionKeys by rememberSaveable { mutableStateOf(HomeScreenSessionState.collapsedSectionKeys) }
     val listState =
         rememberLazyListState(
             initialFirstVisibleItemIndex = HomeScreenSessionState.listFirstVisibleItemIndex,
@@ -370,7 +371,6 @@ fun HomeScreen(
         onDispose {
             HomeScreenSessionState.archiveSectionExpanded = archiveSectionExpanded
             HomeScreenSessionState.trashSectionExpanded = trashSectionExpanded
-            HomeScreenSessionState.collapsedSectionKeys = collapsedSectionKeys
             HomeScreenSessionState.listFirstVisibleItemIndex = listState.firstVisibleItemIndex
             HomeScreenSessionState.listFirstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset
             HomeScreenSessionState.initialListLiftApplied = initialListLiftApplied
@@ -707,7 +707,7 @@ fun HomeScreen(
                 onExpandedFilterDropdownChange = { dropdown -> expandedFilterDropdown = dropdown },
                 tagsChipScrollRequest = tagsChipScrollRequest,
                 collapsedSectionKeys = collapsedSectionKeys,
-                onCollapsedSectionKeysChange = { newKeys -> collapsedSectionKeys = newKeys },
+                onCollapsedSectionKeysChange = onCollapsedSectionKeysChange,
                 archiveSectionExpanded = archiveSectionExpanded,
                 onToggleArchiveSection = { archiveSectionExpanded = !archiveSectionExpanded },
                 trashSectionExpanded = trashSectionExpanded,
@@ -841,12 +841,13 @@ fun HomeScreen(
                             )
                         },
                         onToggleExpandCollapseAll = {
-                            collapsedSectionKeys =
+                            onCollapsedSectionKeysChange(
                                 if (allSectionsCollapsed) {
                                     collapsedSectionKeys - collapsibleSectionKeys
                                 } else {
                                     collapsedSectionKeys + collapsibleSectionKeys
-                                }
+                                },
+                            )
                         },
                         onToggleSearch = {
                             if (searchOpen && state.filter.text.isNotEmpty()) {
