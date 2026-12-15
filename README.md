@@ -174,17 +174,23 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/FilePipe">
         <img src="docs/assets/feature_filepipe.jpg" alt="FilePipe feature graphic" width="100%">
-      <b>FilePipe</b></a>
-      <p>Your files, your rules. Automatically sort and move media with smart rules.</p>
+      <b>FilePipe</b></a><br/>
+      <sub>Your files, your rules. Automatically sort and move media with smart rules.</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/ObtainX">
         <img src="docs/assets/feature_obtainx.jpg" alt="ObtainX feature graphic" width="100%">
-      <b>ObtainX</b></a>
-      <p>A supercharged Obtainium: get Android app updates straight from the source.</p>
+      <b>ObtainX</b></a><br/>
+      <sub>Supercharged Obtainium: get Android app updates straight from the source.</sub>
+    </td>
+    <td width="33%" align="center">
+      <a href="https://github.com/bikram-agarwal/TagShelf">
+        <img src="docs/assets/feature_tagshelf.jpg" alt="TagShelf feature graphic" width="100%">
+      <b>TagShelf</b></a><br/>
+      <sub>Tag-first local media organizer for Windows. Batch-edit native tags and ratings.</sub>
     </td>
   </tr>
 </table>
