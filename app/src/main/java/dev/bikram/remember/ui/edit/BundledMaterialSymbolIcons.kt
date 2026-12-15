@@ -2013,6 +2013,12 @@ internal val bundledMaterialSymbolIconCategories: List<IconCategory> =
                         label = "Google Drive",
                     ),
                     IconChoice(
+                        key = "${ICON_DRAWABLE_PREFIX}ic_brand_googlefi",
+                        symbolName = null,
+                        drawableRes = R.drawable.ic_brand_googlefi,
+                        label = "Google Fi",
+                    ),
+                    IconChoice(
                         key = "${ICON_DRAWABLE_PREFIX}ic_stat_google_fit",
                         symbolName = null,
                         drawableRes = R.drawable.ic_stat_google_fit,

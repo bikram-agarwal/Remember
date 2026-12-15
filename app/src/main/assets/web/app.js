@@ -321,9 +321,11 @@
   }
 
   function formatDateTime(epochMs) {
-    return new Date(epochMs).toLocaleString(undefined, {
+    const date = new Date(epochMs);
+    return date.toLocaleString(undefined, {
       month: "short",
       day: "numeric",
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
       hour: "numeric",
       minute: "2-digit",
     });
@@ -1520,7 +1522,14 @@
     const interval = rule.interval || 1;
     const base = interval > 1 ? `every ${interval} ${unit}s` : REPEAT_PRESETS.find(([value]) => value === rule.unit)[1].toLowerCase();
     let end = "";
-    if (rule.endKind === "ON_DATE" && rule.endDate) end = ` until ${new Date(rule.endDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+    if (rule.endKind === "ON_DATE" && rule.endDate) {
+      const endDate = new Date(rule.endDate);
+      end = ` until ${endDate.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: endDate.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+      })}`;
+    }
     else if (rule.endKind === "AFTER_COUNT" && rule.endCount) end = `, ${rule.endCount} left`;
     return base + recurrenceDetail(rule, anchor) + end;
   }

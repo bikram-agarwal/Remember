@@ -784,18 +784,17 @@ private fun MetadataRow(
 }
 
 /**
- * Short, glanceable due-date label used on note cards. "MMM d" by default ("Apr 27"),
- * which is readable at the small card-metadata size without consuming a year column
- * for dates the user is most likely to care about (the next 12 months). Anything
- * past that horizon falls back to "MMM yyyy" so the card never silently shows a
- * date in the wrong year.
+ * Short, glanceable due-date label used on note cards. "MMM d" ("Apr 27") for dates in the
+ * current calendar year, and "MMM d, yyyy" ("Jan 15, 2027") whenever the reminder falls in a
+ * different year so future-year (or past-year) reminders are never mistaken for this year.
  */
 private fun formatShortReminderDate(epochMillis: Long): String {
-    val now = System.currentTimeMillis()
-    val twelveMonthsMs = 365L * 24 * 60 * 60 * 1000
-    val pattern = if (kotlin.math.abs(epochMillis - now) > twelveMonthsMs) "MMM yyyy" else "MMM d"
+    val zone = ZoneId.systemDefault()
+    val reminderDate = Instant.ofEpochMilli(epochMillis).atZone(zone)
+    val currentYear = Instant.now().atZone(zone).year
+    val pattern = if (reminderDate.year == currentYear) "MMM d" else "MMM d, yyyy"
     val formatter = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
-    return Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()).format(formatter)
+    return reminderDate.format(formatter)
 }
 
 @Composable
