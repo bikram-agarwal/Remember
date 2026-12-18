@@ -32,6 +32,7 @@ import dev.bikram.remember.ui.common.MIN_MULTI_PANE_WIDTH_DP
 import dev.bikram.remember.widget.NotesWidgetReceiver
 import dev.bikram.remember.widget.QuickCaptureWidgetReceiver
 import dev.bikram.remember.widget.SelectedWidgetReceiver
+import dev.bikram.remember.widget.SingleNoteWidgetReceiver
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -373,6 +374,7 @@ object DiagnosticLog {
                 R.string.widget_agenda_label to NotesWidgetReceiver::class.java,
                 R.string.widget_quick_capture_label to QuickCaptureWidgetReceiver::class.java,
                 R.string.widget_selected_label to SelectedWidgetReceiver::class.java,
+                R.string.widget_single_note_label to SingleNoteWidgetReceiver::class.java,
             )
         appendDiagnosticSection(context.getString(R.string.diagnostics_section_widget_options))
         var widgetCount = 0

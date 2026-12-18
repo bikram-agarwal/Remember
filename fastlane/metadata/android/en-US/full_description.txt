@@ -35,7 +35,7 @@ Use tags, stars, archive, trash, full-text search, filters, sorting, and bulk ac
 Pair Remember with any device on your local network — no account or cloud needed. Secure by default. Create/edit notes/lists, add media, set reminders, and get desktop alerts with actions. Changes sync instantly.
 
 <b>━━ 📱 WIDGETS AND QUICK CAPTURE ━━</b>
-* Home screen widgets for upcoming reminders, starred/pinned/tagged notes, and quick capture. 
+* Home screen widgets for upcoming reminders, starred/pinned/tagged notes, live interactive notes/checklists (check off items right on your home screen), and quick capture. 
 * A persistent notification or the quick setting tiles can keep note creation one tap away at all times.
 * Share text, links, images, or files from any app straight into a new note.
 

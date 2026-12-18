@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="360dp"
-    android:layout_height="180dp"
+    android:layout_height="240dp"
     android:background="@drawable/widget_preview_background"
     android:orientation="vertical"
     android:padding="10dp"
@@ -28,7 +28,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:singleLine="true"
-            android:text="@string/widget_selected_label"
+            android:text="@string/widget_filter_starred"
             android:textColor="@color/widget_preview_primary"
             android:textSize="11sp"
             android:textStyle="bold" />
@@ -208,6 +208,53 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:text="Buy gifts, make dinner reservations, send photos to family"
+                android:textColor="@color/widget_preview_muted"
+                android:textSize="8sp" />
+        </LinearLayout>
+
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="42dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_preview_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp">
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:background="@drawable/widget_preview_icon_circle"
+            android:contentDescription="@null"
+            android:padding="4dp"
+            android:src="@drawable/ic_widget_preview_luggage"
+            android:tint="@color/widget_preview_on_surface" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="14dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/widget_preview_selected_item_4_title"
+                android:textColor="@color/widget_preview_on_surface"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="11dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/widget_preview_selected_item_4_body"
                 android:textColor="@color/widget_preview_muted"
                 android:textSize="8sp" />
         </LinearLayout>

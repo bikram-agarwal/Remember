@@ -3,7 +3,12 @@ package dev.bikram.remember.data
 import androidx.room.withTransaction
 import dev.bikram.remember.di.DefaultDispatcher
 import dev.bikram.remember.di.IoDispatcher
+import dev.bikram.remember.domain.checklist.ChecklistEditor
+import dev.bikram.remember.domain.checklist.EditableItem
 import dev.bikram.remember.reminders.ReminderScheduler
+import dev.bikram.remember.ui.common.MarkdownBlockKind
+import dev.bikram.remember.ui.common.parseMarkdownLines
+import dev.bikram.remember.ui.edit.withChecklistLineToggled
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -707,6 +712,73 @@ class NoteRepository(
 
     suspend fun toggleItemChecked(item: ChecklistItemEntity) {
         itemDao.update(item.copy(checked = !item.checked))
+    }
+
+    suspend fun toggleChecklistItemById(
+        noteId: Long,
+        itemId: Long,
+    ): Boolean {
+        val noteWithItems = noteDao.get(noteId) ?: return false
+        val note = noteWithItems.note
+        if (note.trashed || note.locked || note.visibility != Visibility.DEFAULT) return false
+        val existingById = noteWithItems.items.associateBy { item -> item.id }
+        if (itemId !in existingById) return false
+
+        val editableItems =
+            noteWithItems.items.map { item ->
+                EditableItem(
+                    localId = item.id,
+                    text = item.text,
+                    checked = item.checked,
+                    sortOrder = item.sortOrder,
+                    parentLocalId = item.parentId,
+                    depth = item.depth,
+                    details = item.details,
+                )
+            }
+        val toggleResult = ChecklistEditor.toggleChecked(editableItems, itemId)
+        if (!toggleResult.changed) return false
+
+        val updatedEntities =
+            toggleResult.items.mapNotNull { updated ->
+                val original = existingById[updated.localId] ?: return@mapNotNull null
+                if (original.checked != updated.checked) {
+                    original.copy(checked = updated.checked)
+                } else {
+                    null
+                }
+            }
+        if (updatedEntities.isEmpty()) return false
+
+        val applyUpdates: suspend () -> Unit = {
+            updatedEntities.forEach { entity ->
+                itemDao.update(entity)
+            }
+        }
+        if (database != null) {
+            database.withTransaction { applyUpdates() }
+        } else {
+            applyUpdates()
+        }
+        return true
+    }
+
+    suspend fun toggleMarkdownChecklistLine(
+        noteId: Long,
+        lineIndex: Int,
+    ): Boolean {
+        val noteWithItems = noteDao.get(noteId) ?: return false
+        val note = noteWithItems.note
+        if (note.kind != NoteKind.NOTE || note.trashed || note.locked || note.visibility != Visibility.DEFAULT) {
+            return false
+        }
+        val parsedLines = parseMarkdownLines(note.body)
+        val targetLine = parsedLines.getOrNull(lineIndex) ?: return false
+        if (targetLine.kind != MarkdownBlockKind.Checklist) return false
+        val updatedBody = note.body.withChecklistLineToggled(lineIndex = lineIndex, checked = !targetLine.checked)
+        if (updatedBody == note.body) return false
+        noteDao.update(note.copy(body = updatedBody, updatedAt = clock()))
+        return true
     }
 
     /**

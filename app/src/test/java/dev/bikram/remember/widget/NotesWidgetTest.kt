@@ -252,6 +252,116 @@ class NotesWidgetTest {
         assertEquals("", noteWidgetSubline(listNote))
     }
 
+    @Test
+    fun single_note_widget_checklist_entries_moves_checked_items_to_bottom() {
+        val items =
+            listOf(
+                ChecklistItemEntity(id = 1L, noteId = 10L, text = "Checked first", checked = true, sortOrder = 0.0),
+                ChecklistItemEntity(id = 2L, noteId = 10L, text = "Unchecked first", checked = false, sortOrder = 1.0),
+                ChecklistItemEntity(id = 3L, noteId = 10L, text = "Checked second", checked = true, sortOrder = 2.0),
+                ChecklistItemEntity(id = 4L, noteId = 10L, text = "Unchecked second", checked = false, sortOrder = 3.0),
+            )
+
+        val entries = singleNoteWidgetChecklistEntries(items)
+
+        assertEquals(
+            listOf("row:2", "row:4", "header:2", "row:1", "row:3"),
+            entries.map { entry ->
+                when (entry) {
+                    is SingleNoteChecklistEntry.Row -> "row:${entry.item.id}"
+                    is SingleNoteChecklistEntry.GhostParent -> "ghost:${entry.parentId}"
+                    is SingleNoteChecklistEntry.CheckedHeader -> "header:${entry.count}"
+                }
+            },
+        )
+    }
+
+    @Test
+    fun single_note_widget_checklist_entries_moves_checked_child_to_bottom_with_ghost_parent() {
+        val items =
+            listOf(
+                ChecklistItemEntity(id = 1L, noteId = 10L, text = "Done parent", checked = true, sortOrder = 0.0),
+                ChecklistItemEntity(id = 2L, noteId = 10L, text = "Done child", checked = true, sortOrder = 1.0, parentId = 1L, depth = 1),
+                ChecklistItemEntity(id = 3L, noteId = 10L, text = "Active parent", checked = false, sortOrder = 2.0),
+                ChecklistItemEntity(id = 4L, noteId = 10L, text = "Checked child", checked = true, sortOrder = 3.0, parentId = 3L, depth = 1),
+                ChecklistItemEntity(id = 5L, noteId = 10L, text = "Unchecked child", checked = false, sortOrder = 4.0, parentId = 3L, depth = 1),
+            )
+
+        val entries = singleNoteWidgetChecklistEntries(items)
+
+        assertEquals(
+            listOf(
+                "row:3",
+                "row:5",
+                "header:3",
+                "row:1",
+                "row:2",
+                "ghost:3",
+                "row:4",
+            ),
+            entries.map { entry ->
+                when (entry) {
+                    is SingleNoteChecklistEntry.Row -> "row:${entry.item.id}"
+                    is SingleNoteChecklistEntry.GhostParent -> "ghost:${entry.parentId}"
+                    is SingleNoteChecklistEntry.CheckedHeader -> "header:${entry.count}"
+                }
+            },
+        )
+    }
+
+    @Test
+    fun pending_checklist_toggle_overrides_preview_parent_and_child_cascade() {
+        val items =
+            listOf(
+                ChecklistItemEntity(id = 1L, noteId = 10L, text = "Drinkables", checked = false, sortOrder = 0.0),
+                ChecklistItemEntity(id = 2L, noteId = 10L, text = "Coffee", checked = false, sortOrder = 1.0, parentId = 1L, depth = 1),
+                ChecklistItemEntity(id = 3L, noteId = 10L, text = "Milk", checked = true, sortOrder = 2.0, parentId = 1L, depth = 1),
+            )
+
+        val parentOverrides =
+            computePendingChecklistToggleOverrides(
+                items = items,
+                existingOverrides = emptyMap(),
+                targetItemId = 1L,
+            )
+        assertEquals(mapOf(1L to true, 2L to true), parentOverrides)
+
+        val lastChildOverrides =
+            computePendingChecklistToggleOverrides(
+                items = items,
+                existingOverrides = emptyMap(),
+                targetItemId = 2L,
+            )
+        assertEquals(mapOf(1L to true, 2L to true), lastChildOverrides)
+    }
+
+    @Test
+    fun single_note_widget_body_lines_parses_markdown_and_preserves_checkbox_indices() {
+        val body =
+            """
+            # Weekend Plan
+            - [ ] Buy **milk**
+            - [x] Wash car
+            > Remember bags
+            ---
+            Plain note line
+            """.trimIndent()
+
+        val lines = singleNoteWidgetBodyLines(body)
+
+        assertEquals(
+            listOf(
+                SingleNoteBodyLine.Heading("Weekend Plan"),
+                SingleNoteBodyLine.Checkbox(lineIndex = 1, text = "Buy milk", checked = false, indented = false),
+                SingleNoteBodyLine.Checkbox(lineIndex = 2, text = "Wash car", checked = true, indented = false),
+                SingleNoteBodyLine.Quote("Remember bags"),
+                SingleNoteBodyLine.Divider,
+                SingleNoteBodyLine.TextRow("Plain note line"),
+            ),
+            lines,
+        )
+    }
+
     private fun createTestNote(
         id: Long,
         title: String = "Note $id",

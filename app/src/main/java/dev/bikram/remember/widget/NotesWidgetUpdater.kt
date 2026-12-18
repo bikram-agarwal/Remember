@@ -47,6 +47,7 @@ class NotesWidgetUpdater
                 NotesWidget().updateAll(context)
                 QuickCaptureWidget().updateAll(context)
                 SelectedWidget().updateAll(context)
+                SingleNoteWidget.updateAll(context, fullRebuild = false)
                 requestProviderUpdate(NotesWidgetReceiver::class.java, notesIds)
                 requestProviderUpdate(QuickCaptureWidgetReceiver::class.java, quickIds)
                 requestProviderUpdate(SelectedWidgetReceiver::class.java, selectedIds)

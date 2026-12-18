@@ -97,7 +97,8 @@ Remember has a deep theme engine — keep it minimal, make it colorful, or match
 ### 🏠 Widgets and shortcuts
 
 - **Agenda widget**: upcoming and overdue reminders at a glance, in a 7-day window.
-- **Starred widget**: your favorite notes on the home screen.
+- **Selected notes widget**: your all, starred, pinned, or tagged notes on the home screen.
+- **Live note or checklist widget**: select a single note or checklist and check off items (including nested checklists and inline Markdown checkboxes) right on your home screen without opening the app.
 - **Quick capture widget**: one tap to create a new note or list.
 - **Launcher shortcuts**: long-press the app icon to jump straight to a new note or list.
 - **Share to Remember and Open with**: share text, links, images, or any file from another app to Remember to quickly create a note without leaving what you are doing. 
@@ -200,10 +201,10 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
 <p align="center">
   <br/>
   <!-- Stack / Technical Chips -->
-  <img alt="Android API" src="https://img.shields.io/badge/Api%2031+-50f270?logo=android&logoColor=black&style=for-the-badge"/>
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-a503fc?logo=kotlin&logoColor=white&style=for-the-badge"/>
-  <img alt="Jetpack Compose" src="https://img.shields.io/static/v1?style=for-the-badge&message=Jetpack+Compose&color=4285F4&logo=Jetpack+Compose&logoColor=FFFFFF&label="/>
-  <img alt="Material You" src="https://custom-icon-badges.demolab.com/badge/material%20you-lightblue?style=for-the-badge&logoColor=333&logo=material-you"/>
+  <img alt="Android API" src="docs/assets/badge_android_api_31.svg"/>
+  <img alt="Kotlin" src="docs/assets/badge_kotlin.svg"/>
+  <img alt="Jetpack Compose" src="docs/assets/badge_jetpack_compose.svg"/>
+  <img alt="Material You" src="docs/assets/badge_material_you.svg"/>
   <br/>
   <!-- Dynamic Lines of Code Badge -->
   <img alt="Lines of Code" src="https://img.shields.io/endpoint?url=https%3A%2F%2Ftokei.kojix2.net%2Fbadge%2Fgithub%2Fbikram-agarwal%2FRemember%2Flines&style=for-the-badge&color=aeff4d&labelColor=4b731a&label=Lines%20of%20code"/>
@@ -214,10 +215,10 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
   <a href="https://github.com/bikram-agarwal/Remember/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/bikram-agarwal/Remember/total?color=00bcd4&style=for-the-badge&labelColor=006064"/></a>
   <br/>
   <!-- Distribution Badges -->
-  <a href="https://github.com/bikram-agarwal/Remember/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/bikram-agarwal/Remember?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63"/></a>
-  <a href="https://play.google.com/store/apps/details?id=dev.bikram.remember"><img alt="Play Store" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fplaybadges.pavi2410.com%2Fapp%2Fdetails%3Fid%3Ddev.bikram.remember%26country%3Dus&query=%24.version&prefix=v&label=Play%20Store&color=a1168e&logo=google-play&style=for-the-badge&labelColor=700f63"/></a>
-  <a href="https://f-droid.org/packages/dev.bikram.remember.gh"><img alt="F-Droid" src="https://img.shields.io/f-droid/v/dev.bikram.remember.gh?color=a1168e&logo=FDROID&style=for-the-badge&labelColor=700f63"/></a>
+  <a href="https://github.com/bikram-agarwal/Remember/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/bikram-agarwal/Remember?color=57606A&include_prereleases&logo=github&style=for-the-badge&labelColor=24292F"/></a>
+  <a href="https://play.google.com/store/apps/details?id=dev.bikram.remember"><img alt="Play Store" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fplaybadges.pavi2410.com%2Fapp%2Fdetails%3Fid%3Ddev.bikram.remember%26country%3Dus&query=%24.version&prefix=v&label=Play%20Store&color=00BFA5&logo=google-play&style=for-the-badge&labelColor=01875F"/></a>
+  <a href="https://f-droid.org/packages/dev.bikram.remember.gh"><img alt="F-Droid" src="https://img.shields.io/f-droid/v/dev.bikram.remember.gh?color=42A5F5&logo=FDROID&style=for-the-badge&labelColor=1976D2"/></a>
   <br/>
-  <a href="https://trendshift.io/repositories/72537" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/72537/daily?language=Kotlin" alt="bikram-agarwal%2FRemember | Trendshift" width="250" height="55"/></a><br/>
+  <a href="https://trendshift.io/repositories/72537" target="_blank" rel="noopener noreferrer"><img src="docs/assets/badge_trendshift.svg" alt="bikram-agarwal%2FRemember | Trendshift" width="250" height="55"/></a><br/>
   Made with ❤️ by Bikram Agarwal
 </p>
