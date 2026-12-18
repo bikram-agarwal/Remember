@@ -178,6 +178,18 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".widget.SingleNoteWidgetConfigActivity"
+            android:exported="true"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:theme="@style/Theme.Remember">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".reminders.ReminderReceiver"
             android:exported="false" />
@@ -260,6 +272,30 @@
         </receiver>
 
         <receiver
+            android:name=".widget.SelectedWidgetReceiver"
+            android:label="@string/widget_selected_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/selected_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name=".widget.SingleNoteWidgetReceiver"
+            android:label="@string/widget_single_note_label"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/single_note_widget_info" />
+        </receiver>
+
+        <receiver
             android:name=".widget.QuickCaptureWidgetReceiver"
             android:label="@string/widget_quick_capture_label"
             android:exported="true">
@@ -271,17 +307,10 @@
                 android:resource="@xml/quick_capture_widget_info" />
         </receiver>
 
-        <receiver
-            android:name=".widget.SelectedWidgetReceiver"
-            android:label="@string/widget_selected_label"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/selected_widget_info" />
-        </receiver>
+        <service
+            android:name=".widget.SingleNoteWidgetRemoteViewsService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
 
         <provider
             android:name="androidx.startup.InitializationProvider"

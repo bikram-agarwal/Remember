@@ -305,6 +305,7 @@ If the target app is missing or the action data is invalid, the action won't run
 Remember offers these home-screen widgets:
 - **Agenda widget:** Shows overdue and upcoming reminders.
 - **Selected notes widget:** Shows notes and lists you choose: all, starred, pinned, or a selected tag.
+- **Live note or checklist widget:** Shows a single note or checklist on your home screen. Check and uncheck checklist items (including nested parent/child items) or inline Markdown checkboxes directly in the widget without opening Remember, and mark active reminders done from the header. Tap the gear button on the widget anytime to switch notes.
 - **Quick capture widget:** Provides buttons to create a new note or list directly from the home screen.
 
 ### Quick capture notification

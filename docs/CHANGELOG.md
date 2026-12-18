@@ -2,6 +2,7 @@
 
 ### ✨ New Features
 - **Encrypted backups:** Protect your backups with optional zero-knowledge password encryption. Enable encryption independently for Cloud, Local, or both backups.
+- **Live note or checklist widget:** Place a single note or checklist on your home screen and check or uncheck items — including nested parent/child items and inline Markdown checkboxes — right from the widget without opening Remember.
 - **Uncheck all when done:** Checklists with a repeating reminder now have an **Uncheck all when done** option in the reminder picker. Marking the checklist done (in the app or from a notification) resets all items to unchecked for the next cycle.
 - **Delete tags:** Permanently delete tags from the tag editor's **Edit mode** or by long-pressing a tag in the Home **Tags** filter menu. The confirmation dialog shows how many notes use the tag and offers a **Show notes** option to review affected notes (including archived and trashed ones) with a bottom bar to confirm or cancel deletion.
 - **Sort by Tags:** Sort notes and checklists by their tags, with untagged items at the bottom. When combined with **Group by Tags** in descending order, tag sections also reverse from Z to A.
