@@ -643,6 +643,10 @@
     <string name="reminder_weekday_friday_narrow">F</string>
     <string name="reminder_weekday_saturday_narrow">S</string>
     <string name="reminder_notification_all_items_checked">All items checked</string>
+    <string name="reminder_notification_check_item_cd">Check item</string>
+    <string name="reminder_notification_checklist_more_items">+%1$d more</string>
+    <string name="reminder_notification_checklist_progress">%1$d of %2$d done</string>
+    <string name="reminder_notification_checklist_more_and_progress">+%1$d more • %2$d of %3$d done</string>
     <string name="reminder_notification_hidden_title">Reminder</string>
     <string name="reminder_notification_hidden_body">Tap to view</string>
     <string name="reminder_summary_title">Reminders</string>

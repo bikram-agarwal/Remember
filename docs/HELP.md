@@ -25,7 +25,7 @@ Notes support Markdown-style formatting, including:
 - Bulleted, numbered, and checklist lists
 - Quotes, `inline-code`, code blocks, links, and dividers
 
-Reminder notifications use a plain-text version of the note to keep the content readable.
+Notifications preserve your note's Markdown formatting — alongside its cover image if one is set.
 
 Text copied from a web page, email, or document keeps its formatting when pasted into a note, except for tables. Text dragged in from another app, or pasted from your keyboard's clipboard suggestions, arrives as plain text.
 
@@ -202,7 +202,9 @@ The reminder sheet's quick chips follow **Preset type** in Settings → Notifica
 - **Timing** offers named times, such as Soon, Later today, and This evening.
 - **Duration** offers time spans, such as 30 minutes, 6 hours, 12 hours, and 7 days.
 
-Reminder notifications can include the title, note content or list items, a picture, **Snooze**, **Mark as done**, and one custom action button.
+Reminder notifications can include the title, formatted multi-line note content or interactive checklist items, a picture, **Snooze**, **Mark as done**, and one custom action button.
+
+For unlocked checklists with Normal visibility, expanding the notification shows up to 6 unchecked items (preserving one level of nesting) with a progress and overflow summary. Tap a checkbox to check an item off directly from the notification shade — parent/child cascading works just like in the app — or tap the item text to open the checklist in Remember.
 
 ### Importance: Low, Normal, High, and Critical
 

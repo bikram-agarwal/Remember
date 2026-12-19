@@ -8,6 +8,8 @@
 - **Sort by Tags:** Sort notes and checklists by their tags, with untagged items at the bottom. When combined with **Group by Tags** in descending order, tag sections also reverse from Z to A.
 
 ### 🛠 Improved Features
+- **Interactive checklists & rich notes in notifications.** Check off checklist items (including nested subtasks), and read multi-line formatted Markdown notes — alongside cover images — right in your notification shade.
+- **Persistent collapsed sections:** Collapsed sections on the Notes tab stay collapsed across app restarts and are preserved in Remember backups.
 - **Paired device previews & date chips:** Note cards on paired devices now show formatted Markdown previews (including inline formatting, checklists, and date chips) instead of plain text, and date chips now display a calendar icon and 4-digit year to match the phone app.
 - **New brand icons:** Added **Kroger** (also searchable as *QFC* and *Fred Meyer*) and **Google Fi** icons.
 

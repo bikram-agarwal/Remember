@@ -568,6 +568,14 @@ class ReminderScheduler(
             return (salted xor (salted ushr 32)).toInt()
         }
 
+        fun pendingRequestCodeForChecklistToggle(
+            noteId: Long,
+            rowIndex: Int,
+        ): Int {
+            val salted = noteId xor (0x434BL shl 32) xor ((rowIndex.toLong() + 1L) shl 44)
+            return (salted xor (salted ushr 32)).toInt()
+        }
+
         fun cancelReminderSlotNotifications(
             context: Context,
             noteId: Long,

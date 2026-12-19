@@ -26,6 +26,7 @@ See [the differences between the Play Store, F-Droid, and GitHub versions](docs/
 - **Reminders/snooze that speaks human.** Relative presets like *soon*, *later today*, *this evening*, *tomorrow morning*, OR pick a duration in minutes, hours, or days. A custom date and time is always available.
 - **Multiple reminders per note.** Add up to three reminders to the same note, each with its own time and repeat pattern.
 - **Action buttons in the notification.** A reminder to call someone shows a call button right there. A reminder to pick something up shows directions. You can act on the reminder right from the notification.
+- **Interactive checklists & rich notes in notifications.** Check off checklist items (including nested subtasks), and read multi-line formatted Markdown notes — alongside cover images — right in your notification shade.
 - **High-importance mode.** Heads-up alerts, sound, and vibration for the things that cannot wait.
 - **Critical mode.** For the things you must not miss: rings like an alarm — your alarm tone, at alarm volume, even on silent — for as long as you choose, then again every 15 minutes until you mark it done. Gets through Do Not Disturb when it allows alarms.
 - **Recurring reminders.** Simple intervals (*daily, weekly, monthly, yearly*) or calendar-grade patterns like *the last Friday of every month* — the kind most reminder apps can't do. With an end date or repeat count. When you mark one done, the next is automatically scheduled.

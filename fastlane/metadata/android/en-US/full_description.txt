@@ -4,6 +4,7 @@ Mark the note done, and the reminder is gone for good.
 
 <b>━━ 📌 REMINDERS THAT STICK ━━</b>
 * Automatically restore accidentally dismissed reminder notifications until they are actually done. 
+* Check off checklist items directly from expanded reminder notifications, and read rich multi-line Markdown notes (with cover images) right in your notification shade.
 * Add up to three reminders per note.
 * Choose from normal reminders, high-importance reminders with heads-up alerts, critical reminders that ring like an alarm every 15 minutes until done, or a quiet summary notification that keeps overdue and upcoming items pinned in your notification shade.
 
