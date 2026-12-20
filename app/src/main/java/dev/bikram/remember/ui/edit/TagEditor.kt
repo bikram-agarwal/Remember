@@ -90,8 +90,8 @@ import dev.bikram.remember.ui.common.HueColorSlider
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.colorHexFromHue
 import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
+import dev.bikram.remember.ui.components.DeleteTagConfirmDialog
 import dev.bikram.remember.ui.components.RememberButton
-import dev.bikram.remember.ui.components.RememberConfirmDialog
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberUnsavedChangesDialog
@@ -115,15 +115,20 @@ internal const val TAG_NAME_MAX_LENGTH = 20
 fun TagEditorSheet(
     initial: List<String>,
     availableTags: List<String>,
+    tagNoteCounts: Map<String, Int> = emptyMap(),
     onConfirm: (List<String>, Map<String, String>) -> Unit,
     onEditExistingTag: (oldName: String, newName: String, colorHex: String?, resetColor: Boolean) -> Unit,
+    onDeleteExistingTag: (String) -> Unit,
+    onShowNotesForTag: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
     var tags by rememberSaveable { mutableStateOf(initial) }
     var knownTagOptions by rememberSaveable { mutableStateOf((availableTags + initial).distinctByNormalizedName()) }
+    var deletedTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var pendingAddTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var pendingRemoveTags by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     var showUnsavedChangesDialog by rememberSaveable { mutableStateOf(false) }
+    var pendingDeleteTag by rememberSaveable { mutableStateOf<String?>(null) }
     var draftName by rememberSaveable { mutableStateOf("") }
     val firstHex = defaultTagColorHex()
     var lastValidHex by rememberSaveable { mutableStateOf(firstHex) }
@@ -226,6 +231,18 @@ fun TagEditorSheet(
         return committedHex
     }
 
+    fun confirmDeleteTag(tagToDelete: String) {
+        onDeleteExistingTag(tagToDelete)
+        tags = removeTagByName(tags, tagToDelete)
+        knownTagOptions = removeTagByName(knownTagOptions, tagToDelete)
+        pendingAddTags = removeTagByName(pendingAddTags, tagToDelete)
+        pendingRemoveTags = removeTagByName(pendingRemoveTags, tagToDelete)
+        localColors = localColors.filterKeys { tagName -> !tagName.equals(tagToDelete, ignoreCase = true) }
+        deletedTags = addTagByName(deletedTags, tagToDelete)
+        pendingDeleteTag = null
+        clearEditSelection()
+    }
+
     fun commitOnSave() {
         val committedHex = commitHexEditing()
         val trimmed = trimmedDraft
@@ -244,6 +261,7 @@ fun TagEditorSheet(
         if (editDirty) {
             val editedTag = tagBeingEdited
             onEditExistingTag(editedTag, trimmed, committedHex, false)
+            deletedTags = removeTagByName(deletedTags, trimmed)
             localColors =
                 localColors
                     .filterKeys { tagName -> !tagName.equals(editedTag, ignoreCase = true) }
@@ -281,6 +299,7 @@ fun TagEditorSheet(
         if (trimmed.isNotBlank() && tagBeingEdited == null) {
             val tagToAssign = draftTagMatch ?: trimmed
             finalTags = addTagByName(finalTags, tagToAssign)
+            deletedTags = removeTagByName(deletedTags, tagToAssign)
             if (draftTagMatch == null) {
                 colorsToSave[tagToAssign] = committedHex
                 localColors = localColors + (tagToAssign to committedHex)
@@ -298,11 +317,13 @@ fun TagEditorSheet(
 
     val allTags: List<String> =
         run {
+            val deletedKeys = deletedTags.map(::normalizeTagName).toSet()
             val seen = LinkedHashMap<String, String>()
             (knownTagOptions + availableTags + tags + localColors.keys).forEach { raw ->
                 val trim = raw.trim()
                 if (trim.isBlank()) return@forEach
                 val key = normalizeTagName(trim)
+                if (key in deletedKeys) return@forEach
                 if (!seen.containsKey(key)) seen[key] = trim
             }
             seen.values.sortedBy { tagName -> normalizeTagName(tagName) }
@@ -585,9 +606,30 @@ fun TagEditorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                AnimatedVisibility(
+                    visible = editMode && editingTag != null,
+                    enter = fadeIn(animationSpec = fadeInSpec) + expandHorizontally(animationSpec = spatialSpec),
+                    exit = fadeOut(animationSpec = fadeOutSpec) + shrinkHorizontally(animationSpec = spatialSpec),
+                ) {
+                    RememberTextButton(
+                        onClick = { pendingDeleteTag = editingTag },
+                    ) {
+                        RememberMaterialRoundedSymbol(
+                            name = "delete",
+                            size = 18.dp,
+                            weight = FontWeight.Medium,
+                            tint = MaterialTheme.colorScheme.error,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.tag_editor_delete_action),
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
                 if (primaryIsSave) {
                     RememberTextButton(onClick = { showUnsavedChangesDialog = true }) {
                         Text(stringResource(R.string.common_cancel))
@@ -629,6 +671,22 @@ fun TagEditorSheet(
                 onDismiss()
             },
             onDismiss = { showUnsavedChangesDialog = false },
+        )
+    }
+
+    pendingDeleteTag?.let { tagToDelete ->
+        DeleteTagConfirmDialog(
+            tagName = tagToDelete,
+            noteCount = tagNoteCounts[normalizeTagName(tagToDelete)] ?: 0,
+            onConfirmDelete = { confirmDeleteTag(tagToDelete) },
+            onShowNotes =
+                onShowNotesForTag?.let { showNotes ->
+                    {
+                        pendingDeleteTag = null
+                        showNotes(tagToDelete)
+                    }
+                },
+            onDismiss = { pendingDeleteTag = null },
         )
     }
 }

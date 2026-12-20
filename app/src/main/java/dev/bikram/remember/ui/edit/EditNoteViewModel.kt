@@ -8,6 +8,7 @@ import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.getActiveReminders
+import dev.bikram.remember.di.PendingTagDeletion
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +28,8 @@ class EditNoteViewModel
         appMediaStorage: AppMediaStorage? = null,
         savedStateHandle: SavedStateHandle,
         defaultNotePrefs: DefaultNotePrefs? = null,
-    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs) {
+        pendingTagDeletion: PendingTagDeletion? = null,
+    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs, pendingTagDeletion) {
         private val _body = MutableStateFlow(if (noteId == null) prefillBody else "")
         val body: StateFlow<String> = _body.asStateFlow()
 

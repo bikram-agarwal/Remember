@@ -2,7 +2,7 @@ package dev.bikram.remember.data
 
 import androidx.compose.runtime.Immutable
 
-enum class SortKey { LAST_MODIFIED, CREATED, REMINDER, ALPHABETICAL, IMPORTANCE }
+enum class SortKey { LAST_MODIFIED, CREATED, REMINDER, ALPHABETICAL, IMPORTANCE, TAG }
 
 enum class SortDir { ASC, DESC }
 

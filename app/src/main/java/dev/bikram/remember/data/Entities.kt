@@ -176,6 +176,12 @@ data class NoteEntity(
      * pin when un-done. See `HomeListArrangement.arrangeItems`.
      */
     val pinnedAt: Long? = null,
+    /**
+     * Checklist-only option: when true, explicitly tapping "Done" (in-app or via notification
+     * action) unchecks all items in the checklist. Never runs automatically when a scheduled
+     * reminder fires.
+     */
+    val uncheckAllOnDone: Boolean = false,
 )
 
 /** True when the note is pinned to the top of Home. */

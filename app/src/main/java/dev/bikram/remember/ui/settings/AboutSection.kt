@@ -73,14 +73,14 @@ import kotlinx.coroutines.launch
 private const val FILEPIPE_FDROID_PACKAGE_ID = "dev.bikram.filepipe.gh"
 
 private data class AboutAppRoute(
-    val packageId: String,
+    val packageId: String = "",
     val portfolioUrl: String,
     val playStoreUrl: String = "",
 ) {
     val copyUrl: String
         get() =
             when (BuildConfig.FLAVOR) {
-                "fdroid" -> "fdroid.app:$packageId"
+                "fdroid" -> if (packageId.isNotBlank()) "fdroid.app:$packageId" else portfolioUrl
                 "playstore" -> playStoreUrl.ifBlank { portfolioUrl }
                 else -> portfolioUrl
             }
@@ -582,6 +582,10 @@ private fun AboutOtherAppsAndLinks(
             packageId = OBTAINX_PACKAGE_ID,
             portfolioUrl = stringResource(R.string.settings_about_obtainx_website_url),
         )
+    val tagShelfRoute =
+        AboutAppRoute(
+            portfolioUrl = stringResource(R.string.settings_about_tagshelf_website_url),
+        )
     val websiteUrl = stringResource(R.string.settings_about_remember_website_url)
     val privacyUrl = stringResource(R.string.settings_about_remember_privacy_url)
     val termsUrl = stringResource(R.string.settings_about_remember_terms_url)
@@ -617,6 +621,17 @@ private fun AboutOtherAppsAndLinks(
                 isSmallLandscape = isSmallLandscape,
             )
         }
+        Spacer(Modifier.height(if (isSmallLandscape) 6.dp else 8.dp))
+        AboutAppStoreButton(
+            iconResId = R.drawable.logo_tagshelf,
+            name = stringResource(R.string.settings_about_tagshelf_name),
+            tagline = stringResource(R.string.settings_about_tagshelf_tagline),
+            route = tagShelfRoute,
+            accentColor = Color(0xFF00898F),
+            context = context,
+            copyAboutLink = copyAboutLink,
+            isSmallLandscape = isSmallLandscape,
+        )
         Spacer(Modifier.height(if (isSmallLandscape) 10.dp else 14.dp))
         Row(
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -732,9 +747,13 @@ private fun openAboutAppRoute(
 ) {
     when (BuildConfig.FLAVOR) {
         "fdroid" -> {
-            try {
-                context.startActivity(aboutViewIntent("fdroid.app:${route.packageId}"))
-            } catch (_: ActivityNotFoundException) {
+            if (route.packageId.isNotBlank()) {
+                try {
+                    context.startActivity(aboutViewIntent("fdroid.app:${route.packageId}"))
+                } catch (_: ActivityNotFoundException) {
+                    context.startActivity(aboutViewIntent(route.portfolioUrl))
+                }
+            } else {
                 context.startActivity(aboutViewIntent(route.portfolioUrl))
             }
         }

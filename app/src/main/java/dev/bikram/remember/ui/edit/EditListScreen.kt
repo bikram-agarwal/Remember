@@ -172,6 +172,7 @@ fun EditListRoute(
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()
     val currentNoteId by vm.currentNoteId.collectAsStateWithLifecycle()
     val activeTagSuggestions by vm.activeTagSuggestions.collectAsStateWithLifecycle()
+    val tagNoteCounts by vm.tagNoteCounts.collectAsStateWithLifecycle()
     LaunchedEffect(currentNoteId) {
         currentNoteId?.let(onPersistedNoteIdChanged)
     }
@@ -234,6 +235,7 @@ fun EditListRoute(
                 existing = noteId != null,
                 persistedForToolbar = hasPersistedRow,
                 activeTagSuggestions = activeTagSuggestions,
+                tagNoteCounts = tagNoteCounts,
                 forceEdit = forceEdit,
                 showNavigateBack = showNavigateBack,
                 allowInitialTitleFocus = allowInitialTitleFocus,
@@ -261,6 +263,7 @@ fun EditListScreen(
     existing: Boolean,
     persistedForToolbar: Boolean,
     activeTagSuggestions: List<String>,
+    tagNoteCounts: Map<String, Int>,
     forceEdit: Boolean = false,
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
@@ -275,6 +278,7 @@ fun EditListScreen(
     val completed by vm.completed.collectAsStateWithLifecycle()
     val items by vm.items.collectAsStateWithLifecycle()
     val reminders by vm.reminders.collectAsStateWithLifecycle()
+    val uncheckAllOnDone by vm.uncheckAllOnDone.collectAsStateWithLifecycle()
     val importance by vm.importance.collectAsStateWithLifecycle()
     val visibility by vm.visibility.collectAsStateWithLifecycle()
     val pictureUri by vm.pictureUri.collectAsStateWithLifecycle()
@@ -1086,17 +1090,26 @@ fun EditListScreen(
                 currentPictureHeroFraming = pictureHeroFraming,
                 readOnly = readOnly,
                 activeTagSuggestions = activeTagSuggestions,
+                tagNoteCounts = tagNoteCounts,
                 attachments = attachments,
                 currentReminders = reminders,
+                currentUncheckAllOnDone = uncheckAllOnDone,
                 currentIconKey = iconKey,
                 currentActions = actions,
                 currentTags = tags,
                 heroImageContentDescription = stringResource(R.string.viewer_cover_image_cd),
                 onReminderChange = vm::setReminders,
+                onUncheckAllOnDoneChange = vm::setUncheckAllOnDone,
                 onIconKeyChange = vm::setIconKey,
                 onActionsChange = vm::setActions,
                 onTagsWithColorsChange = vm::saveTagsWithColors,
                 onEditExistingTag = vm::editExistingTag,
+                onDeleteExistingTag = vm::deleteExistingTag,
+                onShowNotesForTag = { tagName ->
+                    vm.requestShowNotesForTag(tagName)
+                    tagsPickerOpen = false
+                    editorActions.saveAndBack()
+                },
                 onAddAttachment = vm::addAttachment,
                 onRemoveAttachment = vm::removeAttachment,
                 onHeroCommitted = vm::setHeroWithFraming,

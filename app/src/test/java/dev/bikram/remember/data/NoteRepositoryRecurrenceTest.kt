@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -534,6 +535,82 @@ class NoteRepositoryRecurrenceTest {
         val reminder = draft.toReminder(nowMillis = now)
         val expectedTime = calendarMillis(2026, Calendar.AUGUST, 1, 15, 45)
         assertEquals(expectedTime, reminder.reminderAt)
+    }
+
+    @Test
+    fun `isReminderSheetSaveEnabled enables Save when uncheckAllOnDone is toggled on existing repeating checklist`() {
+        val now = calendarMillis(2026, Calendar.AUGUST, 1, 11, 30)
+        val existingReminder =
+            NoteReminder(
+                reminderAt = calendarMillis(2026, Calendar.AUGUST, 2, 9, 0),
+                recurrence = RecurrenceRule(unit = RecurrenceUnit.DAY, interval = 1),
+            )
+        val initialReminders = listOf(existingReminder)
+        val drafts = initialReminders.map { reminder -> reminder.toDraft() }
+        val initialAsEdited = drafts.map { draft -> draft.toReminder(now) }
+
+        assertFalse(
+            dev.bikram.remember.ui.edit.isReminderSheetSaveEnabled(
+                drafts = drafts,
+                initialReminders = initialReminders,
+                initialAsEdited = initialAsEdited,
+                controlsEnabled = true,
+                isChecklist = true,
+                initialUncheckAllOnDone = false,
+                uncheckAllOnDone = false,
+                nowMillis = now,
+            ),
+        )
+        assertTrue(
+            dev.bikram.remember.ui.edit.isReminderSheetSaveEnabled(
+                drafts = drafts,
+                initialReminders = initialReminders,
+                initialAsEdited = initialAsEdited,
+                controlsEnabled = true,
+                isChecklist = true,
+                initialUncheckAllOnDone = false,
+                uncheckAllOnDone = true,
+                nowMillis = now,
+            ),
+        )
+    }
+
+    @Test
+    fun `isReminderSheetSaveEnabled enables Save for existing weekly reminder with empty daysOfWeek when toggle is enabled`() {
+        val now = calendarMillis(2026, Calendar.AUGUST, 1, 11, 30)
+        val weeklyReminder =
+            NoteReminder(
+                reminderAt = calendarMillis(2026, Calendar.AUGUST, 2, 9, 0),
+                recurrence = RecurrenceRule(unit = RecurrenceUnit.WEEK, interval = 1, daysOfWeek = emptySet()),
+            )
+        val initialReminders = listOf(weeklyReminder)
+        val drafts = initialReminders.map { reminder -> reminder.toDraft() }
+        val initialAsEdited = drafts.map { draft -> draft.toReminder(now) }
+
+        assertFalse(
+            dev.bikram.remember.ui.edit.isReminderSheetSaveEnabled(
+                drafts = drafts,
+                initialReminders = initialReminders,
+                initialAsEdited = initialAsEdited,
+                controlsEnabled = true,
+                isChecklist = true,
+                initialUncheckAllOnDone = false,
+                uncheckAllOnDone = false,
+                nowMillis = now,
+            ),
+        )
+        assertTrue(
+            dev.bikram.remember.ui.edit.isReminderSheetSaveEnabled(
+                drafts = drafts,
+                initialReminders = initialReminders,
+                initialAsEdited = initialAsEdited,
+                controlsEnabled = true,
+                isChecklist = true,
+                initialUncheckAllOnDone = false,
+                uncheckAllOnDone = true,
+                nowMillis = now,
+            ),
+        )
     }
 
     private fun calendarMillis(

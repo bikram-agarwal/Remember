@@ -25,7 +25,7 @@ Notes support Markdown-style formatting, including:
 - Bulleted, numbered, and checklist lists
 - Quotes, `inline-code`, code blocks, links, and dividers
 
-Reminder notifications use a plain-text version of the note to keep the content readable.
+Notifications preserve your note's Markdown formatting — alongside its cover image if one is set.
 
 Text copied from a web page, email, or document keeps its formatting when pasted into a note, except for tables. Text dragged in from another app, or pasted from your keyboard's clipboard suggestions, arrives as plain text.
 
@@ -74,7 +74,7 @@ What happens next depends on the content type. See **How incoming files are hand
 Remember recognizes certain file types and handles them automatically:
 - **One Markdown or text file** (`.md`, `.markdown`, or `.txt`): Creates a note, or a checklist if the file contains only checklist items, and opens it in the editor.
 - **Multiple Markdown or text files** (`.md` or `.txt`), or a Markdown `.zip`: Imports the files together and opens the Notes tab with the new notes selected and scrolled into view, ready for a bulk action.
-- **Remember backup `.zip`:** Asks whether to **Import** (merge) or **Restore** (replace everything), then opens the Notes tab. See **Importing or restoring a Remember backup**.
+- **Remember backup `.zip` or `.enc`:** Asks whether to **Import** (merge) or **Restore** (replace everything) — prompting for your backup password first if the file is encrypted — then opens the Notes tab. See **Importing or restoring a Remember backup**.
 - **Google Takeout or Tasks.org `.json`:** Opens the Import screen with the file loaded. See **Importing from Google Tasks** or **Importing from Tasks.org**.
 - **Other files** (PDFs, documents, audio, video, and so on): Opens the **Save to Remember** sheet with the files attached. For a single file, its name becomes the note title.
 
@@ -150,7 +150,7 @@ Files over 100 MB, or files that the sending app doesn't allow Remember to read,
 ### Tags, stars, pins, archive, and trash
 
 These features help you keep your notes organized:
-- **Tags** group related notes and lists so you can filter them quickly.
+- **Tags** group related notes and lists so you can filter, sort, and group them quickly. You can rename, recolor, or permanently delete tags from the tag editor's **Edit mode** (or by long-pressing a tag in the Home **Tags** filter menu). Before deleting, Remember shows how many notes use the tag and lets you tap **Show notes** to review all affected items, including archived and trashed ones.
 - **Star** marks important items so they're visually distinct.
 - **Pin** keeps an item at the very top of the Notes tab.
 - **Archive** removes an item from the active list without deleting it.
@@ -171,7 +171,8 @@ Pinning controls placement; starring marks a favorite. They're separate features
 
 Use the **Sort** and **Group** chips on the Notes tab to organize notes and checklists.
 
-You can sort or group by dates, title, reminders, and importance. The Sort menu also lets you change the sort direction between **Ascending** and **Descending**.
+- **Sort** orders items by **Reminder**, **Created**, **Modified**, **Importance**, **Tags**, or **Title**, with a direction toggle (for example, Soonest / Farthest or A to Z / Z to A). Sorting by **Tags** compares each note's tags in the order they appear on the card (first tag, then second tag, and so on) and keeps untagged items at the bottom.
+- **Group** organizes active items by **None**, **Date**, **Tags**, **Type**, or **Importance**.
 
 ### Search
 
@@ -201,7 +202,9 @@ The reminder sheet's quick chips follow **Preset type** in Settings → Notifica
 - **Timing** offers named times, such as Soon, Later today, and This evening.
 - **Duration** offers time spans, such as 30 minutes, 6 hours, 12 hours, and 7 days.
 
-Reminder notifications can include the title, note content or list items, a picture, **Snooze**, **Mark as done**, and one custom action button.
+Reminder notifications can include the title, formatted multi-line note content or interactive checklist items, a picture, **Snooze**, **Mark as done**, and one custom action button.
+
+For unlocked checklists with Normal visibility, expanding the notification shows up to 6 unchecked items (preserving one level of nesting) with a progress and overflow summary. Tap a checkbox to check an item off directly from the notification shade — parent/child cascading works just like in the app — or tap the item text to open the checklist in Remember.
 
 ### Importance: Low, Normal, High, and Critical
 
@@ -223,6 +226,8 @@ To switch modes or change the alarm duration, go to Settings → Notifications �
 Reminders can repeat daily, weekly, monthly, or yearly. You can end a recurrence on a specific date or after a set number of occurrences.
 
 When you mark a recurring reminder done, Remember advances it to the next scheduled occurrence. If there is no future occurrence, the item moves to Done.
+
+For checklists with a repeating reminder, you can also turn on **Uncheck all when done** in the reminder picker. Marking the checklist done (in the app or from a notification) resets every item to unchecked so it's ready for the next cycle.
 
 ### Restore notifications
 
@@ -302,6 +307,7 @@ If the target app is missing or the action data is invalid, the action won't run
 Remember offers these home-screen widgets:
 - **Agenda widget:** Shows overdue and upcoming reminders.
 - **Selected notes widget:** Shows notes and lists you choose: all, starred, pinned, or a selected tag.
+- **Live note or checklist widget:** Shows a single note or checklist on your home screen. Check and uncheck checklist items (including nested parent/child items) or inline Markdown checkboxes directly in the widget without opening Remember, and mark active reminders done from the header. Tap the gear button on the widget anytime to switch notes.
 - **Quick capture widget:** Provides buttons to create a new note or list directly from the home screen.
 
 ### Quick capture notification
@@ -435,9 +441,18 @@ Both methods are strictly read-only. Remember never edits, completes, or deletes
 
 ### Importing or restoring a Remember backup
 
-You can create, import, and restore Remember backup `.zip` files from Settings → **Backup**.
+You can create, import, and restore Remember backup `.zip` and encrypted `.enc` files from Settings → **Backup**.
 
-You can also load a backup `.zip` directly from **Tasks.org & more** → **Choose files**, or by dragging and dropping it onto Remember.
+You can also load a backup `.zip` or `.enc` directly from **Tasks.org & more** → **Choose files**, or by dragging and dropping it onto Remember.
+
+**Encrypted backups (optional)**
+
+Turn on **Encrypt backups** in Settings → **Backup** to protect backups with a zero-knowledge password. Encrypted backups are saved as `.enc` files instead of `.zip`.
+
+- Choose whether **Cloud**, **Local**, or both configured backup folders receive encrypted backups.
+- Automatic app-exit and daily scheduled backups continue running silently without asking for your password each time.
+- You can change your backup password or turn off encryption at any time in Settings → **Backup**; changes apply to future backups only, and existing `.enc` files still require the password they were created with.
+- **Store your password safely:** Remember does not store your plaintext password and cannot recover it. If you lose the password, encrypted backups cannot be decrypted.
 
 **What a backup includes**
 
@@ -466,7 +481,7 @@ The backup may not have included media files. If media was stored only as file l
 
 ### Where notes are stored
 
-Remember stores notes on your device in a local database. The database is not encrypted; data is stored in plaintext. Android's app sandboxing prevents other apps from accessing it, but the data itself is not encrypted at rest.
+Remember stores notes on your device in a local database. The database is not encrypted; data is stored in plaintext. Android's app sandboxing prevents other apps from accessing it, but the data itself is not encrypted at rest. For exported backups, you can enable optional zero-knowledge encryption in Settings → **Backup** so backup files are stored as password-protected `.enc` archives.
 
 Remember supports Android Auto Backup. Your notes, lists, tags, and settings are automatically backed up to your Google account and restored when you reinstall the app on a new device.
 

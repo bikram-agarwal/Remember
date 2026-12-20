@@ -2313,7 +2313,8 @@ body.item-dragging * {
 }
 
 .viewer-markdown code,
-.editor-preview code {
+.editor-preview code,
+.note-body-snippet code {
   background: var(--surface-container-high);
   padding: 2px 5px;
   border-radius: 5px;
@@ -2378,13 +2379,27 @@ body.item-dragging * {
 }
 
 .date-chip {
-  display: inline-block;
-  padding: 1px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3.5px;
+  vertical-align: middle;
+  padding: 2px 6px 2px 5px;
   border-radius: 999px;
   background: var(--tonal-bg);
   color: var(--tonal-text);
-  font-size: 0.92em;
-  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
+  font-size: 0.85em;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.date-chip > .sym {
+  font-size: clamp(12px, 1.12em, 22px);
+  color: var(--primary);
+}
+
+.note-body-snippet .date-chip {
+  padding: 1px 6px 1px 5px;
 }
 
 /* In-tab reminder alerts */
@@ -2964,12 +2979,28 @@ option {
 }
 
 .live-editor .dchip {
-  padding: 1px 9px;
+  padding: 2px 6px 2px 5px;
   border-radius: 999px;
   background: var(--tonal-bg);
   color: var(--tonal-text);
-  font-size: 0.92em;
-  font-weight: 600;
+  border: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
+  font-size: 0.85em;
+  font-weight: 500;
+}
+
+.live-editor .dchip::before {
+  content: "calendar_month";
+  font-family: "Remember Symbols Outlined", sans-serif;
+  font-weight: normal;
+  font-style: normal;
+  font-size: clamp(12px, 1.12em, 22px);
+  line-height: 1;
+  color: var(--primary);
+  margin-right: 3.5px;
+  vertical-align: -0.15em;
+  font-feature-settings: "liga";
+  font-variant-ligatures: normal;
+  -webkit-font-smoothing: antialiased;
 }
 
 .live-editor .ll-h1 {

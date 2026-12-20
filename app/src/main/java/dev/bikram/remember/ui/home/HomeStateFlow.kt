@@ -12,6 +12,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
@@ -24,6 +25,7 @@ internal fun homeStateFlow(
     archivedSearchSource: Flow<List<NoteWithItems>>,
     trashedSearchSource: Flow<List<NoteWithItems>>,
     availableTagNames: Flow<List<String>>,
+    includeExtendedWithoutQuery: Flow<Boolean> = flowOf(false),
     computationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ): Flow<HomeState> {
     // The tag menu comes from the tags table, so two casings of one tag cannot become two rows.
@@ -38,6 +40,15 @@ internal fun homeStateFlow(
             .map { tagNames -> tagNames.toPersistentList() }
             .flowOn(computationDispatcher)
 
+    val extendedSearchInput =
+        combine(
+            archivedSearchSource,
+            trashedSearchSource,
+            includeExtendedWithoutQuery.distinctUntilChanged(),
+        ) { archivedSearch, trashedSearch, includeExtended ->
+            Triple(archivedSearch, trashedSearch, includeExtended)
+        }
+
     // Prepare list content and its selection lookup once per content change. Selection
     // updates downstream reuse these collections and never repeat filtering or sorting.
     val content =
@@ -45,20 +56,20 @@ internal fun homeStateFlow(
             filter,
             notesSource,
             viewOptions,
-            archivedSearchSource,
-            trashedSearchSource,
-        ) { currentFilter, searchResults, options, archivedSearch, trashedSearch ->
+            extendedSearchInput,
+        ) { currentFilter, searchResults, options, (archivedSearch, trashedSearch, includeExtended) ->
             // Repository search already applies FTS, so only apply facets to its results.
             val facetOnly = currentFilter.copy(text = "")
             val filtered = searchResults.filter { facetOnly.matches(it) }
+            val showExtended = currentFilter.text.isNotBlank() || includeExtended
             val filteredArchived =
-                if (currentFilter.text.isBlank()) {
+                if (!showExtended) {
                     emptyList()
                 } else {
                     archivedSearch.filter { facetOnly.matches(it) }
                 }
             val filteredTrashed =
-                if (currentFilter.text.isBlank()) {
+                if (!showExtended) {
                     emptyList()
                 } else {
                     trashedSearch.filter { facetOnly.matches(it) }

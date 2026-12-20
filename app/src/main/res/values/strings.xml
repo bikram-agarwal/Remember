@@ -111,9 +111,38 @@
     <string name="widget_agenda_label">Due &amp; upcoming</string>
     <string name="widget_quick_capture_label">Quick capture</string>
     <string name="widget_selected_label">Selected notes</string>
+    <string name="widget_single_note_label">Live note or checklist</string>
     <string name="widget_agenda_description">Track overdue reminders and what is coming up in the next 7 days.</string>
     <string name="widget_quick_capture_description">Create a new note or list from your home screen, with a tiny due-today status.</string>
     <string name="widget_selected_description">Display all, starred, pinned, or tagged notes and lists.</string>
+    <string name="widget_single_note_description">Display a single note or checklist and check off items right from your home screen.</string>
+    <string name="widget_single_note_config_title">Choose a note or checklist</string>
+    <string name="widget_single_note_search_hint">Search notes and checklists</string>
+    <string name="widget_single_note_filter_all">All</string>
+    <string name="widget_single_note_filter_lists">Checklists</string>
+    <string name="widget_single_note_filter_notes">Notes</string>
+    <string name="widget_single_note_picker_empty">No matching notes or checklists</string>
+    <string name="widget_single_note_choose_prompt">Tap to choose a note or checklist</string>
+    <string name="widget_single_note_empty_watermark">📌</string>
+    <string name="widget_single_note_hidden_watermark">🔒</string>
+    <string name="widget_single_note_content_hidden">Content hidden — tap to open</string>
+    <string name="widget_single_note_empty_checklist">No items yet — tap to edit</string>
+    <string name="widget_single_note_empty_body">Empty note — tap to edit</string>
+    <string name="widget_single_note_progress_format">%1$d/%2$d done</string>
+    <string name="widget_single_note_check_item_cd">Check item</string>
+    <string name="widget_single_note_uncheck_item_cd">Uncheck item</string>
+    <string name="widget_single_note_preview_title">Weekend Groceries</string>
+    <string name="widget_single_note_preview_reminder">In 2 days</string>
+    <string name="widget_single_note_preview_parent">Drinkables</string>
+    <string name="widget_single_note_preview_item_1">Coffee beans</string>
+    <string name="widget_single_note_preview_item_2">Sourdough bread</string>
+    <string name="widget_single_note_preview_checked_header">1 Checked item</string>
+    <string name="widget_single_note_preview_item_3">Oat milk</string>
+    <string name="widget_preview_agenda_upcoming_2_title">Dentist checkup</string>
+    <string name="widget_preview_agenda_upcoming_2_time">In 3 days</string>
+    <string name="widget_preview_agenda_upcoming_2_body">Bring insurance card and arrive 10 minutes early</string>
+    <string name="widget_preview_selected_item_4_title">Weekend trip checklist</string>
+    <string name="widget_preview_selected_item_4_body">Tent, sleeping bag, headlamp, first-aid kit, and trail snacks</string>
     <string name="widget_header_title">Remember</string>
 
     <!-- Lock and PIN -->
@@ -171,6 +200,7 @@
     <string name="view_options_sort_created">Created</string>
     <string name="view_options_sort_alphabetical">Title</string>
     <string name="view_options_sort_importance">Importance</string>
+    <string name="view_options_sort_tags">Tags</string>
     <string name="view_options_sort_dir_soonest">Soonest</string>
     <string name="view_options_sort_dir_farthest">Farthest</string>
     <string name="view_options_sort_dir_oldest">Oldest</string>
@@ -516,6 +546,9 @@
 
     <!-- Reminders -->
     <string name="reminder_add_button">Add reminder</string>
+    <string name="reminder_uncheck_all_when_done">Uncheck all when done</string>
+    <string name="reminder_uncheck_all_when_done_tooltip">When you mark the checklist done, the checklist will be reset by unchecking all items in it.</string>
+    <string name="reminder_uncheck_all_when_done_info_cd">Uncheck all when done info</string>
     <string name="reminder_clear_all">Clear all</string>
     <string name="reminder_clear_all_confirm_title">Remove all reminders?</string>
     <string name="reminder_clear_all_confirm_body">All scheduled reminders for this note will be removed.</string>
@@ -610,6 +643,10 @@
     <string name="reminder_weekday_friday_narrow">F</string>
     <string name="reminder_weekday_saturday_narrow">S</string>
     <string name="reminder_notification_all_items_checked">All items checked</string>
+    <string name="reminder_notification_check_item_cd">Check item</string>
+    <string name="reminder_notification_checklist_more_items">+%1$d more</string>
+    <string name="reminder_notification_checklist_progress">%1$d of %2$d done</string>
+    <string name="reminder_notification_checklist_more_and_progress">+%1$d more • %2$d of %3$d done</string>
     <string name="reminder_notification_hidden_title">Reminder</string>
     <string name="reminder_notification_hidden_body">Tap to view</string>
     <string name="reminder_summary_title">Reminders</string>
@@ -654,8 +691,14 @@
     <string name="tag_editor_reserved_name">This tag name is reserved by the app</string>
     <string name="tag_editor_edit_mode_label">Edit mode</string>
     <string name="tag_editor_edit_mode_cd">Edit tags</string>
-    <string name="tag_editor_edit_mode_hint">Create new tag or tap a tag to change its name and color</string>
+    <string name="tag_editor_edit_mode_hint">Create new tag or tap a tag to rename, recolor, or delete it</string>
     <string name="tag_editor_assign_mode_hint">Tap a tag to change its state: (+) Assign, (x) Remove</string>
+    <string name="tag_editor_delete_action">Delete</string>
+    <string name="tag_editor_delete_show_notes">Show notes</string>
+    <string name="tag_editor_delete_confirm_title">Delete tag \"%1$s\"?</string>
+    <string name="tag_editor_delete_confirm_body">This will permanently remove this tag from all notes (%1$d) and from the app. This cannot be undone.</string>
+    <string name="tag_delete_snackbar_message">Tag: %1$s</string>
+    <string name="tag_filter_delete_long_click_label">Delete tag</string>
 
 
     <!-- Note actions (sheet and editor) -->
@@ -1068,6 +1111,58 @@
     <string name="settings_auto_export_on_change_hint">Saves a full backup when you exit the app after making changes</string>
     <string name="settings_scheduled_export">Daily scheduled backup</string>
     <string name="settings_scheduled_export_hint">Automatically backs up once a day to configured backup folders</string>
+    <string name="settings_encrypt_backups">Encrypt backups</string>
+    <string name="settings_encrypt_backups_hint">Protect backups with a zero-knowledge password</string>
+    <string name="settings_encrypt_backups_active_hint">Zero-knowledge encryption is active</string>
+    <string name="settings_encrypt_backups_tooltip">Choose whether “Cloud”, “Local”, or both folders receive encrypted `.enc` backups. Changing your password applies to future backups only.</string>
+    <string name="settings_encrypt_backups_info_cd">Explain backup encryption options</string>
+    <string name="backup_encryption_continue">Continue</string>
+    <string name="backup_encryption_enable_action">Enable encryption</string>
+    <string name="backup_encryption_turn_off">Turn off</string>
+    <string name="backup_encryption_step_format">Step %1$d of %2$d</string>
+    <string name="backup_encryption_destinations_title">Encrypt your backups</string>
+    <string name="backup_encryption_destinations_subtitle">Save backups as password-protected .enc files. Choose which backups to encrypt:</string>
+    <string name="backup_encryption_destination_cloud_recommended">Cloud (Recommended)</string>
+    <string name="backup_encryption_destination_cloud_hint">Encrypt cloud backups</string>
+    <string name="backup_encryption_select_cloud_folder_first">Select a cloud backup folder first</string>
+    <string name="backup_encryption_destination_local">Local</string>
+    <string name="backup_encryption_destination_local_hint">Encrypt local backups</string>
+    <string name="backup_encryption_select_local_folder_first">Select a local backup folder first</string>
+    <string name="backup_encryption_password_title">Set backup password</string>
+    <string name="backup_encryption_no_recovery_lead">No password recovery:</string>
+    <string name="backup_encryption_zero_knowledge_callout">Your password never leaves this device and isn\'t stored on any server. If you forget it, there is no way to recover your password or decrypt your backups.</string>
+    <string name="backup_encryption_new_password_min_length">New password (min. 8 characters)</string>
+    <string name="backup_encryption_enabled_snackbar">Backup encryption enabled</string>
+    <string name="backup_encryption_cloud_enabled_snackbar">New cloud backups will be encrypted</string>
+    <string name="backup_encryption_local_enabled_snackbar">New local backups will be encrypted</string>
+    <string name="backup_encryption_type_password">Password</string>
+    <string name="backup_encryption_confirm_password">Confirm password</string>
+    <string name="backup_encryption_current_password">Current password</string>
+    <string name="backup_encryption_current_password_incorrect">Current password incorrect</string>
+    <string name="backup_encryption_passwords_mismatch">Passwords don\'t match</string>
+    <string name="backup_encryption_wrong_password">Incorrect password</string>
+    <string name="backup_encryption_password_verified_cd">Current password verified</string>
+    <string name="backup_encryption_toggle_password_visibility_cd">Toggle password visibility</string>
+    <string name="backup_encryption_setup_failed">Could not enable backup encryption. Please try again.</string>
+    <string name="backup_encryption_chip_cloud">Cloud</string>
+    <string name="backup_encryption_chip_local">Local</string>
+    <string name="backup_encryption_chip_change_password">Change password</string>
+    <string name="backup_encryption_disable_cloud_title">Turn off cloud backup encryption?</string>
+    <string name="backup_encryption_disable_cloud_body">New cloud backups will be saved as unencrypted .zip files. Existing .enc backups will still require your password to restore.</string>
+    <string name="backup_encryption_disable_local_title">Turn off local backup encryption?</string>
+    <string name="backup_encryption_disable_local_body">New local backups will be saved as unencrypted .zip files. Existing .enc backups will still require your password to restore.</string>
+    <string name="backup_encryption_disable_all_title">Turn off backup encryption?</string>
+    <string name="backup_encryption_disable_all_body">New backups will be saved as unencrypted .zip files. Existing .enc backups will still require your password to restore.</string>
+    <string name="backup_encryption_disable_all_missing_key_body">The local encryption key on this device is unavailable. You can turn off backup encryption now without entering your current password. Existing .enc backups will still require your password to restore.</string>
+    <string name="backup_encryption_disabled_snackbar">Backup encryption turned off</string>
+    <string name="backup_encryption_folder_cleared_disabled_snackbar">Backup folder cleared and encryption turned off</string>
+    <string name="backup_encryption_change_password_title">Change backup password</string>
+    <string name="backup_encryption_change_password_body">Store this password safely — it cannot be recovered if lost. Existing backups will still require your previous password.</string>
+    <string name="backup_encryption_change_password_missing_key_note">The local encryption key on this device is unavailable, so you can set a new password directly for future backups.</string>
+    <string name="backup_encryption_password_updated_snackbar">Encryption password updated</string>
+    <string name="backup_encryption_enter_password_title">Enter backup password</string>
+    <string name="backup_encryption_enter_password_body">This backup is encrypted. Enter your password to decrypt and continue.</string>
+    <string name="backup_encryption_decrypt_failed">Incorrect password or corrupted backup file</string>
     <string name="settings_import_rules">Import backup</string>
     <string name="settings_export_now">Export backup</string>
     <string name="settings_restore_backup">Restore backup</string>
@@ -1163,6 +1258,8 @@
     <string name="settings_about_filepipe_tagline">Organize your files automatically</string>
     <string name="settings_about_obtainx_name">ObtainX</string>
     <string name="settings_about_obtainx_tagline">Get app updates straight from the source</string>
+    <string name="settings_about_tagshelf_name">TagShelf</string>
+    <string name="settings_about_tagshelf_tagline">Tag-first media organizer for Windows</string>
     <string name="settings_about_website">Website</string>
     <string name="settings_about_privacy_policy">Privacy policy</string>
     <string name="settings_about_terms">Terms</string>
@@ -1170,8 +1267,9 @@
     <string name="settings_about_remember_privacy_url" translatable="false">https://bikram-agarwal.github.io/remember/privacy/</string>
     <string name="settings_about_remember_terms_url" translatable="false">https://bikram-agarwal.github.io/remember/terms/</string>
     <string name="settings_about_filepipe_play_store_url" translatable="false">https://play.google.com/store/apps/details?id=dev.bikram.filepipe</string>
-    <string name="settings_about_filepipe_website_url" translatable="false">https://bikram-agarwal.github.io/filepipe</string>
-    <string name="settings_about_obtainx_website_url" translatable="false">https://bikram-agarwal.github.io/obtainx</string>
+    <string name="settings_about_filepipe_website_url" translatable="false">https://bikram-agarwal.github.io/filepipe/</string>
+    <string name="settings_about_obtainx_website_url" translatable="false">https://bikram-agarwal.github.io/obtainx/</string>
+    <string name="settings_about_tagshelf_website_url" translatable="false">https://bikram-agarwal.github.io/tagshelf/</string>
     <string name="about_author_github_profile_url" translatable="false">https://bikram-agarwal.github.io/</string>
 
     <!-- Developer options -->

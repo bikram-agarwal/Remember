@@ -297,6 +297,7 @@ private fun ShareQuickCaptureHost(
     val reminders by viewModel.reminders.collectAsStateWithLifecycle()
     val tags by viewModel.tags.collectAsStateWithLifecycle()
     val availableTags by viewModel.activeTagSuggestions.collectAsStateWithLifecycle()
+    val tagNoteCounts by viewModel.tagNoteCounts.collectAsStateWithLifecycle()
     val importance by viewModel.importance.collectAsStateWithLifecycle()
     val isInitializing by viewModel.isInitializing.collectAsStateWithLifecycle()
     val isSaving by viewModel.isSaving.collectAsStateWithLifecycle()
@@ -335,6 +336,7 @@ private fun ShareQuickCaptureHost(
         reminders = reminders,
         tags = tags,
         availableTags = availableTags,
+        tagNoteCounts = tagNoteCounts,
         importance = importance,
         defaultNoteState = defaultNoteState,
         reminderState = reminderState,
@@ -350,6 +352,7 @@ private fun ShareQuickCaptureHost(
         onClearReminders = viewModel::clearReminders,
         onTagsWithColorsChange = viewModel::saveTagsWithColors,
         onEditExistingTag = viewModel::editExistingTag,
+        onDeleteExistingTag = viewModel::deleteExistingTag,
         onImportanceChange = viewModel::setImportance,
         onSave = { viewModel.saveQuickClose() },
         onClose = onCancel,

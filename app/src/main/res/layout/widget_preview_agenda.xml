@@ -2,7 +2,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="360dp"
-    android:layout_height="180dp"
+    android:layout_height="240dp"
     android:background="@drawable/widget_preview_background"
     android:orientation="vertical"
     android:padding="10dp"
@@ -195,6 +195,70 @@
                 android:ellipsize="end"
                 android:singleLine="true"
                 android:text="Passport, charger, headphones, camera, hotel details, and boarding passes"
+                android:textColor="@color/widget_preview_on_surface"
+                android:textSize="8sp" />
+        </LinearLayout>
+
+        <ImageView
+            android:layout_width="22dp"
+            android:layout_height="22dp"
+            android:background="@drawable/widget_preview_small_action"
+            android:contentDescription="@string/widget_mark_done_cd"
+            android:padding="3dp"
+            android:src="@drawable/ic_widget_done"
+            android:tint="@color/widget_preview_on_surface" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="52dp"
+        android:layout_marginTop="5dp"
+        android:background="@drawable/widget_preview_card"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="10dp">
+
+        <ImageView
+            android:layout_width="24dp"
+            android:layout_height="24dp"
+            android:background="@drawable/widget_preview_icon_circle"
+            android:contentDescription="@null"
+            android:padding="5dp"
+            android:src="@drawable/ic_widget_preview_dentist"
+            android:tint="@color/widget_preview_on_surface" />
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="14dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/widget_preview_agenda_upcoming_2_title"
+                android:textColor="@color/widget_preview_on_surface"
+                android:textSize="10sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="11dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/widget_preview_agenda_upcoming_2_time"
+                android:textColor="@color/widget_preview_primary"
+                android:textSize="8sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="11dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/widget_preview_agenda_upcoming_2_body"
                 android:textColor="@color/widget_preview_on_surface"
                 android:textSize="8sp" />
         </LinearLayout>

@@ -21,6 +21,7 @@ import dev.bikram.remember.data.getActiveReminders
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.data.tagNamesUsingStoredSpellings
+import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.di.SettingsDependenciesEntryPoint
 import dev.bikram.remember.ui.common.HeroFraming
 import dev.bikram.remember.ui.nav.Routes
@@ -50,6 +51,7 @@ abstract class BaseEditorViewModel(
     protected val appMediaStorage: AppMediaStorage?,
     savedStateHandle: SavedStateHandle,
     private val defaultNotePrefs: DefaultNotePrefs? = null,
+    private val pendingTagDeletion: PendingTagDeletion? = null,
 ) : ViewModel() {
     protected val noteId: Long? =
         savedStateHandle
@@ -95,6 +97,9 @@ abstract class BaseEditorViewModel(
     private val _reminders = MutableStateFlow<List<NoteReminder>>(emptyList())
     val reminders: StateFlow<List<NoteReminder>> = _reminders.asStateFlow()
 
+    private val _uncheckAllOnDone = MutableStateFlow(false)
+    val uncheckAllOnDone: StateFlow<Boolean> = _uncheckAllOnDone.asStateFlow()
+
     private val _importance = MutableStateFlow(Importance.DEFAULT)
     val importance: StateFlow<Importance> = _importance.asStateFlow()
 
@@ -126,6 +131,11 @@ abstract class BaseEditorViewModel(
         repository
             .observeStoredTagNames()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    val tagNoteCounts: StateFlow<Map<String, Int>> =
+        repository
+            .observeTagNoteCounts()
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
         viewModelScope.launch {
@@ -202,6 +212,7 @@ abstract class BaseEditorViewModel(
     protected var originalNote: dev.bikram.remember.data.NoteEntity? = null
     private var starredEditedLocally = false
     private var remindersEditedLocally = false
+    private var uncheckAllOnDoneEditedLocally = false
     private var visibilityEditedLocally = false
     private var importanceEditedLocally = false
 
@@ -238,6 +249,7 @@ abstract class BaseEditorViewModel(
         originalNote = note
         starredEditedLocally = false
         remindersEditedLocally = note != null && _reminders.value != note.getActiveReminders()
+        uncheckAllOnDoneEditedLocally = note != null && _uncheckAllOnDone.value != note.uncheckAllOnDone
     }
 
     /**
@@ -253,6 +265,7 @@ abstract class BaseEditorViewModel(
         val soonest = activeRems.minByOrNull { it.reminderAt }
         _reminderAt.value = soonest?.reminderAt
         _recurrence.value = soonest?.recurrence?.sanitized()
+        _uncheckAllOnDone.value = n.uncheckAllOnDone
         _importance.value = n.importance
         _visibility.value = n.visibility
         _locked.value = n.locked
@@ -299,6 +312,9 @@ abstract class BaseEditorViewModel(
                     _reminderAt.value = soonest?.reminderAt
                     _recurrence.value = soonest?.recurrence?.sanitized()
                 }
+                if (!uncheckAllOnDoneEditedLocally && _uncheckAllOnDone.value != n.uncheckAllOnDone) {
+                    _uncheckAllOnDone.value = n.uncheckAllOnDone
+                }
                 val externallyStarred = n.starred || n.tags.contains(RememberReservedTags.STARRED)
                 if (!starredEditedLocally && _starred.value != externallyStarred) {
                     _starred.value = externallyStarred
@@ -320,12 +336,16 @@ abstract class BaseEditorViewModel(
                         reminderAt = n.reminderAt,
                         recurrence = n.recurrence,
                         reminders = n.reminders,
+                        uncheckAllOnDone = n.uncheckAllOnDone,
                         createdAt = n.createdAt,
                         updatedAt = n.updatedAt,
                     )
+                onExternalRowObserved(row)
             }
         }
     }
+
+    protected open fun onExternalRowObserved(row: NoteWithItems) {}
 
     fun setTitle(value: String) {
         if (_title.value == value) return
@@ -357,12 +377,30 @@ abstract class BaseEditorViewModel(
     }
 
     fun setReminders(remindersList: List<NoteReminder>) {
-        if (_reminders.value == remindersList) return
+        val nextUncheckAll =
+            if (remindersList.any { reminder -> reminder.recurrence != null }) {
+                _uncheckAllOnDone.value
+            } else {
+                false
+            }
+        if (_reminders.value == remindersList && _uncheckAllOnDone.value == nextUncheckAll) return
         _reminders.value = remindersList
         val soonest = remindersList.minByOrNull { it.reminderAt }
         _reminderAt.value = soonest?.reminderAt
         _recurrence.value = soonest?.recurrence?.sanitized()
         remindersEditedLocally = true
+        if (_uncheckAllOnDone.value != nextUncheckAll) {
+            _uncheckAllOnDone.value = nextUncheckAll
+            uncheckAllOnDoneEditedLocally = true
+        }
+        markDirty()
+    }
+
+    fun setUncheckAllOnDone(enabled: Boolean) {
+        val effective = enabled && _reminders.value.any { reminder -> reminder.recurrence != null }
+        if (_uncheckAllOnDone.value == effective) return
+        _uncheckAllOnDone.value = effective
+        uncheckAllOnDoneEditedLocally = true
         markDirty()
     }
 
@@ -494,6 +532,27 @@ abstract class BaseEditorViewModel(
         }
     }
 
+    fun deleteExistingTag(tagName: String) {
+        val trimmedName = tagName.trim()
+        if (trimmedName.isBlank()) return
+        viewModelScope.launch {
+            val deletedName = repository.tagRepository?.deleteTag(trimmedName)
+            val nameToRemove = deletedName ?: trimmedName
+            val updatedTags =
+                _tags.value.filterNot { existingTag ->
+                    existingTag.equals(nameToRemove, ignoreCase = true)
+                }
+            if (_tags.value != updatedTags) {
+                _tags.value = updatedTags
+                markDirty()
+            }
+        }
+    }
+
+    fun requestShowNotesForTag(tagName: String) {
+        pendingTagDeletion?.offer(tagName)
+    }
+
     fun addAttachment(
         uri: Uri,
         name: String,
@@ -557,6 +616,7 @@ abstract class BaseEditorViewModel(
             tags = tagsForPersistence(),
             recurrence = _recurrence.value,
             reminders = _reminders.value,
+            uncheckAllOnDone = _uncheckAllOnDone.value,
         )
 
     /**
@@ -602,7 +662,7 @@ abstract class BaseEditorViewModel(
      * completing a recurring note rolls it forward instead of moving it to Done. The live observer
      * started in `init` picks up the new value and updates [completed] automatically.
      */
-    suspend fun toggleCompleted() {
+    open suspend fun toggleCompleted() {
         val id = loadedId ?: return
         if (_completed.value) {
             repository.markIncomplete(id)

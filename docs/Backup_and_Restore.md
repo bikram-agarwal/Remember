@@ -97,7 +97,15 @@ remember_backup_YYYYMMDD_HHmm.zip
 
 Backup folders are selected via the Storage Access Framework. Both a local folder (internal storage, SD card) and a cloud folder (Google Drive, OneDrive, Dropbox via SAF) can be configured at the same time. Each configured folder receives a copy of the ZIP on every export.
 
-The filename format is `remember_backup_YYYYMMDD_HHmm.zip`. Old backups in the folder are not automatically deleted.
+The filename format is `remember_backup_YYYYMMDD_HHmm.zip` (or `remember_backup_YYYYMMDD_HHmm.enc` when zero-knowledge encryption is enabled for that destination). Old backups in the folder are not automatically deleted.
+
+### Zero-Knowledge Backup Encryption
+
+Backup encryption is optional (off by default) and can be enabled independently for Cloud and Local backup folders:
+
+- **Cipher & KDF:** Streaming `AES-256-GCM` via Google Tink (`AesGcmHkdfStreaming`) keyed from a 256-bit key derived with `PBKDF2WithHmacSHA256` (600,000 iterations) and a 32-byte random salt.
+- **File Format:** Encrypted backups use `.enc` with a 54-byte authenticated header (`RMBKENC1` magic, version, KDF ID/params, and salt) bound as AAD to the encrypted ZIP stream.
+- **Background Exports & Recovery:** The derived key is wrapped locally with Android Keystore so app-exit and daily scheduled exports run silently without prompts, while never storing the plaintext password and excluding the key state from `settings.json` and OS backups. On a new device, any `.enc` backup can be decrypted and restored using only the user's password. Losing the password renders encrypted backups permanently unrecoverable.
 
 ### Auto-Export
 

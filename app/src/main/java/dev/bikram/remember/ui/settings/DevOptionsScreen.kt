@@ -173,6 +173,7 @@ fun DevOptionsRoute(
     val quickCapturePrefs = deps.quickCapturePrefs()
     val lockPrefs = deps.lockPrefs()
     val backupPrefs = deps.backupPrefs()
+    val backupKeyStore = deps.backupKeyStore()
     val rememberUpdateState = deps.rememberUpdateState()
 
     val scope = rememberCoroutineScope()
@@ -322,6 +323,7 @@ fun DevOptionsRoute(
                     quickCapturePrefs.reset()
                     lockPrefs.reset()
                     backupPrefs.reset()
+                    backupKeyStore.clear()
                     updatePrefs.reset()
                     onboardingPrefs.resetIntroSeen()
                     devModePrefs.setEnabled(false)

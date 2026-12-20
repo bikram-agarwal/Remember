@@ -7,13 +7,24 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.ImageDecoder
+import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StrikethroughSpan
+import android.view.View
+import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
@@ -64,15 +75,43 @@ class ReminderReceiver : BroadcastReceiver() {
         val noteId = intent.getLongExtra(ReminderScheduler.EXTRA_NOTE_ID, -1L)
         if (noteId <= 0L) return
         val reminderIndex = intent.getIntExtra(ReminderScheduler.EXTRA_REMINDER_INDEX, 0)
+        val scheduledAt = intent.getLongExtra(ReminderScheduler.EXTRA_SCHEDULED_AT, -1L).takeIf { it > 0L }
 
         val pendingResult = goAsync()
 
         applicationScope.launch {
             try {
-                val noteWithItems = noteRepository.get(noteId) ?: return@launch
+                val noteWithItems = noteRepository.get(noteId)
+                if (noteWithItems == null) {
+                    DiagnosticLog.record(context, "Reminder alarm skipped: noteId=$noteId not found")
+                    return@launch
+                }
                 val note = noteWithItems.note
                 val now = System.currentTimeMillis()
-                if (!isReminderDeliveryCurrent(note, reminderIndex, now)) return@launch
+                val reminder = note.getActiveReminders().getOrNull(reminderIndex)
+                when (evaluateReminderDelivery(note, reminderIndex, now, scheduledAt)) {
+                    ReminderDeliveryDecision.SKIP -> {
+                        val deltaMillis = reminder?.let { it.reminderAt - now }
+                        DiagnosticLog.record(
+                            context,
+                            "Reminder alarm skipped for noteId=$noteId reminderIndex=$reminderIndex " +
+                                "deltaMs=$deltaMillis scheduledAt=$scheduledAt currentAt=${reminder?.reminderAt}",
+                        )
+                        return@launch
+                    }
+                    ReminderDeliveryDecision.RESCHEDULE -> {
+                        if (reminder != null) {
+                            reminderScheduler.schedule(note.id, reminderIndex, reminder.reminderAt, note.importance)
+                            DiagnosticLog.record(
+                                context,
+                                "Reminder alarm arrived early for noteId=$noteId reminderIndex=$reminderIndex " +
+                                    "deltaMs=${reminder.reminderAt - now}; rescheduled",
+                            )
+                        }
+                        return@launch
+                    }
+                    ReminderDeliveryDecision.DELIVER -> Unit
+                }
 
                 val prefs = reminderPrefs.snapshot()
                 showNotification(
@@ -83,7 +122,8 @@ class ReminderReceiver : BroadcastReceiver() {
                     keepUntilDone = prefs.keepReminderNotificationsUntilDone,
                     ringCritical = prefs.criticalRingDuration.ringsLikeAlarm,
                 )
-                if (needsCriticalRepeat(note, now)) {
+                val effectiveNow = reminder?.let { maxOf(now, it.reminderAt) } ?: now
+                if (needsCriticalRepeat(note, effectiveNow)) {
                     reminderScheduler.ensureCriticalRepeat(now)
                     prefs.criticalRingDuration.ringMillis?.let { ringMillis ->
                         reminderScheduler.scheduleCriticalRingStop(now + ringMillis)
@@ -98,26 +138,46 @@ class ReminderReceiver : BroadcastReceiver() {
     companion object {
         private const val NOTIFICATION_HERO_WIDTH_PX = 1280
         private const val NOTIFICATION_HERO_HEIGHT_PX = 720
+        private const val NOTIFICATION_HERO_CORNER_RADIUS_PX = 36f
+        private const val NOTIFICATION_MARKDOWN_INDENT_DP = 20f
+        private const val MAX_INTERACTIVE_CHECKLIST_ROWS = 6
 
-        /**
-         * Indent for a nested checklist row in notification text. Plain leading spaces are not
-         * reliably preserved there, so the indent is built from non-breaking spaces and carries a
-         * bullet so the one supported nesting level stays readable at notification text sizes.
-         */
-        private const val NOTIFICATION_CHILD_ITEM_INDENT = "\u00A0\u00A0\u00A0\u2022\u00A0"
-        private val notificationMarkdownHeadingRegex = Regex("""^\s*#{1,6}\s+""")
-        private val notificationMarkdownChecklistRegex = Regex("""^\s*[-*+]\s+\[[ xX]\]\s+""")
-        private val notificationMarkdownBulletRegex = Regex("""^\s*[-*+]\s+""")
-        private val notificationMarkdownQuoteRegex = Regex("""^\s*>\s?""")
-        private val notificationMarkdownCodeFenceRegex = Regex("""^\s*```.*$""")
-        private val notificationMarkdownLinkRegex = Regex("""\[([^]]+)]\([^)]+\)""")
-        private val notificationMarkdownInlineCodeRegex = Regex("""`([^`]+)`""")
-        private val notificationMarkdownBoldItalicRegex = Regex("""\*\*\*(.+?)\*\*\*""")
-        private val notificationMarkdownBoldRegex = Regex("""\*\*(.+?)\*\*""")
-        private val notificationMarkdownItalicRegex = Regex("""(?<!\*)\*(?!\s)(.+?)(?<!\s)\*(?!\*)""")
-        private val notificationMarkdownStrikeRegex = Regex("""~~(.+?)~~""")
-        private val notificationMarkdownUnderlineOpenRegex = Regex("""<u>""", RegexOption.IGNORE_CASE)
-        private val notificationMarkdownUnderlineCloseRegex = Regex("""</u>""", RegexOption.IGNORE_CASE)
+        private val checklistRowIds =
+            intArrayOf(
+                R.id.notification_checklist_row_0,
+                R.id.notification_checklist_row_1,
+                R.id.notification_checklist_row_2,
+                R.id.notification_checklist_row_3,
+                R.id.notification_checklist_row_4,
+                R.id.notification_checklist_row_5,
+            )
+        private val checklistIndentIds =
+            intArrayOf(
+                R.id.notification_checklist_indent_0,
+                R.id.notification_checklist_indent_1,
+                R.id.notification_checklist_indent_2,
+                R.id.notification_checklist_indent_3,
+                R.id.notification_checklist_indent_4,
+                R.id.notification_checklist_indent_5,
+            )
+        private val checklistCheckboxIds =
+            intArrayOf(
+                R.id.notification_checklist_checkbox_0,
+                R.id.notification_checklist_checkbox_1,
+                R.id.notification_checklist_checkbox_2,
+                R.id.notification_checklist_checkbox_3,
+                R.id.notification_checklist_checkbox_4,
+                R.id.notification_checklist_checkbox_5,
+            )
+        private val checklistTextIds =
+            intArrayOf(
+                R.id.notification_checklist_text_0,
+                R.id.notification_checklist_text_1,
+                R.id.notification_checklist_text_2,
+                R.id.notification_checklist_text_3,
+                R.id.notification_checklist_text_4,
+                R.id.notification_checklist_text_5,
+            )
 
         /**
          * Posts or refreshes [note]'s reminder notification.
@@ -143,6 +203,7 @@ class ReminderReceiver : BroadcastReceiver() {
             onlyAlertOnce: Boolean = false,
             silent: Boolean = false,
             ringCritical: Boolean = false,
+            recentlyCheckedItemIds: Set<Long> = emptySet(),
         ) {
             if (note.trashed) return
 
@@ -160,13 +221,25 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
 
             val restoreOnDismiss = keepUntilDone || ManualPinnedNotificationStore.isPinned(context, note.id)
-            val collapsedSummary = summary(context, note, items)
-            val expandedSummary = summary(context, note, items, expanded = true)
+            val checklistRows =
+                if (note.kind == NoteKind.LIST && note.visibility == Visibility.DEFAULT) {
+                    extractNotificationChecklistRows(items, recentlyCheckedItemIds)
+                } else {
+                    emptyList()
+                }
+            val richNoteBody =
+                if (note.kind == NoteKind.NOTE && note.visibility == Visibility.DEFAULT) {
+                    formatNotificationRichText(note.body)
+                } else {
+                    null
+                }
+            val titleText = notificationTitle(context, note)
+            val collapsedSummary = collapsedSummary(context, note, checklistRows, richNoteBody)
             val builder =
                 NotificationCompat
                     .Builder(context, channelId)
                     .setSmallIcon(R.drawable.ic_stat_remember)
-                    .setContentTitle(notificationTitle(context, note))
+                    .setContentTitle(titleText)
                     .setPriority(priorityFor(note.importance))
                     .setCategory(notificationCategory(note.importance))
                     .setVisibility(notificationVisibility(note))
@@ -182,27 +255,77 @@ class ReminderReceiver : BroadcastReceiver() {
                 builder.setContentText(collapsedSummary)
             }
 
-            val heroBitmap = if (note.visibility == Visibility.DEFAULT) decodeNotificationHeroBitmap(context, note) else null
-            if (heroBitmap != null) {
-                val bigPictureStyle =
-                    NotificationCompat
-                        .BigPictureStyle()
-                        .bigPicture(heroBitmap)
-                        .setBigContentTitle(notificationTitle(context, note))
-                if (expandedSummary.isNotBlank()) {
-                    bigPictureStyle.setSummaryText(expandedSummary)
-                }
-                bigPictureStyle.showBigPictureWhenCollapsed(true)
-                builder
-                    .setStyle(
-                        bigPictureStyle,
+            val showInteractiveChecklist =
+                note.kind == NoteKind.LIST &&
+                    note.visibility == Visibility.DEFAULT &&
+                    !note.locked &&
+                    checklistRows.isNotEmpty()
+
+            if (showInteractiveChecklist) {
+                val expandedChecklistViews =
+                    buildInteractiveChecklistRemoteViews(
+                        context = context,
+                        noteId = note.id,
+                        title = titleText,
+                        activeRows = checklistRows,
+                        allItems = items,
                     )
-            } else if (note.kind == NoteKind.LIST) {
-                builder.setStyle(
-                    NotificationCompat
-                        .BigTextStyle()
-                        .bigText(expandedSummary),
-                )
+                builder
+                    .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                    .setCustomBigContentView(expandedChecklistViews)
+            } else {
+                val heroBitmap = if (note.visibility == Visibility.DEFAULT) decodeNotificationHeroBitmap(context, note) else null
+                val indentUnitPx = (NOTIFICATION_MARKDOWN_INDENT_DP * context.resources.displayMetrics.density).roundToInt()
+                if (heroBitmap != null && note.kind == NoteKind.NOTE && richNoteBody != null && richNoteBody.text.isNotBlank()) {
+                    val roundedHeroBitmap = roundBitmapCorners(heroBitmap, NOTIFICATION_HERO_CORNER_RADIUS_PX)
+                    val expandedNoteViews =
+                        RemoteViews(context.packageName, R.layout.notification_note_hero_expanded).apply {
+                            setTextViewText(R.id.notification_note_hero_title, titleText)
+                            setImageViewBitmap(R.id.notification_note_hero_image, roundedHeroBitmap)
+                            setTextViewText(R.id.notification_note_hero_body, richNoteBody.toSpannable(indentUnitPx))
+                        }
+                    builder
+                        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                        .setCustomBigContentView(expandedNoteViews)
+                } else if (heroBitmap != null) {
+                    val bigPictureStyle =
+                        NotificationCompat
+                            .BigPictureStyle()
+                            .bigPicture(heroBitmap)
+                            .setBigContentTitle(titleText)
+                    if (collapsedSummary.isNotBlank()) {
+                        bigPictureStyle.setSummaryText(collapsedSummary)
+                    }
+                    bigPictureStyle.showBigPictureWhenCollapsed(true)
+                    builder.setStyle(bigPictureStyle)
+                } else if (note.kind == NoteKind.LIST && note.visibility == Visibility.DEFAULT) {
+                    val expandedChecklistText =
+                        if (checklistRows.isEmpty()) {
+                            context.getString(R.string.reminder_notification_all_items_checked)
+                        } else {
+                            checklistRows.joinToString("\n") { row ->
+                                if (row.isNested) {
+                                    "$NOTIFICATION_CHILD_CHECKBOX_INDENT${row.text}"
+                                } else {
+                                    "$NOTIFICATION_CHECKBOX_UNCHECKED ${row.text}"
+                                }
+                            }
+                        }
+                    builder.setStyle(
+                        NotificationCompat
+                            .BigTextStyle()
+                            .bigText(expandedChecklistText),
+                    )
+                } else if (richNoteBody != null && richNoteBody.text.isNotBlank()) {
+                    val expandedNoteViews =
+                        RemoteViews(context.packageName, R.layout.notification_note_expanded).apply {
+                            setTextViewText(R.id.notification_note_title, titleText)
+                            setTextViewText(R.id.notification_note_body, richNoteBody.toSpannable(indentUnitPx))
+                        }
+                    builder
+                        .setStyle(NotificationCompat.DecoratedCustomViewStyle())
+                        .setCustomBigContentView(expandedNoteViews)
+                }
             }
 
             if (note.importance.alertsAsAlarm) {
@@ -374,133 +497,141 @@ class ReminderReceiver : BroadcastReceiver() {
             return "$emoji $title"
         }
 
-        private fun summary(
+        private fun roundBitmapCorners(
+            sourceBitmap: Bitmap,
+            cornerRadiusPx: Float,
+        ): Bitmap {
+            val outputBitmap = createBitmap(sourceBitmap.width, sourceBitmap.height)
+            val paint =
+                Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = BitmapShader(sourceBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                }
+            val bounds = RectF(0f, 0f, sourceBitmap.width.toFloat(), sourceBitmap.height.toFloat())
+            Canvas(outputBitmap).drawRoundRect(bounds, cornerRadiusPx, cornerRadiusPx, paint)
+            return outputBitmap
+        }
+
+        private fun collapsedSummary(
             context: Context,
             note: NoteEntity,
-            items: List<ChecklistItemEntity>,
-            expanded: Boolean = false,
+            checklistRows: List<NotificationChecklistRow>,
+            richNoteBody: NotificationRichText?,
         ): String {
             when (note.visibility) {
-                Visibility.SECRET -> return context.getString(R.string.reminder_notification_hidden_body)
-                Visibility.PRIVATE -> return context.getString(R.string.reminder_notification_hidden_body)
+                Visibility.SECRET,
+                Visibility.PRIVATE,
+                -> return context.getString(R.string.reminder_notification_hidden_body)
                 Visibility.DEFAULT -> Unit
             }
 
             if (note.kind == NoteKind.LIST) {
-                val activeLines = checklistNotificationLines(items)
-
-                if (activeLines.isEmpty()) {
+                val firstUnchecked = checklistRows.firstOrNull { row -> !row.isChecked }
+                if (firstUnchecked == null) {
                     return context.getString(R.string.reminder_notification_all_items_checked)
                 }
-
-                // The first line is never a child (a child is only nested once its parent has
-                // already been rendered above it), so the collapsed text needs no indent handling.
-                return if (expanded) {
-                    activeLines.joinToString("\n")
-                } else {
-                    activeLines.first().take(120)
-                }
+                return "$NOTIFICATION_CHECKBOX_UNCHECKED ${firstUnchecked.text}".take(120)
             }
 
-            val renderedBody = notificationPlainText(note.body)
+            val renderedBody = richNoteBody?.text.orEmpty()
             if (renderedBody.isBlank()) return ""
-            return if (expanded) {
-                renderedBody
+            return renderedBody
+                .lineSequence()
+                .firstOrNull { line -> line.isNotBlank() }
+                ?.take(120)
+                .orEmpty()
+        }
+
+        private fun buildInteractiveChecklistRemoteViews(
+            context: Context,
+            noteId: Long,
+            title: String,
+            activeRows: List<NotificationChecklistRow>,
+            allItems: List<ChecklistItemEntity>,
+        ): RemoteViews {
+            val remoteViews = RemoteViews(context.packageName, R.layout.notification_checklist_expanded)
+            remoteViews.setTextViewText(R.id.notification_checklist_title, title)
+            val visibleRows = activeRows.take(MAX_INTERACTIVE_CHECKLIST_ROWS)
+            val checkedTextColor = ContextCompat.getColor(context, R.color.notification_checklist_checked_text)
+
+            for (rowIndex in 0 until MAX_INTERACTIVE_CHECKLIST_ROWS) {
+                val rowId = checklistRowIds[rowIndex]
+                val checkboxId = checklistCheckboxIds[rowIndex]
+                val row = visibleRows.getOrNull(rowIndex)
+                if (row == null) {
+                    remoteViews.setViewVisibility(rowId, View.GONE)
+                    continue
+                }
+                remoteViews.setViewVisibility(rowId, View.VISIBLE)
+                remoteViews.setViewVisibility(
+                    checklistIndentIds[rowIndex],
+                    if (row.isNested) View.VISIBLE else View.GONE,
+                )
+                if (row.isChecked) {
+                    remoteViews.setImageViewResource(checkboxId, R.drawable.ic_widget_checkbox_checked)
+                    val checkedLabel =
+                        SpannableString(row.text).apply {
+                            setSpan(StrikethroughSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                            setSpan(ForegroundColorSpan(checkedTextColor), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                        }
+                    remoteViews.setTextViewText(checklistTextIds[rowIndex], checkedLabel)
+                } else {
+                    remoteViews.setImageViewResource(checkboxId, R.drawable.ic_widget_checkbox_unchecked)
+                    remoteViews.setTextViewText(checklistTextIds[rowIndex], row.text)
+                    remoteViews.setOnClickPendingIntent(
+                        checkboxId,
+                        toggleChecklistItemPendingIntent(context, noteId, row.itemId, rowIndex),
+                    )
+                }
+            }
+
+            val hiddenUncheckedCount = activeRows.drop(MAX_INTERACTIVE_CHECKLIST_ROWS).count { row -> !row.isChecked }
+            val checkedCount = allItems.count { item -> item.checked && item.text.isNotBlank() }
+            val uncheckedCount = allItems.count { item -> !item.checked && item.text.isNotBlank() }
+            val totalCount = checkedCount + uncheckedCount
+            val footerText =
+                when {
+                    hiddenUncheckedCount > 0 && checkedCount > 0 ->
+                        context.getString(
+                            R.string.reminder_notification_checklist_more_and_progress,
+                            hiddenUncheckedCount,
+                            checkedCount,
+                            totalCount,
+                        )
+                    hiddenUncheckedCount > 0 ->
+                        context.getString(R.string.reminder_notification_checklist_more_items, hiddenUncheckedCount)
+                    checkedCount > 0 ->
+                        context.getString(R.string.reminder_notification_checklist_progress, checkedCount, totalCount)
+                    else -> null
+                }
+
+            if (footerText != null) {
+                remoteViews.setViewVisibility(R.id.notification_checklist_footer, View.VISIBLE)
+                remoteViews.setTextViewText(R.id.notification_checklist_footer, footerText)
             } else {
-                renderedBody
-                    .lineSequence()
-                    .firstOrNull { line -> line.isNotBlank() }
-                    ?.take(120)
-                    .orEmpty()
+                remoteViews.setViewVisibility(R.id.notification_checklist_footer, View.GONE)
             }
+
+            return remoteViews
         }
 
-        /**
-         * Unchecked checklist rows in the order the list screen shows them, with children indented
-         * under the parent they belong to. A child whose parent is checked - or whose parent has no
-         * text to render - has nothing to hang off in a flat text block, so it falls back to the top
-         * level instead of appearing nested under an unrelated row.
-         */
-        private fun checklistNotificationLines(items: List<ChecklistItemEntity>): List<String> {
-            val lines = mutableListOf<String>()
-            var lastRenderedParentId: Long? = null
-            items
-                .filterNot { item -> item.checked }
-                .sortedBy { item -> item.sortOrder }
-                .forEach { item ->
-                    val text =
-                        notificationPlainText(item.text)
-                            .lineSequence()
-                            .firstOrNull { line -> line.isNotBlank() }
-                            ?.trim()
-                            .orEmpty()
-                    if (text.isBlank()) return@forEach
-
-                    val nestedUnderRenderedParent = item.parentId != null && item.parentId == lastRenderedParentId
-                    lines += if (nestedUnderRenderedParent) "$NOTIFICATION_CHILD_ITEM_INDENT$text" else text
-                    if (item.parentId == null) lastRenderedParentId = item.id
+        private fun toggleChecklistItemPendingIntent(
+            context: Context,
+            noteId: Long,
+            itemId: Long,
+            rowIndex: Int,
+        ): PendingIntent {
+            val toggleIntent =
+                Intent(context, ActionReceiver::class.java).apply {
+                    action = ActionReceiver.ACTION_TOGGLE_CHECKLIST_ITEM
+                    putExtra(ActionReceiver.EXTRA_NOTE_ID, noteId)
+                    putExtra(ActionReceiver.EXTRA_CHECKLIST_ITEM_ID, itemId)
                 }
-            return lines
-        }
-
-        private fun notificationPlainText(markdown: String): String {
-            var insideCodeBlock = false
-            val renderedLines = mutableListOf<String>()
-            markdown.lines().forEach { rawLine ->
-                val trimmedLine = rawLine.trimEnd()
-                if (notificationMarkdownCodeFenceRegex.matches(trimmedLine)) {
-                    insideCodeBlock = !insideCodeBlock
-                    return@forEach
-                }
-
-                val renderedLine =
-                    if (insideCodeBlock) {
-                        trimmedLine
-                    } else {
-                        notificationPlainTextLine(trimmedLine)
-                    }
-                if (renderedLine.isNotBlank()) {
-                    renderedLines.add(renderedLine)
-                }
-            }
-            return renderedLines.joinToString("\n").trim()
-        }
-
-        private fun notificationPlainTextLine(line: String): String {
-            var renderedLine =
-                line
-                    .replace(notificationMarkdownHeadingRegex, "")
-                    .replace(notificationMarkdownChecklistRegex, "")
-                    .replace(notificationMarkdownBulletRegex, "")
-                    .replace(notificationMarkdownQuoteRegex, "")
-                    .replace(notificationMarkdownUnderlineOpenRegex, "")
-                    .replace(notificationMarkdownUnderlineCloseRegex, "")
-
-            renderedLine =
-                notificationMarkdownLinkRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            renderedLine =
-                notificationMarkdownInlineCodeRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            renderedLine =
-                notificationMarkdownBoldItalicRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            renderedLine =
-                notificationMarkdownBoldRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            renderedLine =
-                notificationMarkdownItalicRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            renderedLine =
-                notificationMarkdownStrikeRegex.replace(renderedLine) { matchResult ->
-                    matchResult.groupValues[1]
-                }
-            return renderedLine.trim()
+            return PendingIntent.getBroadcast(
+                context,
+                ReminderScheduler.pendingRequestCodeForChecklistToggle(noteId, rowIndex),
+                toggleIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
         }
 
         /**
@@ -822,12 +953,32 @@ internal fun ringsContinuously(
     onlyAlertOnce: Boolean,
 ): Boolean = ringCritical && importance == Importance.CRITICAL && !silent && !onlyAlertOnce
 
-internal fun isReminderDeliveryCurrent(
+internal const val EARLY_DELIVERY_TOLERANCE_MILLIS = 5_000L
+
+internal enum class ReminderDeliveryDecision {
+    DELIVER,
+    RESCHEDULE,
+    SKIP,
+}
+
+internal fun evaluateReminderDelivery(
     note: NoteEntity,
     reminderIndex: Int,
     now: Long,
-): Boolean {
-    if (note.trashed || note.archived || note.completedAt != null) return false
-    val reminder = note.getActiveReminders().getOrNull(reminderIndex) ?: return false
-    return reminder.reminderAt <= now
+    scheduledAt: Long? = null,
+): ReminderDeliveryDecision {
+    if (note.trashed || note.archived || note.completedAt != null) return ReminderDeliveryDecision.SKIP
+    val reminder = note.getActiveReminders().getOrNull(reminderIndex) ?: return ReminderDeliveryDecision.SKIP
+    val hasScheduledAt = scheduledAt != null && scheduledAt > 0L
+    if (hasScheduledAt && reminder.reminderAt != scheduledAt) {
+        return ReminderDeliveryDecision.SKIP
+    }
+    if (reminder.reminderAt <= now + EARLY_DELIVERY_TOLERANCE_MILLIS) {
+        return ReminderDeliveryDecision.DELIVER
+    }
+    return if (hasScheduledAt) {
+        ReminderDeliveryDecision.RESCHEDULE
+    } else {
+        ReminderDeliveryDecision.SKIP
+    }
 }

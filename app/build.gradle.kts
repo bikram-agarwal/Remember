@@ -17,8 +17,8 @@ val rememberCompileSdk = 37
 val rememberCompileSdkMinor = 2
 val rememberMinSdk = 31
 val rememberTargetSdk = 37
-val versionCode = 13101
-val versionName = "1.31.1"
+val versionCode = 13200
+val versionName = "1.32.0"
 
 kotlin {
     jvmToolchain(
@@ -336,6 +336,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.documentfile)
+    implementation(libs.tink.android)
     implementation(libs.androidx.profileinstaller)
     implementation(libs.androidx.splashscreen)
     debugImplementation(libs.androidx.ui.tooling)

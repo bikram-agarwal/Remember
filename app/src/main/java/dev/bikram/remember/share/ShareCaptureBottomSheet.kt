@@ -104,6 +104,7 @@ internal fun ShareCaptureBottomSheet(
     reminders: List<NoteReminder>,
     tags: List<String>,
     availableTags: List<String>,
+    tagNoteCounts: Map<String, Int> = emptyMap(),
     importance: Importance,
     defaultNoteState: DefaultNotePreferencesState,
     reminderState: ReminderPreferencesState,
@@ -119,6 +120,7 @@ internal fun ShareCaptureBottomSheet(
     onClearReminders: () -> Unit,
     onTagsWithColorsChange: (List<String>, Map<String, String>) -> Unit,
     onEditExistingTag: (String, String, String?, Boolean) -> Unit,
+    onDeleteExistingTag: (String) -> Unit,
     onImportanceChange: (Importance) -> Unit,
     onSave: () -> Unit,
     onOpenInEditor: () -> Unit,
@@ -252,11 +254,13 @@ internal fun ShareCaptureBottomSheet(
         TagEditorSheet(
             initial = tags,
             availableTags = availableTags,
+            tagNoteCounts = tagNoteCounts,
             onConfirm = { updatedTags, newColors ->
                 onTagsWithColorsChange(updatedTags, newColors)
                 tagPickerOpen = false
             },
             onEditExistingTag = onEditExistingTag,
+            onDeleteExistingTag = onDeleteExistingTag,
             onDismiss = { tagPickerOpen = false },
         )
     }

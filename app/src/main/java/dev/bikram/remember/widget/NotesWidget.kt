@@ -86,7 +86,7 @@ import java.util.Calendar
  * from the old mixed Starred + Reminder Summary surface into the richer daily view.
  */
 @Composable
-private fun Int.scaledSp(): TextUnit {
+internal fun Int.scaledSp(): TextUnit {
     val context = LocalContext.current
     val fontScale =
         context.resources.configuration.fontScale
@@ -536,7 +536,7 @@ private fun WidgetHeader(
 }
 
 @Composable
-private fun RefreshHeaderAction(
+internal fun RefreshHeaderAction(
     compact: Boolean,
     widgetKind: String,
 ) {
@@ -553,7 +553,7 @@ private fun RefreshHeaderAction(
 }
 
 @Composable
-private fun WidgetIconButton(
+internal fun WidgetIconButton(
     provider: ImageProvider,
     contentDescription: String,
     action: Action,
@@ -857,7 +857,7 @@ private fun SelectedNotesCard(
     }
 }
 
-private fun widgetEntryPoint(context: Context): NotesWidgetEntryPoint =
+internal fun widgetEntryPoint(context: Context): NotesWidgetEntryPoint =
     EntryPointAccessors.fromApplication(
         context.applicationContext,
         NotesWidgetEntryPoint::class.java,
@@ -967,7 +967,7 @@ fun selectedNotesConfigIntent(
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
     }
 
-private fun openNotesIntent(context: Context): Intent =
+internal fun openNotesIntent(context: Context): Intent =
     Intent(context, MainActivity::class.java).apply {
         action = Intent.ACTION_VIEW
         data = "remember://widget/notes".toUri()
@@ -988,7 +988,7 @@ private fun newListIntent(context: Context): Intent =
         addWidgetLaunchFlags()
     }
 
-private fun openNoteIntent(
+internal fun openNoteIntent(
     context: Context,
     noteId: Long,
 ): Intent =
@@ -1013,7 +1013,7 @@ private fun Intent.addWidgetLaunchFlags() {
 }
 
 @Composable
-private fun NoteWidgetIcon(
+internal fun NoteWidgetIcon(
     note: NoteWithItems,
     tint: ColorProvider,
 ) {
@@ -1096,7 +1096,7 @@ private fun MaterialSymbolWidgetImage(
     }
 }
 
-private fun materialSymbolBitmap(
+internal fun materialSymbolBitmap(
     context: Context,
     name: String,
     filled: Boolean,
@@ -1169,7 +1169,7 @@ private fun Bitmap.nonTransparentBounds(): Rect? {
     }
 }
 
-private fun noteWidgetTitle(
+internal fun noteWidgetTitle(
     context: Context,
     note: NoteWithItems,
 ): String =
@@ -1198,6 +1198,18 @@ internal fun noteWidgetSubline(note: NoteWithItems): String =
 
 private fun String.toWidgetPlainText(): String = widgetPlainText(this)
 
+internal fun stripWidgetInlineMarkdown(line: String): String =
+    line
+        .replace(widgetMarkdownLinkRegex, "$1")
+        .replace(widgetMarkdownInlineCodeRegex, "$1")
+        .replace(widgetMarkdownBoldItalicRegex, "$1")
+        .replace(widgetMarkdownBoldRegex, "$1")
+        .replace(widgetMarkdownItalicRegex, "$1")
+        .replace(widgetMarkdownStrikeRegex, "$1")
+        .replace(widgetMarkdownUnderlineOpenRegex, "")
+        .replace(widgetMarkdownUnderlineCloseRegex, "")
+        .trim()
+
 internal fun widgetPlainText(markdown: String): String =
     markdown
         .lineSequence()
@@ -1207,20 +1219,13 @@ internal fun widgetPlainText(markdown: String): String =
                 // preview of the note.
                 widgetMarkdownHorizontalRuleRegex.matches(line)
         }.map { line ->
-            line
-                .replace(widgetMarkdownHeadingRegex, "")
-                .replace(widgetMarkdownChecklistRegex, "")
-                .replace(widgetMarkdownBulletRegex, "")
-                .replace(widgetMarkdownQuoteRegex, "")
-                .replace(widgetMarkdownLinkRegex, "$1")
-                .replace(widgetMarkdownInlineCodeRegex, "$1")
-                .replace(widgetMarkdownBoldItalicRegex, "$1")
-                .replace(widgetMarkdownBoldRegex, "$1")
-                .replace(widgetMarkdownItalicRegex, "$1")
-                .replace(widgetMarkdownStrikeRegex, "$1")
-                .replace(widgetMarkdownUnderlineOpenRegex, "")
-                .replace(widgetMarkdownUnderlineCloseRegex, "")
-                .trim()
+            stripWidgetInlineMarkdown(
+                line
+                    .replace(widgetMarkdownHeadingRegex, "")
+                    .replace(widgetMarkdownChecklistRegex, "")
+                    .replace(widgetMarkdownBulletRegex, "")
+                    .replace(widgetMarkdownQuoteRegex, ""),
+            )
         }.firstOrNull { line -> line.isNotBlank() }
         .orEmpty()
 
@@ -1245,7 +1250,7 @@ private fun quickCaptureStatus(
         else -> context.getString(R.string.widget_empty_nothing_due)
     }
 
-private fun summaryTimingLabel(
+internal fun summaryTimingLabel(
     context: Context,
     reminderAt: Long,
     now: Long,
@@ -1310,8 +1315,8 @@ private fun daysBetween(
     endMillis: Long,
 ): Int = ((endMillis - startMillis) / DAY_MILLIS).toInt()
 
-private val WidgetNoteIdKey = ActionParameters.Key<Long>("note_id")
-private val WidgetKindKey = ActionParameters.Key<String>("widget_kind")
+internal val WidgetNoteIdKey = ActionParameters.Key<Long>("note_id")
+internal val WidgetKindKey = ActionParameters.Key<String>("widget_kind")
 private val widgetMarkdownHeadingRegex = Regex("""^\s*#{1,6}\s+""")
 private val widgetMarkdownChecklistRegex = Regex("""^\s*[-*+]\s+\[[ xX]\]\s+""")
 private val widgetMarkdownBulletRegex = Regex("""^\s*[-*+]\s+""")
@@ -1334,6 +1339,7 @@ private const val WIDGET_KIND_AGENDA = "agenda"
 private const val WIDGET_KIND_QUICK_CAPTURE = "quick_capture"
 private const val WIDGET_KIND_SELECTED = "selected"
 private const val WIDGET_KIND_SELECTED_NOTES = "selected_notes"
+internal const val WIDGET_KIND_SINGLE_NOTE = "single_note"
 private const val WIDGET_SYMBOL_BITMAP_SIZE_PX = 64
 private const val WIDGET_SYMBOL_SOURCE_BITMAP_SIZE_PX = 192
 private const val WIDGET_SYMBOL_TEXT_SIZE_PX = 144f

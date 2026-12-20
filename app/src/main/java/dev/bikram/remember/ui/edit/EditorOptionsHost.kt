@@ -109,17 +109,22 @@ fun EditorOptionSheets(
     currentPictureHeroFraming: String?,
     readOnly: Boolean,
     activeTagSuggestions: List<String>,
+    tagNoteCounts: Map<String, Int> = emptyMap(),
     attachments: List<NoteAttachmentEntity>,
     currentReminders: List<NoteReminder>,
+    currentUncheckAllOnDone: Boolean = false,
     currentIconKey: String?,
     currentActions: List<NoteAction>,
     currentTags: List<String>,
     heroImageContentDescription: String,
     onReminderChange: (List<NoteReminder>) -> Unit,
+    onUncheckAllOnDoneChange: (Boolean) -> Unit = {},
     onIconKeyChange: (String?) -> Unit,
     onActionsChange: (List<NoteAction>) -> Unit,
     onTagsWithColorsChange: (List<String>, Map<String, String>) -> Unit,
     onEditExistingTag: (String, String, String?, Boolean) -> Unit,
+    onDeleteExistingTag: (String) -> Unit,
+    onShowNotesForTag: ((String) -> Unit)? = null,
     onAddAttachment: (Uri, String, String?) -> Unit,
     onRemoveAttachment: (Long) -> Unit,
     onHeroCommitted: (String, HeroFraming) -> Unit,
@@ -157,10 +162,12 @@ fun EditorOptionSheets(
             defaultReminderMinutesOfDay = defaultNoteState.defaultReminderMinutesOfDay,
             defaultRecurrence = defaultNoteState.defaultRecurrence,
             useDurationPresets = reminderState.snoozeType == SnoozeType.ABSOLUTE,
+            isChecklist = contentKind == NoteKind.LIST,
+            initialUncheckAllOnDone = currentUncheckAllOnDone,
             onConfirm = { reminders ->
                 onReminderChange(reminders)
-                onDismissReminder()
             },
+            onUncheckAllOnDoneChange = onUncheckAllOnDoneChange,
             onDismiss = onDismissReminder,
         )
     }
@@ -189,8 +196,11 @@ fun EditorOptionSheets(
         TagEditorSheet(
             initial = currentTags,
             availableTags = activeTagSuggestions,
+            tagNoteCounts = tagNoteCounts,
             onConfirm = onTagsWithColorsChange,
             onEditExistingTag = onEditExistingTag,
+            onDeleteExistingTag = onDeleteExistingTag,
+            onShowNotesForTag = onShowNotesForTag,
             onDismiss = onDismissTags,
         )
     }

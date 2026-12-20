@@ -84,6 +84,11 @@ class TagRepository(
                 }.toMap()
         }
 
+    fun observeTagNoteCounts(): Flow<Map<String, Int>> =
+        tagDao.observeTagNoteCounts().map { rows ->
+            rows.associate { row -> row.normalizedName to row.noteCount }
+        }
+
     suspend fun replaceTagsForNote(
         noteId: Long,
         tagNames: List<String>,
@@ -184,6 +189,35 @@ class TagRepository(
             }
         }
         return TagEditResult(oldName = existingTag.name, newName = newName)
+    }
+
+    suspend fun deleteTag(tagName: String): String? {
+        val cleanedName = tagName.trim()
+        val normalizedName = normalizeTagName(cleanedName)
+        if (normalizedName.isBlank() || RememberReservedTags.isSuggestionReserved(cleanedName)) {
+            return null
+        }
+
+        var deletedName: String? = null
+        if (database != null) {
+            database.withTransaction {
+                deletedName = deleteTagInTransaction(normalizedName)
+            }
+        } else {
+            deletedName = deleteTagInTransaction(normalizedName)
+        }
+        return deletedName
+    }
+
+    private suspend fun deleteTagInTransaction(normalizedName: String): String? {
+        val existingTag = tagDao.getByNormalizedName(normalizedName) ?: return null
+        val affectedNoteIds = tagDao.noteIdsForTag(existingTag.id)
+        tagDao.deleteAssignmentsForTag(existingTag.id)
+        tagDao.deleteTagById(existingTag.id)
+        affectedNoteIds.forEach { noteId ->
+            syncNoteTagCache(noteId)
+        }
+        return existingTag.name
     }
 
     private suspend fun replaceTagsForNoteInTransaction(

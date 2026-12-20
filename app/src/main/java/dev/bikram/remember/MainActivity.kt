@@ -257,6 +257,9 @@ class MainActivity : FragmentActivity() {
         super.onStart()
         // Foreground is the one moment Android always lets the web server's service start.
         webCompanionController.restoreIfEnabled()
+        applicationScope.launch {
+            noteRepository.reconcileMissingOverdueReminderNotifications()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

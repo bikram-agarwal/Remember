@@ -26,6 +26,7 @@ See [the differences between the Play Store, F-Droid, and GitHub versions](docs/
 - **Reminders/snooze that speaks human.** Relative presets like *soon*, *later today*, *this evening*, *tomorrow morning*, OR pick a duration in minutes, hours, or days. A custom date and time is always available.
 - **Multiple reminders per note.** Add up to three reminders to the same note, each with its own time and repeat pattern.
 - **Action buttons in the notification.** A reminder to call someone shows a call button right there. A reminder to pick something up shows directions. You can act on the reminder right from the notification.
+- **Interactive checklists & rich notes in notifications.** Check off checklist items (including nested subtasks), and read multi-line formatted Markdown notes — alongside cover images — right in your notification shade.
 - **High-importance mode.** Heads-up alerts, sound, and vibration for the things that cannot wait.
 - **Critical mode.** For the things you must not miss: rings like an alarm — your alarm tone, at alarm volume, even on silent — for as long as you choose, then again every 15 minutes until you mark it done. Gets through Do Not Disturb when it allows alarms.
 - **Recurring reminders.** Simple intervals (*daily, weekly, monthly, yearly*) or calendar-grade patterns like *the last Friday of every month* — the kind most reminder apps can't do. With an end date or repeat count. When you mark one done, the next is automatically scheduled.
@@ -38,7 +39,7 @@ See [the differences between the Play Store, F-Droid, and GitHub versions](docs/
 Reminders are more useful when they carry information. Remember's notes and lists are the container for that.
 
 - **Markdown notes** with headings, formatting, lists, links, and code blocks — so a reminder about a meeting can include the agenda. Text pasted from a web page, email, or document keeps its formatting.
-- **Checklists** with nested items and drag-to-reorder — so a grocery run or a packing list can live inside the reminder itself.
+- **Checklists** with nested items, drag-to-reorder, and quick check/uncheck all — so a grocery run or a weekly routine can live inside the reminder itself.
 - **Note & checklist conversion**: Convert list-formatted notes into interactive checklists or convert checklists into Markdown notes while keeping titles, reminders, tags, and attachments intact.
 - **Attachments and pictures** show up on the note card and inside reminder notifications. Cover images can be repositioned to frame exactly how you want.
 - **Interactive date chips** right inside notes — insert a date from the formatting toolbar's calendar picker, tap it anytime to update it in place, or long-press to jump to your calendar app.
@@ -48,10 +49,10 @@ Reminders are more useful when they carry information. Remember's notes and list
 ### 🗂️ Always findable
 
 - **Full-text search** across note titles, bodies, checklist items, tags, and action details.
-- **Tags with colors** for grouping notes any way you like.
+- **Tags with colors** for grouping, sorting, and filtering notes any way you like.
 - **Star** notes for quick access. **Archive** ones you want to keep but not see. Or send to **Trash** that clears after 30 days automatically.
 - **Filter** by type, tag, starred status, pinned status, has-reminder, has-picture, or has-attachment.
-- **Sort and group** by last modified, created date, reminder time, importance, type, tag etc.
+- **Sort and group** by reminder time, created date, last modified, importance, tags, title, or type.
 - **Pin** the notes you need at hand: they stay at the top of the list, regardless of your sorting or grouping.
 - **List or grid view** for note cards, so you can choose a compact list or a visual mosaic.
 
@@ -80,12 +81,13 @@ Remember has a deep theme engine — keep it minimal, make it colorful, or match
 
 - **App lock** with device credential unlock, and biometric authentication. No need to create a new PIN. 
 - **Note visibility levels:** Normal (full notification), Private (hides notification body), or Secret (hides everything — no widget or notification content).
-- Turn off **Note content on cards** to show just titles and details.
-- **No account required.** Your notes are stored entirely locally. Zero tracking, analytics, or automated background telemetry.
+- Turn off **Note content on cards** to show just titles and metadata.
+- **No account required.** Your notes are stored entirely locally with optional password encryption for backups. Zero tracking, analytics, or automated background telemetry.
 
 ### 💾 Backup and import
 
 - **Manual backup and restore**: export to any folder, including cloud drives.
+- **Encrypted backups**: password-protect cloud, local, or both backups with zero-knowledge encryption. Your password never leaves your device.
 - **Auto-export** on every change, or on a schedule via background worker.
 - **Media inclusion**: optionally embed pictures and attachments in the backup file.
 - **Flexible imports**: Bring over your data from Google Tasks (direct account sync or Google Takeout JSON), Tasks.org backups, or local `.md`, `.markdown`, `.txt`, and `.zip` files. Customize task imports with three modes: single note per task, grouped by list, or list as checklist.
@@ -96,7 +98,8 @@ Remember has a deep theme engine — keep it minimal, make it colorful, or match
 ### 🏠 Widgets and shortcuts
 
 - **Agenda widget**: upcoming and overdue reminders at a glance, in a 7-day window.
-- **Starred widget**: your favorite notes on the home screen.
+- **Selected notes widget**: your all, starred, pinned, or tagged notes on the home screen.
+- **Live note or checklist widget**: select a single note or checklist and check off items (including nested checklists and inline Markdown checkboxes) right on your home screen without opening the app.
 - **Quick capture widget**: one tap to create a new note or list.
 - **Launcher shortcuts**: long-press the app icon to jump straight to a new note or list.
 - **Share to Remember and Open with**: share text, links, images, or any file from another app to Remember to quickly create a note without leaving what you are doing. 
@@ -173,17 +176,23 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
 
 <table>
   <tr>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/FilePipe">
         <img src="docs/assets/feature_filepipe.jpg" alt="FilePipe feature graphic" width="100%">
-      <b>FilePipe</b></a>
-      <p>Your files, your rules. Automatically sort and move media with smart rules.</p>
+      <b>FilePipe</b></a><br/>
+      <sub>Your files, your rules. Automatically sort and move media with smart rules.</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="33%" align="center">
       <a href="https://github.com/bikram-agarwal/ObtainX">
         <img src="docs/assets/feature_obtainx.jpg" alt="ObtainX feature graphic" width="100%">
-      <b>ObtainX</b></a>
-      <p>A supercharged Obtainium: get Android app updates straight from the source.</p>
+      <b>ObtainX</b></a><br/>
+      <sub>Supercharged Obtainium: get Android app updates straight from the source.</sub>
+    </td>
+    <td width="33%" align="center">
+      <a href="https://github.com/bikram-agarwal/TagShelf">
+        <img src="docs/assets/feature_tagshelf.jpg" alt="TagShelf feature graphic" width="100%">
+      <b>TagShelf</b></a><br/>
+      <sub>Tag-first local media organizer for Windows. Batch-edit native tags and ratings.</sub>
     </td>
   </tr>
 </table>
@@ -193,10 +202,10 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
 <p align="center">
   <br/>
   <!-- Stack / Technical Chips -->
-  <img alt="Android API" src="https://img.shields.io/badge/Api%2031+-50f270?logo=android&logoColor=black&style=for-the-badge"/>
-  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-a503fc?logo=kotlin&logoColor=white&style=for-the-badge"/>
-  <img alt="Jetpack Compose" src="https://img.shields.io/static/v1?style=for-the-badge&message=Jetpack+Compose&color=4285F4&logo=Jetpack+Compose&logoColor=FFFFFF&label="/>
-  <img alt="Material You" src="https://custom-icon-badges.demolab.com/badge/material%20you-lightblue?style=for-the-badge&logoColor=333&logo=material-you"/>
+  <img alt="Android API" src="docs/assets/badge_android_api_31.svg"/>
+  <img alt="Kotlin" src="docs/assets/badge_kotlin.svg"/>
+  <img alt="Jetpack Compose" src="docs/assets/badge_jetpack_compose.svg"/>
+  <img alt="Material You" src="docs/assets/badge_material_you.svg"/>
   <br/>
   <!-- Dynamic Lines of Code Badge -->
   <img alt="Lines of Code" src="https://img.shields.io/endpoint?url=https%3A%2F%2Ftokei.kojix2.net%2Fbadge%2Fgithub%2Fbikram-agarwal%2FRemember%2Flines&style=for-the-badge&color=aeff4d&labelColor=4b731a&label=Lines%20of%20code"/>
@@ -207,10 +216,10 @@ However, the application names "Remember", "FilePipe", and "ObtainX", along with
   <a href="https://github.com/bikram-agarwal/Remember/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/bikram-agarwal/Remember/total?color=00bcd4&style=for-the-badge&labelColor=006064"/></a>
   <br/>
   <!-- Distribution Badges -->
-  <a href="https://github.com/bikram-agarwal/Remember/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/bikram-agarwal/Remember?color=a1168e&include_prereleases&logo=github&style=for-the-badge&labelColor=700f63"/></a>
-  <a href="https://play.google.com/store/apps/details?id=dev.bikram.remember"><img alt="Play Store" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fplaybadges.pavi2410.com%2Fapp%2Fdetails%3Fid%3Ddev.bikram.remember%26country%3Dus&query=%24.version&prefix=v&label=Play%20Store&color=a1168e&logo=google-play&style=for-the-badge&labelColor=700f63"/></a>
-  <a href="https://f-droid.org/packages/dev.bikram.remember.gh"><img alt="F-Droid" src="https://img.shields.io/f-droid/v/dev.bikram.remember.gh?color=a1168e&logo=FDROID&style=for-the-badge&labelColor=700f63"/></a>
+  <a href="https://github.com/bikram-agarwal/Remember/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/bikram-agarwal/Remember?color=57606A&include_prereleases&logo=github&style=for-the-badge&labelColor=24292F"/></a>
+  <a href="https://play.google.com/store/apps/details?id=dev.bikram.remember"><img alt="Play Store" src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fplaybadges.pavi2410.com%2Fapp%2Fdetails%3Fid%3Ddev.bikram.remember%26country%3Dus&query=%24.version&prefix=v&label=Play%20Store&color=00BFA5&logo=google-play&style=for-the-badge&labelColor=01875F"/></a>
+  <a href="https://f-droid.org/packages/dev.bikram.remember.gh"><img alt="F-Droid" src="https://img.shields.io/f-droid/v/dev.bikram.remember.gh?color=42A5F5&logo=FDROID&style=for-the-badge&labelColor=1976D2"/></a>
   <br/>
-  <a href="https://trendshift.io/repositories/72537" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/72537/daily?language=Kotlin" alt="bikram-agarwal%2FRemember | Trendshift" width="250" height="55"/></a><br/>
+  <a href="https://trendshift.io/repositories/72537" target="_blank" rel="noopener noreferrer"><img src="docs/assets/badge_trendshift.svg" alt="bikram-agarwal%2FRemember | Trendshift" width="250" height="55"/></a><br/>
   Made with ❤️ by Bikram Agarwal
 </p>

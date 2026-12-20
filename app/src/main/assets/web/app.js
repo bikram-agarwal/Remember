@@ -321,9 +321,11 @@
   }
 
   function formatDateTime(epochMs) {
-    return new Date(epochMs).toLocaleString(undefined, {
+    const date = new Date(epochMs);
+    return date.toLocaleString(undefined, {
       month: "short",
       day: "numeric",
+      year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
       hour: "numeric",
       minute: "2-digit",
     });
@@ -1520,7 +1522,14 @@
     const interval = rule.interval || 1;
     const base = interval > 1 ? `every ${interval} ${unit}s` : REPEAT_PRESETS.find(([value]) => value === rule.unit)[1].toLowerCase();
     let end = "";
-    if (rule.endKind === "ON_DATE" && rule.endDate) end = ` until ${new Date(rule.endDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}`;
+    if (rule.endKind === "ON_DATE" && rule.endDate) {
+      const endDate = new Date(rule.endDate);
+      end = ` until ${endDate.toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+        year: endDate.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
+      })}`;
+    }
     else if (rule.endKind === "AFTER_COUNT" && rule.endCount) end = `, ${rule.endCount} left`;
     return base + recurrenceDetail(rule, anchor) + end;
   }
@@ -1716,7 +1725,9 @@
       if (items.length > 8) listEl.appendChild(node("div", "badge", `+${items.length - 8} more items`));
       if (items.length > 0) content.appendChild(listEl);
     } else if ((note.body || "").trim()) {
-      content.appendChild(node("div", "note-body-snippet", MD.plainSnippet(note.body, 320)));
+      const snippet = node("div", "note-body-snippet");
+      snippet.innerHTML = MD.cardSnippet(note.body, 320);
+      content.appendChild(snippet);
     } else {
       // Like the phone: a dim "Empty note" in the body's place, so the chips never sit right under the title.
       content.appendChild(node("div", "note-body-snippet card-empty", "Empty note"));
@@ -4727,7 +4738,7 @@
 
   function insertDateChip(iso) {
     const [year, month, day] = iso.split("-").map(Number);
-    const label = new Date(year, month - 1, day).toLocaleDateString(undefined, { dateStyle: "short" });
+    const label = new Date(year, month - 1, day).toLocaleDateString(undefined, { year: "numeric", month: "numeric", day: "numeric" });
     writeFormatted(MDFormat.apply("date", editorTextState(), { iso, label }));
   }
 

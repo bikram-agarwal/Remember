@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
+
+    <TextView
+        android:id="@+id/notification_checklist_title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingBottom="2dp"
+        android:textAppearance="@style/TextAppearance.Compat.Notification.Title" />
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_0"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_0"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_0"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_0"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_1"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_1"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_1"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_1"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_2"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_2"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_2"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_2"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_3"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_3"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_3"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_3"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_4"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_4"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_4"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_4"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/notification_checklist_row_5"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingTop="1dp"
+        android:paddingBottom="1dp"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/notification_checklist_indent_5"
+            android:layout_width="18dp"
+            android:layout_height="1dp"
+            android:contentDescription="@null"
+            android:visibility="gone" />
+
+        <ImageView
+            android:id="@+id/notification_checklist_checkbox_5"
+            android:layout_width="30dp"
+            android:layout_height="30dp"
+            android:contentDescription="@string/reminder_notification_check_item_cd"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_widget_checkbox_unchecked"
+            android:tint="@color/notification_checklist_checkbox_tint" />
+
+        <TextView
+            android:id="@+id/notification_checklist_text_5"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:textAppearance="@style/TextAppearance.Compat.Notification" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/notification_checklist_footer"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingTop="4dp"
+        android:textAppearance="@style/TextAppearance.Compat.Notification.Info"
+        android:visibility="gone" />
+</LinearLayout>

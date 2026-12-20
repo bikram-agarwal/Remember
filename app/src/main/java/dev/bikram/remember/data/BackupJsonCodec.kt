@@ -29,6 +29,7 @@ internal fun encodeNoteForBackup(n: NoteWithItems): JSONObject {
         note.pictureUri?.let { put("pictureUri", it) }
         note.pictureHeroFraming?.let { put("pictureHeroFraming", it) }
         put("locked", note.locked)
+        put("uncheckAllOnDone", note.uncheckAllOnDone)
         note.iconKey?.let { put("iconKey", it) }
         put(
             "actions",
@@ -130,6 +131,7 @@ internal fun decodeNoteEntity(o: JSONObject): NoteEntity {
         pictureUri = o.optStringOrNull("pictureUri"),
         pictureHeroFraming = o.optStringOrNull("pictureHeroFraming"),
         locked = o.optBoolean("locked", false),
+        uncheckAllOnDone = o.optBoolean("uncheckAllOnDone", false),
         iconKey = o.optStringOrNull("iconKey"),
         actions = o.optJSONArray("actions")?.let { decodeActions(it) } ?: emptyList(),
         tags = o.optJSONArray("tags")?.let { decodeStringArray(it) } ?: emptyList(),
