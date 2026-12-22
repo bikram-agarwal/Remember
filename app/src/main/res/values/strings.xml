@@ -285,10 +285,16 @@
     <string name="cd_switch_to_live_preview">Switch to live preview</string>
     <string name="cd_switch_to_markdown_code">Switch to markdown code</string>
     <string name="cd_note_more_options">More options</string>
+    <string name="note_menu_find">Find</string>
     <string name="note_menu_import_markdown">Import MD</string>
     <string name="note_menu_export_markdown">Export MD</string>
     <string name="note_menu_convert_to_checklist">Convert to checklist</string>
     <string name="note_menu_convert_to_note">Convert to note</string>
+    <string name="editor_find_note_placeholder">Find in note</string>
+    <string name="editor_find_list_placeholder">Find in list</string>
+    <string name="editor_find_previous_cd">Previous match</string>
+    <string name="editor_find_next_cd">Next match</string>
+    <string name="editor_find_close_cd">Close find</string>
     <string name="cd_reorder_drag_handle">Reorder</string>
     <string name="cd_checklist_expand_children">Expand sub-items</string>
     <string name="cd_checklist_collapse_children">Collapse sub-items</string>

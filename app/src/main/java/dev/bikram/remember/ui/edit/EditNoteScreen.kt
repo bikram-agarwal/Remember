@@ -21,6 +21,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -74,6 +75,7 @@ fun EditNoteRoute(
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onPersistedNoteIdChanged: (Long) -> Unit = {},
     onConvertedToList: (Long) -> Unit = {},
     onBack: () -> Unit,
@@ -117,6 +119,7 @@ fun EditNoteRoute(
                 showNavigateBack = showNavigateBack,
                 allowInitialTitleFocus = allowInitialTitleFocus,
                 interceptBack = interceptBack,
+                initialSearchQuery = initialSearchQuery,
                 onConvertedToList = onConvertedToList,
                 onBack = handleBack,
                 onNavigateUp = handleNavigateUp,
@@ -146,6 +149,7 @@ fun EditNoteScreen(
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onConvertedToList: (Long) -> Unit = {},
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
@@ -379,6 +383,7 @@ fun EditNoteScreen(
 
     val launchAttachmentPicker = rememberAttachmentPicker(onAdd = vm::addAttachment)
     val hasPersistedEditorRow = existing || persistedForToolbar
+    val title by vm.title.collectAsStateWithLifecycle()
     val body by vm.body.collectAsStateWithLifecycle()
     val pictureUri by vm.pictureUri.collectAsStateWithLifecycle()
     val pictureRevision by vm.pictureRevision.collectAsStateWithLifecycle()
@@ -462,6 +467,117 @@ fun EditNoteScreen(
         editorActions.saveAndShowToast()
     }
 
+    val highlightColors = rememberSearchHighlightColors()
+    val trimmedInitialQuery = remember(initialSearchQuery) { initialSearchQuery?.trim().orEmpty() }
+    var findBarMode by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(FindBarMode.NONE) }
+    var findQuery by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf("") }
+    var findActiveMatchIndex by remember(editorNoteKey, trimmedInitialQuery) { mutableIntStateOf(0) }
+    var initialGlobalSearchDismissed by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(false) }
+    val findFallbackToWordTokens = findBarMode == FindBarMode.GLOBAL_SEARCH
+    val isEditBodyRendered = (isEditMode && !readOnly) || (!hasPersistedEditorRow && markdownEditorState.markdown.isEmpty())
+    val effectiveBodyMarkdown =
+        if (isEditBodyRendered) {
+            markdownEditorState.markdown
+        } else {
+            markdownEditorState.markdown.ifEmpty { body }
+        }
+    val searchableBodySegments =
+        remember(effectiveBodyMarkdown, isEditBodyRendered, markdownDisplayMode) {
+            if (isEditBodyRendered && markdownDisplayMode == MarkdownEditorDisplayMode.MarkdownCode) {
+                listOf(VisibleMarkdownSegment(0, effectiveBodyMarkdown))
+            } else if (isEditBodyRendered) {
+                val visibleText = extractVisibleMarkdownSegments(effectiveBodyMarkdown).joinToString("\n") { it.text }
+                listOf(VisibleMarkdownSegment(0, visibleText))
+            } else {
+                extractVisibleMarkdownSegments(effectiveBodyMarkdown)
+            }
+        }
+    LaunchedEffect(isEditMode) {
+        if (isEditMode && findBarMode == FindBarMode.GLOBAL_SEARCH) {
+            initialGlobalSearchDismissed = true
+            findBarMode = FindBarMode.NONE
+            findQuery = ""
+            findActiveMatchIndex = 0
+        }
+    }
+    LaunchedEffect(editorNoteKey, trimmedInitialQuery, title, searchableBodySegments, isEditMode) {
+        if (trimmedInitialQuery.isNotEmpty() && findBarMode == FindBarMode.NONE && !initialGlobalSearchDismissed && !isEditMode) {
+            val initialResult =
+                findMatchesInNote(
+                    title = title,
+                    bodySegments = searchableBodySegments,
+                    query = trimmedInitialQuery,
+                    fallbackToWordTokens = true,
+                )
+            if (initialResult.matches.isNotEmpty()) {
+                findQuery = trimmedInitialQuery
+                findBarMode = FindBarMode.GLOBAL_SEARCH
+                findActiveMatchIndex = 0
+            }
+        }
+    }
+    val findResult =
+        remember(findBarMode, findQuery, findFallbackToWordTokens, title, searchableBodySegments) {
+            if (findBarMode == FindBarMode.NONE || findQuery.isBlank()) {
+                FindMatchResult(emptyList(), usedWordTokenFallback = false)
+            } else {
+                findMatchesInNote(
+                    title = title,
+                    bodySegments = searchableBodySegments,
+                    query = findQuery,
+                    fallbackToWordTokens = findFallbackToWordTokens,
+                )
+            }
+        }
+    val findMatches = findResult.matches
+    val clampedFindActiveIndex =
+        if (findMatches.isEmpty()) 0 else findActiveMatchIndex.coerceIn(0, findMatches.lastIndex)
+    val activeFindMatch = findMatches.getOrNull(clampedFindActiveIndex)
+    val activeSearchHighlight =
+        if (findBarMode != FindBarMode.NONE && findQuery.isNotBlank()) {
+            TextSearchHighlight(
+                query = findQuery,
+                fallbackToWordTokens = findResult.usedWordTokenFallback,
+                activeMatch = activeFindMatch,
+                colors = highlightColors,
+            )
+        } else {
+            null
+        }
+    LaunchedEffect(activeFindMatch) {
+        if (activeFindMatch?.target == FindMatchTarget.Title) {
+            contentScrollState.animateScrollTo(0)
+        }
+    }
+    val findUiState =
+        if (findBarMode != FindBarMode.NONE) {
+            EditorFindBarUiState(
+                mode = findBarMode,
+                query = findQuery,
+                activeMatchIndex = clampedFindActiveIndex,
+                totalMatches = findMatches.size,
+                highlight = activeSearchHighlight,
+                onQueryChange = { updated ->
+                    findQuery = updated
+                    findActiveMatchIndex = 0
+                },
+                onPrevious = {
+                    findActiveMatchIndex = previousMatchIndex(clampedFindActiveIndex, findMatches.size)
+                },
+                onNext = {
+                    findActiveMatchIndex = nextMatchIndex(clampedFindActiveIndex, findMatches.size)
+                },
+                onClose = {
+                    initialGlobalSearchDismissed = true
+                    findBarMode = FindBarMode.NONE
+                    findQuery = ""
+                    findActiveMatchIndex = 0
+                },
+            )
+        } else {
+            null
+        }
+
     val adaptiveNoteThemes = LocalAdaptiveNoteThemes.current
     val imageDerivedColors =
         rememberImageDerivedColors(
@@ -480,7 +596,6 @@ fun EditNoteScreen(
                         .nestedScroll(barVisibilityNestedScroll),
                 containerColor = Color.Transparent,
                 topBar = {
-                    val title by vm.title.collectAsStateWithLifecycle()
                     val iconKey by vm.iconKey.collectAsStateWithLifecycle()
                     EditorTitleTopBar(
                         contentKind = NoteKind.NOTE,
@@ -520,6 +635,7 @@ fun EditNoteScreen(
                                     MarkdownEditorDisplayMode.MarkdownCode
                                 }
                         },
+                        findUiState = findUiState,
                         overflowActions = {
                             val canConvertToChecklist =
                                 !readOnly &&
@@ -540,6 +656,10 @@ fun EditNoteScreen(
                                     exportMarkdownLauncher.launch(
                                         buildMarkdownExportFileName(title, untitledName),
                                     )
+                                },
+                                onFind = {
+                                    findBarMode = FindBarMode.IN_NOTE
+                                    findActiveMatchIndex = 0
                                 },
                                 convertActionLabel =
                                     if (canConvertToChecklist) {
@@ -658,6 +778,7 @@ fun EditNoteScreen(
                     bodyPlaceholder = bodyPlaceholder,
                     isEditMode = isEditMode,
                     markdownDisplayMode = markdownDisplayMode,
+                    searchHighlight = activeSearchHighlight,
                     existing = hasPersistedEditorRow,
                     autoFocusBodyOnEdit = hasPersistedEditorRow && !suppressBodyAutoFocusOnEdit,
                     shelfState = shelfState,

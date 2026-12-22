@@ -71,6 +71,18 @@ import kotlin.math.roundToInt
 
 private const val EDITOR_TITLE_MAX_LINES = 2
 
+internal data class EditorFindBarUiState(
+    val mode: FindBarMode,
+    val query: String,
+    val activeMatchIndex: Int,
+    val totalMatches: Int,
+    val highlight: TextSearchHighlight?,
+    val onQueryChange: (String) -> Unit,
+    val onPrevious: () -> Unit,
+    val onNext: () -> Unit,
+    val onClose: () -> Unit,
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditorTitleTopBar(
@@ -97,6 +109,7 @@ internal fun EditorTitleTopBar(
     titleCollapseProgress: Float = 0f,
     markdownDisplayMode: MarkdownEditorDisplayMode? = null,
     onToggleMarkdownDisplayMode: (() -> Unit)? = null,
+    findUiState: EditorFindBarUiState? = null,
     overflowActions: (@Composable () -> Unit)? = null,
 ) {
     val titleFocusRequester = remember { FocusRequester() }
@@ -162,87 +175,110 @@ internal fun EditorTitleTopBar(
                     },
             )
         Column {
-            TopAppBar(
-                colors = transparentLargeTopAppBarColors(),
-                title = {
-                    Text(
-                        text = collapsedTitle,
-                        style = collapsedTitleStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .graphicsLayer { alpha = clampedTitleCollapseProgress },
-                    )
-                },
-                navigationIcon = {
-                    if (showNavigateBack) {
-                        RememberIconButton(
-                            onClick = onBack,
-                            modifier = Modifier.size(rememberResponsiveActionButtonSize()),
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = "arrow_back",
-                                autoMirror = true,
-                                size = 24.dp,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                weight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                },
-                actions = {
-                    val mode = markdownDisplayMode
-                    if (isEditMode && !readOnly && mode != null && onToggleMarkdownDisplayMode != null) {
-                        val toggleCd =
-                            stringResource(
-                                if (mode == MarkdownEditorDisplayMode.MarkdownCode) {
-                                    R.string.cd_switch_to_live_preview
-                                } else {
-                                    R.string.cd_switch_to_markdown_code
-                                },
-                            )
-                        RememberIconButton(
-                            onClick = onToggleMarkdownDisplayMode,
+            if (findUiState != null && findUiState.mode == FindBarMode.IN_NOTE) {
+                EditorFindBar(
+                    contentKind = contentKind,
+                    query = findUiState.query,
+                    activeMatchIndex = findUiState.activeMatchIndex,
+                    totalMatches = findUiState.totalMatches,
+                    onQueryChange = findUiState.onQueryChange,
+                    onPrevious = findUiState.onPrevious,
+                    onNext = findUiState.onNext,
+                    onClose = findUiState.onClose,
+                )
+            } else {
+                TopAppBar(
+                    colors = transparentLargeTopAppBarColors(),
+                    title = {
+                        Text(
+                            text = collapsedTitle,
+                            style = collapsedTitleStyle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                             modifier =
                                 Modifier
-                                    .size(rememberResponsiveActionButtonSize())
-                                    .semantics { contentDescription = toggleCd },
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name =
-                                    if (mode == MarkdownEditorDisplayMode.MarkdownCode) {
-                                        "visibility"
-                                    } else {
-                                        "code"
-                                    },
-                                size = 24.dp,
-                                tint = MaterialTheme.colorScheme.primary,
-                                weight = FontWeight.Medium,
-                            )
+                                    .fillMaxWidth()
+                                    .graphicsLayer { alpha = clampedTitleCollapseProgress },
+                        )
+                    },
+                    navigationIcon = {
+                        if (showNavigateBack) {
+                            RememberIconButton(
+                                onClick = onBack,
+                                modifier = Modifier.size(rememberResponsiveActionButtonSize()),
+                            ) {
+                                RememberMaterialRoundedSymbol(
+                                    name = "arrow_back",
+                                    autoMirror = true,
+                                    size = 24.dp,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    weight = FontWeight.Medium,
+                                )
+                            }
                         }
-                    }
-                    if ((isEditMode || hasUnsavedChanges) && !readOnly) {
-                        val saveCd = stringResource(R.string.edit_save_cd)
-                        RememberIconButton(
-                            onClick = onSave,
-                            modifier =
-                                Modifier
-                                    .size(rememberResponsiveActionButtonSize())
-                                    .semantics { contentDescription = saveCd },
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 24.dp,
-                                tint = MaterialTheme.colorScheme.primary,
-                                weight = FontWeight.Medium,
+                    },
+                    actions = {
+                        if (findUiState != null && findUiState.mode == FindBarMode.GLOBAL_SEARCH) {
+                            EditorGlobalSearchMatchControls(
+                                activeMatchIndex = findUiState.activeMatchIndex,
+                                totalMatches = findUiState.totalMatches,
+                                onPrevious = findUiState.onPrevious,
+                                onNext = findUiState.onNext,
+                                onClose = findUiState.onClose,
                             )
+                        } else {
+                            val mode = markdownDisplayMode
+                            if (isEditMode && !readOnly && mode != null && onToggleMarkdownDisplayMode != null) {
+                                val toggleCd =
+                                    stringResource(
+                                        if (mode == MarkdownEditorDisplayMode.MarkdownCode) {
+                                            R.string.cd_switch_to_live_preview
+                                        } else {
+                                            R.string.cd_switch_to_markdown_code
+                                        },
+                                    )
+                                RememberIconButton(
+                                    onClick = onToggleMarkdownDisplayMode,
+                                    modifier =
+                                        Modifier
+                                            .size(rememberResponsiveActionButtonSize())
+                                            .semantics { contentDescription = toggleCd },
+                                ) {
+                                    RememberMaterialRoundedSymbol(
+                                        name =
+                                            if (mode == MarkdownEditorDisplayMode.MarkdownCode) {
+                                                "visibility"
+                                            } else {
+                                                "code"
+                                            },
+                                        size = 24.dp,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        weight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            if ((isEditMode || hasUnsavedChanges) && !readOnly) {
+                                val saveCd = stringResource(R.string.edit_save_cd)
+                                RememberIconButton(
+                                    onClick = onSave,
+                                    modifier =
+                                        Modifier
+                                            .size(rememberResponsiveActionButtonSize())
+                                            .semantics { contentDescription = saveCd },
+                                ) {
+                                    RememberMaterialRoundedSymbol(
+                                        name = "check",
+                                        size = 24.dp,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        weight = FontWeight.Medium,
+                                    )
+                                }
+                            }
+                            overflowActions?.invoke()
                         }
-                    }
-                    overflowActions?.invoke()
-                },
-            )
+                    },
+                )
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier =
@@ -329,10 +365,22 @@ internal fun EditorTitleTopBar(
                                 }
                             }
                         }
+                    val titleSearchTransformation = remember { SearchHighlightOutputTransformation() }
+                    val titleHighlight = findUiState?.highlight
+                    titleSearchTransformation.query = titleHighlight?.query.orEmpty()
+                    titleSearchTransformation.fallbackToWordTokens = titleHighlight?.fallbackToWordTokens == true
+                    titleSearchTransformation.activeRange =
+                        titleHighlight
+                            ?.activeMatch
+                            ?.takeIf { it.target == FindMatchTarget.Title }
+                            ?.range
+                    titleSearchTransformation.colors = titleHighlight?.colors
+
                     if (titleEditable) {
                         BasicTextField(
                             state = titleTextFieldState,
                             inputTransformation = titleInputTransformation,
+                            outputTransformation = titleSearchTransformation,
                             textStyle = titleStyle,
                             enabled = !readOnly,
                             keyboardOptions =
@@ -377,32 +425,70 @@ internal fun EditorTitleTopBar(
                                 titleStyle
                             }
                         var titleLayout by remember(displayTitle) { mutableStateOf<TextLayoutResult?>(null) }
+                        val highlightedTitle =
+                            if (title.isNotEmpty() && titleHighlight != null && titleHighlight.query.isNotBlank()) {
+                                title.withSearchHighlights(
+                                    query = titleHighlight.query,
+                                    fallbackToWordTokens = titleHighlight.fallbackToWordTokens,
+                                    activeRange =
+                                        titleHighlight.activeMatch
+                                            ?.takeIf { it.target == FindMatchTarget.Title }
+                                            ?.range,
+                                    colors = titleHighlight.colors,
+                                )
+                            } else {
+                                null
+                            }
                         SelectionContainer {
-                            Text(
-                                text = displayTitle,
-                                style = displayTitleStyle,
-                                maxLines = EDITOR_TITLE_MAX_LINES,
-                                overflow = TextOverflow.Ellipsis,
-                                onTextLayout = { titleLayout = it },
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .pointerInput(readOnly, titleLayout) {
-                                            if (!readOnly) {
-                                                detectTapGestures { tapOffset ->
-                                                    val offset =
-                                                        if (title.isEmpty()) {
-                                                            0
-                                                        } else {
+                            if (highlightedTitle != null) {
+                                Text(
+                                    text = highlightedTitle,
+                                    style = displayTitleStyle,
+                                    maxLines = EDITOR_TITLE_MAX_LINES,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { titleLayout = it },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .pointerInput(readOnly, titleLayout) {
+                                                if (!readOnly) {
+                                                    detectTapGestures { tapOffset ->
+                                                        val offset =
                                                             titleLayout
                                                                 ?.getOffsetForPosition(tapOffset)
                                                                 ?: title.length
-                                                        }
-                                                    onTitleTappedInViewMode(offset)
+                                                        onTitleTappedInViewMode(offset)
+                                                    }
                                                 }
-                                            }
-                                        },
-                            )
+                                            },
+                                )
+                            } else {
+                                Text(
+                                    text = displayTitle,
+                                    style = displayTitleStyle,
+                                    maxLines = EDITOR_TITLE_MAX_LINES,
+                                    overflow = TextOverflow.Ellipsis,
+                                    onTextLayout = { titleLayout = it },
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .pointerInput(readOnly, titleLayout) {
+                                                if (!readOnly) {
+                                                    detectTapGestures { tapOffset ->
+                                                        val offset =
+                                                            if (title.isEmpty()) {
+                                                                0
+                                                            } else {
+                                                                titleLayout
+                                                                    ?.getOffsetForPosition(tapOffset)
+                                                                    ?: title.length
+                                                            }
+                                                        onTitleTappedInViewMode(offset)
+                                                    }
+                                                }
+                                            },
+                                )
+                            }
                         }
                     }
                 }
@@ -525,12 +611,13 @@ internal fun EditorMarkdownOverflowMenu(
     canExportMarkdown: Boolean,
     onImportMarkdown: () -> Unit,
     onExportMarkdown: () -> Unit,
+    onFind: (() -> Unit)? = null,
     convertActionLabel: String? = null,
     convertActionIconName: String = "checklist",
     onConvert: (() -> Unit)? = null,
 ) {
     val canConvert = convertActionLabel != null && onConvert != null
-    if (!canImportMarkdown && !canExportMarkdown && !canConvert) return
+    if (!canImportMarkdown && !canExportMarkdown && !canConvert && onFind == null) return
     var expanded by remember { mutableStateOf(false) }
     val moreOptionsCd = stringResource(R.string.cd_note_more_options)
     Box {
@@ -555,6 +642,22 @@ internal fun EditorMarkdownOverflowMenu(
             containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             shape = MaterialTheme.shapes.large,
         ) {
+            if (onFind != null) {
+                RememberDropdownMenuItem(
+                    text = { Text(stringResource(R.string.note_menu_find)) },
+                    leadingIcon = {
+                        RememberMaterialRoundedSymbol(
+                            name = "search",
+                            size = 20.dp,
+                            weight = FontWeight.Medium,
+                        )
+                    },
+                    onClick = {
+                        expanded = false
+                        onFind()
+                    },
+                )
+            }
             if (canImportMarkdown) {
                 RememberDropdownMenuItem(
                     text = { Text(stringResource(R.string.note_menu_import_markdown)) },
