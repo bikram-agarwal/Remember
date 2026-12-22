@@ -119,6 +119,7 @@ object Routes {
     const val ARG_TYPE = "type"
     const val ARG_PREFILL = "prefill"
     const val ARG_FORCE_EDIT = "forceEdit"
+    const val ARG_SEARCH_QUERY = "searchQuery"
     const val ARG_FOCUS_SECTION = "focusSection"
     const val TYPE_NOTE = "note"
     const val TYPE_LIST = "checklist"
@@ -134,6 +135,7 @@ object Routes {
         type: NoteKind? = null,
         prefill: String = "",
         forceEdit: Boolean = false,
+        searchQuery: String? = null,
     ): String {
         val t =
             type?.let { kind ->
@@ -145,29 +147,34 @@ object Routes {
             } ?: ""
         val p = if (prefill.isNotEmpty()) "&$ARG_PREFILL=${Uri.encode(prefill)}" else ""
         val f = if (forceEdit) "&$ARG_FORCE_EDIT=true" else ""
-        return "$EDIT_CONTENT?${ARG_ID}=${id ?: -1L}$t$p$f"
+        val q = searchQuery?.trim()?.takeIf { it.isNotEmpty() }?.let { "&$ARG_SEARCH_QUERY=${Uri.encode(it)}" } ?: ""
+        return "$EDIT_CONTENT?${ARG_ID}=${id ?: -1L}$t$p$f$q"
     }
 
     fun editNote(
         id: Long?,
         prefill: String = "",
         forceEdit: Boolean = false,
+        searchQuery: String? = null,
     ): String =
         editContent(
             id = id,
             type = NoteKind.NOTE,
             prefill = prefill,
             forceEdit = forceEdit,
+            searchQuery = searchQuery,
         )
 
     fun editList(
         id: Long?,
         forceEdit: Boolean = false,
+        searchQuery: String? = null,
     ): String =
         editContent(
             id = id,
             type = NoteKind.LIST,
             forceEdit = forceEdit,
+            searchQuery = searchQuery,
         )
 
     fun noteKindFor(type: String?): NoteKind? =
@@ -722,8 +729,8 @@ fun RememberNavGraph(
                                 closeRevealRequest = closeNotesRevealRequest.value,
                                 onOpenIntro = { navController.navigate(Routes.ONBOARDING_TITLE) },
                                 onImportGoogleTasks = { navController.navigate(Routes.GOOGLE_TASKS_IMPORT) },
-                                onOpenNoteInSinglePane = { note, forceEdit ->
-                                    navController.openEditRouteFor(note, forceEdit)
+                                onOpenNoteInSinglePane = { note, forceEdit, searchQuery ->
+                                    navController.openEditRouteFor(note, forceEdit, searchQuery = searchQuery)
                                 },
                                 onCreateNoteInSinglePane = { navController.navigate(Routes.editNote(null)) },
                                 onCreateListInSinglePane = { navController.navigate(Routes.editList(null)) },
@@ -734,7 +741,9 @@ fun RememberNavGraph(
                             HomeRoute(
                                 interactionPrefs = interactionPrefs,
                                 closeRevealRequest = closeNotesRevealRequest.value,
-                                onOpenNote = { note, forceEdit -> navController.openEditRouteFor(note, forceEdit) },
+                                onOpenNote = { note, forceEdit, searchQuery ->
+                                    navController.openEditRouteFor(note, forceEdit, searchQuery = searchQuery)
+                                },
                                 onCreateNote = { navController.navigate(Routes.editNote(null)) },
                                 onCreateList = { navController.navigate(Routes.editList(null)) },
                             )
@@ -820,7 +829,7 @@ fun RememberNavGraph(
                 }
 
                 composable(
-                    route = "${Routes.EDIT_CONTENT}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_TYPE}={${Routes.ARG_TYPE}}&${Routes.ARG_PREFILL}={${Routes.ARG_PREFILL}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}",
+                    route = "${Routes.EDIT_CONTENT}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_TYPE}={${Routes.ARG_TYPE}}&${Routes.ARG_PREFILL}={${Routes.ARG_PREFILL}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}&${Routes.ARG_SEARCH_QUERY}={${Routes.ARG_SEARCH_QUERY}}",
                     arguments =
                         listOf(
                             navArgument(Routes.ARG_ID) {
@@ -839,11 +848,19 @@ fun RememberNavGraph(
                                 type = NavType.BoolType
                                 defaultValue = false
                             },
+                            navArgument(Routes.ARG_SEARCH_QUERY) {
+                                type = NavType.StringType
+                                defaultValue = ""
+                            },
                         ),
                 ) { entry ->
                     val id = entry.arguments?.getLong(Routes.ARG_ID) ?: -1L
                     val requestedType = entry.arguments?.getString(Routes.ARG_TYPE).orEmpty()
                     val forceEdit = entry.arguments?.getBoolean(Routes.ARG_FORCE_EDIT) ?: false
+                    val initialSearchQuery =
+                        entry.arguments
+                            ?.getString(Routes.ARG_SEARCH_QUERY)
+                            ?.takeIf { it.isNotBlank() }
                     var resolvedKind by remember(id, requestedType) {
                         mutableStateOf(
                             Routes.noteKindFor(requestedType)
@@ -872,6 +889,7 @@ fun RememberNavGraph(
                                     appScope = appScope,
                                     noteId = id.takeIf { it > 0 },
                                     forceEdit = forceEdit,
+                                    initialSearchQuery = initialSearchQuery,
                                     onConvertedToNote = { resolvedKind = NoteKind.NOTE },
                                     onBack = leaveEditor,
                                     onNavigateUp = leaveEditor,
@@ -881,6 +899,7 @@ fun RememberNavGraph(
                                     appScope = appScope,
                                     noteId = id.takeIf { it > 0 },
                                     forceEdit = forceEdit,
+                                    initialSearchQuery = initialSearchQuery,
                                     onConvertedToList = { resolvedKind = NoteKind.LIST },
                                     onBack = leaveEditor,
                                     onNavigateUp = leaveEditor,
@@ -1171,6 +1190,7 @@ private fun NavController.openEditRouteFor(
     note: NoteWithItems,
     forceEdit: Boolean = false,
     externalLaunch: Boolean = false,
+    searchQuery: String? = null,
 ) {
     if (externalLaunch) {
         navigate(Routes.NOTES) {
@@ -1182,8 +1202,8 @@ private fun NavController.openEditRouteFor(
     }
     val route =
         when (note.note.kind) {
-            NoteKind.NOTE -> Routes.editNote(note.note.id, forceEdit = forceEdit)
-            NoteKind.LIST -> Routes.editList(note.note.id, forceEdit = forceEdit)
+            NoteKind.NOTE -> Routes.editNote(note.note.id, forceEdit = forceEdit, searchQuery = searchQuery)
+            NoteKind.LIST -> Routes.editList(note.note.id, forceEdit = forceEdit, searchQuery = searchQuery)
         }
     navigate(route) {
         launchSingleTop = true
