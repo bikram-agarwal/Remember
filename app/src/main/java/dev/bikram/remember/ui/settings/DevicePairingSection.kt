@@ -60,6 +60,7 @@ import dev.bikram.remember.data.LockPrefs
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -817,6 +818,7 @@ private fun DevicePairingPortDialog(
     val valid = parsed != null && parsed in MIN_WEB_COMPANION_PORT..MAX_WEB_COMPANION_PORT
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberDialogProperties(),
         title = { Text(text = stringResource(R.string.device_pairing_port_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

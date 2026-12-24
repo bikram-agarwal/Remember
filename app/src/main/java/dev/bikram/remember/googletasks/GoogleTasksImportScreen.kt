@@ -118,6 +118,7 @@ import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.LocalReducedMotion
@@ -606,6 +607,7 @@ private fun ImportExitConfirmationDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberDialogProperties(),
         title = {
             Text(stringResource(R.string.import_cancel_confirm_title))
         },
@@ -2265,6 +2267,7 @@ private fun SourceSwitchConfirmation(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberDialogProperties(),
         title = {
             Text(
                 if (

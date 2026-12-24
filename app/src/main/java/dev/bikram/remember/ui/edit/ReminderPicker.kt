@@ -135,7 +135,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -169,6 +168,7 @@ import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.components.RememberUnsavedChangesDialog
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.settings.SettingsInfoDropdown
@@ -1456,7 +1456,7 @@ internal fun CalendarPickerDialog(
     Dialog(
         onDismissRequest = onDismiss,
         properties =
-            DialogProperties(
+            rememberDialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
             ),
@@ -1725,6 +1725,7 @@ internal fun ReminderTimePickerDialog(
             )
         VibrantTimePickerDialog(
             onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(usePlatformDefaultWidth = false),
             confirmButton = {
                 CompositionLocalProvider(LocalDensity provides baseDensity) {
                     RememberButton(

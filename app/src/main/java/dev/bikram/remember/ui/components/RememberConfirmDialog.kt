@@ -30,6 +30,7 @@ fun RememberConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
+        properties = rememberDialogProperties(),
         title = { Text(title) },
         text = text?.let { body -> { Text(body) } },
         confirmButton = {
