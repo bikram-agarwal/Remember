@@ -48,6 +48,11 @@ internal class MarkdownOutputTransformation(
     // receives a new OutputTransformation instance, which makes autocorrect keyboards drop the
     // word being composed. Compose re-runs transformOutput when this state changes instead.
     var settledSource by mutableStateOf(initialSettledSource)
+    var searchQuery by mutableStateOf("")
+    var searchFallbackToWordTokens by mutableStateOf(false)
+    var searchActiveRange by mutableStateOf<TextMatchRange?>(null)
+    var searchActiveOccurrenceIndex by mutableStateOf(-1)
+    var searchColors by mutableStateOf<SearchHighlightColors?>(null)
     private var lastSource: String? = null
     private var lastHighlighted: Boolean? = null
     private var lastPreview: MarkdownPreview? = null
@@ -56,6 +61,15 @@ internal class MarkdownOutputTransformation(
         val preview = preview(toString())
         preview.edits.forEach { edit -> replace(edit.start, edit.end, edit.text) }
         preview.text.spanStyles.forEach { span -> addStyle(span.item, span.start, span.end) }
+        searchColors?.let { colors ->
+            applySearchHighlights(
+                query = searchQuery,
+                fallbackToWordTokens = searchFallbackToWordTokens,
+                activeRange = searchActiveRange,
+                colors = colors,
+                activeOccurrenceIndex = searchActiveOccurrenceIndex,
+            )
+        }
     }
 
     fun preview(source: String): MarkdownPreview {

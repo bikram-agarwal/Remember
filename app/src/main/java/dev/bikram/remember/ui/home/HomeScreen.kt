@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -181,7 +182,7 @@ private fun PendingNewNoteCard(
 fun HomeRoute(
     interactionPrefs: InteractionPrefs,
     closeRevealRequest: Int,
-    onOpenNote: (NoteWithItems, Boolean) -> Unit,
+    onOpenNote: (NoteWithItems, Boolean, String?) -> Unit,
     onCreateNote: () -> Unit,
     onCreateList: () -> Unit,
     activeNoteId: Long? = null,
@@ -206,7 +207,13 @@ fun HomeRoute(
     LaunchedEffect(vm, onOpenNote, snackbarHostState, context, undoLabel) {
         vm.events.collect { event ->
             when (event) {
-                is HomeEvent.OpenNote -> onOpenNote(event.note, event.forceEdit)
+                is HomeEvent.OpenNote -> {
+                    val activeQuery =
+                        vm.state.value.filter.text
+                            .trim()
+                            .takeIf { it.isNotEmpty() }
+                    onOpenNote(event.note, event.forceEdit, activeQuery)
+                }
                 is HomeEvent.BulkActionPerformed -> {
                     launch {
                         // Do not block collection of OpenNote events while the snackbar is visible.
@@ -393,6 +400,17 @@ fun HomeScreen(
     androidx.activity.compose.BackHandler(enabled = state.inSelectionMode) {
         onClearSelection()
     }
+    HomeSearchBackHandler(
+        enabled = !state.inSelectionMode && (searchOpen || state.filter.text.isNotBlank()),
+        onClearSearch = {
+            focusManager.clearFocus(force = true)
+            keyboardController?.hide()
+            if (state.filter.text.isNotEmpty()) {
+                onQueryChange("")
+            }
+            searchOpen = false
+        },
+    )
     LaunchedEffect(state.inSelectionMode) {
         if (state.inSelectionMode) {
             revealedNoteCardId = null
@@ -1566,4 +1584,16 @@ private fun StickyDeleteTagSnackbar(
             )
         }
     }
+}
+
+@Composable
+private fun HomeSearchBackHandler(
+    enabled: Boolean,
+    onClearSearch: () -> Unit,
+) {
+    val isImeVisible = if (enabled) WindowInsets.ime.getBottom(LocalDensity.current) > 0 else false
+    androidx.activity.compose.BackHandler(
+        enabled = enabled && !isImeVisible,
+        onBack = onClearSearch,
+    )
 }

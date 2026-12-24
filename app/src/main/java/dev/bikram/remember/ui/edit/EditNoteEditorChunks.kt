@@ -362,6 +362,7 @@ internal fun EditNoteMarkdownEditorSection(
     autoFocusBodyOnEdit: Boolean,
     scrollState: ScrollState,
     displayMode: MarkdownEditorDisplayMode,
+    searchHighlight: TextSearchHighlight? = null,
     assignedTags: List<String>,
     knownTags: List<String>,
     onMarkdownChanged: (String) -> Unit,
@@ -402,6 +403,7 @@ internal fun EditNoteMarkdownEditorSection(
                     .heightIn(min = 140.dp),
             scrollState = scrollState,
             displayMode = displayMode,
+            searchHighlight = searchHighlight,
             assignedTags = assignedTags,
             knownTags = knownTags,
             onAddTag = onAddTag,
@@ -443,6 +445,7 @@ internal fun EditNoteMarkdownEditorSection(
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = 140.dp),
+            searchHighlight = searchHighlight,
             onChecklistToggle = { lineIndex, checked ->
                 val updatedMarkdown = markdownEditorState.markdown.withChecklistLineToggled(lineIndex, checked)
                 markdownEditorState.replaceMarkdown(updatedMarkdown)
@@ -698,6 +701,7 @@ internal fun EditNoteScrollableContent(
     bodyPlaceholder: String,
     isEditMode: Boolean,
     markdownDisplayMode: MarkdownEditorDisplayMode,
+    searchHighlight: TextSearchHighlight? = null,
     existing: Boolean,
     autoFocusBodyOnEdit: Boolean,
     shelfState: NoteShelfState,
@@ -727,7 +731,9 @@ internal fun EditNoteScrollableContent(
         scrollState = scrollState,
         scrollEnabled = scrollEnabled,
         shelfState = shelfState,
-        bottomPadding = editorBottomPaddingWithFloor(padding) + if (isEditMode && !readOnly) imeBottomPadding else 0.dp,
+        bottomPadding =
+            editorBottomPaddingWithFloor(padding) +
+                if ((isEditMode && !readOnly) || searchHighlight != null) imeBottomPadding else 0.dp,
         heroContent = {
             PictureHeroSection(
                 vm = vm,
@@ -745,6 +751,7 @@ internal fun EditNoteScrollableContent(
                 autoFocusBodyOnEdit = autoFocusBodyOnEdit,
                 scrollState = scrollState,
                 displayMode = markdownDisplayMode,
+                searchHighlight = searchHighlight,
                 assignedTags = assignedTags,
                 knownTags = knownTags,
                 onMarkdownChanged = vm::setBody,
