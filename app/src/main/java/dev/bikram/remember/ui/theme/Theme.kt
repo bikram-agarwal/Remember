@@ -12,8 +12,10 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LocalRippleThemeConfiguration
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.RippleDefaults
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -152,21 +154,25 @@ fun RememberTheme(
             shapes = AppShapes,
             typography = typography,
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
+            CompositionLocalProvider(
+                LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
             ) {
-                // Page background uses the base scheme so card/panel surface adjustments
-                // never change the page backdrop.
-                if (paintBackground) {
-                    GradientBackground(
-                        useGradient = effectiveUseGradient,
-                        pageBackground = targetBackgroundScheme.background,
-                        gradientBase = targetBackgroundScheme.surface,
-                        gradientTop = targetBackgroundScheme.primaryContainer,
-                        wallpaperTint = wallpaperTint,
-                    )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    // Page background uses the base scheme so card/panel surface adjustments
+                    // never change the page backdrop.
+                    if (paintBackground) {
+                        GradientBackground(
+                            useGradient = effectiveUseGradient,
+                            pageBackground = targetBackgroundScheme.background,
+                            gradientBase = targetBackgroundScheme.surface,
+                            gradientTop = targetBackgroundScheme.primaryContainer,
+                            wallpaperTint = wallpaperTint,
+                        )
+                    }
+                    content()
                 }
-                content()
             }
         }
     }

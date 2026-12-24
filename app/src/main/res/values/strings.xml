@@ -161,6 +161,8 @@
     <string name="main_tab_notes">Notes</string>
     <string name="main_tab_history">History</string>
     <string name="main_tab_settings">Settings</string>
+    <string name="main_nav_rail_expand_cd">Expand navigation rail</string>
+    <string name="main_nav_rail_collapse_cd">Collapse navigation rail</string>
     <string name="main_fab_close">Close</string>
     <string name="main_fab_create">Create</string>
     <string name="main_menu_share_app">Share app</string>

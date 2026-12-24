@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -46,13 +47,16 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleFloatingActionButton
+import androidx.compose.material3.WideNavigationRail
+import androidx.compose.material3.WideNavigationRailDefaults
+import androidx.compose.material3.WideNavigationRailItem
+import androidx.compose.material3.WideNavigationRailValue
 import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.rememberWideNavigationRailState
 import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -350,6 +354,12 @@ fun MainTabScaffold(
     }
 
     if (effectiveChromeVisible && useAdaptiveNavigationRail) {
+        val railState = rememberWideNavigationRailState()
+        val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+        val railToggleLabel =
+            stringResource(
+                if (railExpanded) R.string.main_nav_rail_collapse_cd else R.string.main_nav_rail_expand_cd,
+            )
         Row(
             modifier =
                 Modifier
@@ -359,15 +369,37 @@ fun MainTabScaffold(
                     // the theme background bleeding under the bar.
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
         ) {
-            NavigationRail(
-                containerColor = Color.Transparent,
+            WideNavigationRail(
+                state = railState,
+                colors =
+                    WideNavigationRailDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
                 // Vertical only: with full systemBars the rail also absorbed the opposite edge's
                 // horizontal inset, widening itself and pushing the list pane off-centre.
                 windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical),
-                modifier = Modifier.padding(start = 24.dp),
+                modifier = Modifier.widthIn(max = 172.dp),
+                header = {
+                    RememberIconButton(
+                        onClick = { scope.launch { railState.toggle() } },
+                        tooltipLabel = railToggleLabel,
+                        modifier =
+                            Modifier
+                                .padding(start = 24.dp)
+                                .semantics { contentDescription = railToggleLabel },
+                    ) {
+                        RememberMaterialRoundedSymbol(
+                            name = if (railExpanded) "menu_open" else "menu",
+                            weight = FontWeight.Medium,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                },
             ) {
                 MainTab.entries.forEach { tabItem ->
-                    NavigationRailItem(
+                    WideNavigationRailItem(
+                        railExpanded = railExpanded,
                         selected = currentTab == tabItem,
                         onClick = {
                             closeNotesRevealRequest++
