@@ -15,9 +15,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -62,7 +64,7 @@ import dev.bikram.remember.domain.checklist.EditableItem
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.markdownChecklistCheckboxSize
 import dev.bikram.remember.ui.common.rememberLocalTextFieldValueState
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
@@ -426,40 +428,54 @@ internal fun ChecklistRow(
                     }
 
                     if (hasLongPressAction) {
-                        DropdownMenu(
+                        DropdownMenuPopup(
                             expanded = showCheckboxMenu,
                             onDismissRequest = { showCheckboxMenu = false },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            RememberDropdownMenuItem(
-                                text = { Text(stringResource(R.string.checklist_action_check_all)) },
-                                leadingIcon = {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "done_all",
-                                        size = 20.dp,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                onClick = {
-                                    showCheckboxMenu = false
-                                    onCheckAll?.invoke()
-                                },
-                            )
-                            RememberDropdownMenuItem(
-                                text = { Text(stringResource(R.string.checklist_action_uncheck_all)) },
-                                leadingIcon = {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "remove_done",
-                                        size = 20.dp,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = {
-                                    showCheckboxMenu = false
-                                    onUncheckAll?.invoke()
-                                },
-                            )
+                            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        showCheckboxMenu = false
+                                        onCheckAll?.invoke()
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_action_check_all),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shape = MenuDefaults.itemShape(index = 0, count = 2).shape,
+                                    leadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "done_all",
+                                            size = 20.dp,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    onClick = {
+                                        showCheckboxMenu = false
+                                        onUncheckAll?.invoke()
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_action_uncheck_all),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shape = MenuDefaults.itemShape(index = 1, count = 2).shape,
+                                    leadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "remove_done",
+                                            size = 20.dp,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }

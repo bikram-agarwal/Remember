@@ -1,6 +1,7 @@
 package dev.bikram.remember.ui.edit
 
 import android.content.res.Resources
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -51,7 +52,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChip
@@ -59,6 +60,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
@@ -79,13 +81,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -95,10 +103,15 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -116,6 +129,7 @@ import dev.bikram.remember.data.IconPickerStarredState
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberInlineSearchField
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
@@ -933,6 +947,7 @@ private fun IconPickerEmojiContent(
         remember(filteredEmojis, emojiSkinToneIndex) {
             collapseEmojiSkinToneVariants(filteredEmojis, emojiSkinToneIndex)
         }
+    val emojiCenterOffset = rememberEmojiOpticalCenterOffset(EmojiTileTextStyle)
     val categoryFadeSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1056,6 +1071,7 @@ private fun IconPickerEmojiContent(
                                     selectedVariant != null
                                 },
                             favorite = variantValues.any { it in starredEmojis },
+                            emojiCenterOffset = emojiCenterOffset,
                             onClick = { selectedEmojiValue ->
                                 if (starredSelectionActive) {
                                     onToggleStarEmoji(selectedEmojiValue)
@@ -1878,12 +1894,98 @@ private val variantCornerShape =
         close()
     }
 
+private val EmojiTileTextStyle =
+    TextStyle(
+        fontSize = 34.sp,
+        lineHeight = 34.sp,
+        textAlign = TextAlign.Center,
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+        lineHeightStyle =
+            LineHeightStyle(
+                alignment = LineHeightStyle.Alignment.Center,
+                trim = LineHeightStyle.Trim.Both,
+            ),
+    )
+
+private val EmojiVariantTextStyle =
+    EmojiTileTextStyle.copy(
+        fontSize = 30.sp,
+        lineHeight = 30.sp,
+    )
+
+private const val EMOJI_CENTER_PROBE = "\uD83D\uDE42"
+private const val EMOJI_ALPHA_THRESHOLD = 16
+private const val EMOJI_VARIANT_OFFSET_SCALE = 30f / 34f
+
+/**
+ * Color emoji fonts (such as Android's NotoColorEmoji) bake asymmetric side-bearings and vertical
+ * offsets into the glyph box, so centering the `Text` layout box leaves emojis visibly off-center
+ * inside circular rings. Measures one probe glyph once per picker composition and returns the
+ * pixel translation that places the rendered bitmap center on the layout box center.
+ */
+@Composable
+private fun rememberEmojiOpticalCenterOffset(style: TextStyle): Offset {
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    return remember(style, density, layoutDirection) {
+        val probeLayout = textMeasurer.measure(text = EMOJI_CENTER_PROBE, style = style)
+        val width = probeLayout.size.width
+        val height = probeLayout.size.height
+        if (width <= 0 || height <= 0) {
+            return@remember Offset.Zero
+        }
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            val imageBitmap = bitmap.asImageBitmap()
+            val canvas = Canvas(imageBitmap)
+            CanvasDrawScope().draw(
+                density = density,
+                layoutDirection = layoutDirection,
+                canvas = canvas,
+                size = Size(width.toFloat(), height.toFloat()),
+            ) {
+                drawText(probeLayout)
+            }
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            var minX = width
+            var maxX = -1
+            var minY = height
+            var maxY = -1
+            for (pixelY in 0 until height) {
+                val rowOffset = pixelY * width
+                for (pixelX in 0 until width) {
+                    val alpha = (pixels[rowOffset + pixelX] ushr 24) and 0xFF
+                    if (alpha > EMOJI_ALPHA_THRESHOLD) {
+                        if (pixelX < minX) minX = pixelX
+                        if (pixelX > maxX) maxX = pixelX
+                        if (pixelY < minY) minY = pixelY
+                        if (pixelY > maxY) maxY = pixelY
+                    }
+                }
+            }
+            if (maxX < minX || maxY < minY) {
+                Offset.Zero
+            } else {
+                Offset(
+                    x = (width / 2f) - ((minX + maxX + 1) / 2f),
+                    y = (height / 2f) - ((minY + maxY + 1) / 2f),
+                )
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+}
+
 @Composable
 private fun EmojiTile(
     emoji: String,
     variants: List<BundledEmoji>,
     selected: Boolean,
     favorite: Boolean,
+    emojiCenterOffset: Offset,
     onClick: (String) -> Unit,
     onLongClick: (String, String) -> Unit,
 ) {
@@ -1959,7 +2061,12 @@ private fun EmojiTile(
         }
         Text(
             text = emoji,
-            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 34.sp),
+            style = EmojiTileTextStyle,
+            modifier =
+                Modifier.graphicsLayer {
+                    translationX = emojiCenterOffset.x
+                    translationY = emojiCenterOffset.y
+                },
         )
         if (hasVariants) {
             Box(
@@ -1976,37 +2083,44 @@ private fun EmojiTile(
         }
         // Compact horizontal variant popup, like Gboard's skin-tone strip,
         // instead of the wide vertical DropdownMenu it used to be.
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                uniqueVariants.forEach { variant ->
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .appCombinedClickable(
-                                    onClick = {
-                                        expanded = false
-                                        onClick(variant.emoji)
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    uniqueVariants.forEach { variant ->
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(44.dp)
+                                    .clip(CircleShape)
+                                    .appCombinedClickable(
+                                        onClick = {
+                                            expanded = false
+                                            onClick(variant.emoji)
+                                        },
+                                        onLongClick = {
+                                            expanded = false
+                                            onLongClick(variant.emoji, favoriteLabelForEmoji(variant))
+                                        },
+                                    ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                text = variant.emoji,
+                                style = EmojiVariantTextStyle,
+                                modifier =
+                                    Modifier.graphicsLayer {
+                                        translationX = emojiCenterOffset.x * EMOJI_VARIANT_OFFSET_SCALE
+                                        translationY = emojiCenterOffset.y * EMOJI_VARIANT_OFFSET_SCALE
                                     },
-                                    onLongClick = {
-                                        expanded = false
-                                        onLongClick(variant.emoji, favoriteLabelForEmoji(variant))
-                                    },
-                                ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = variant.emoji,
-                            style = MaterialTheme.typography.headlineLarge.copy(fontSize = 30.sp),
-                        )
+                            )
+                        }
                     }
                 }
             }

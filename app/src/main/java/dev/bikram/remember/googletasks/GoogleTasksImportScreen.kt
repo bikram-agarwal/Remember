@@ -45,17 +45,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -112,13 +113,14 @@ import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
 import dev.bikram.remember.ui.components.RememberBackupZipActionDialog
 import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberCheckbox
+import dev.bikram.remember.ui.components.RememberConfirmDialog
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
-import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.LocalReducedMotion
@@ -605,43 +607,29 @@ private fun ImportExitConfirmationDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = rememberDialogProperties(),
-        title = {
-            Text(stringResource(R.string.import_cancel_confirm_title))
-        },
-        text = {
-            Text(
-                when (confirmation) {
-                    ImportExitConfirmation.LeaveLoadedImport ->
-                        stringResource(R.string.import_leave_confirm_body)
-                    ImportExitConfirmation.CancelActiveImport ->
-                        stringResource(R.string.import_cancel_active_confirm_body)
-                },
-            )
-        },
-        confirmButton = {
-            RememberTextButton(onClick = onConfirm) {
-                Text(
-                    when (confirmation) {
-                        ImportExitConfirmation.LeaveLoadedImport -> stringResource(R.string.common_yes)
-                        ImportExitConfirmation.CancelActiveImport ->
-                            stringResource(R.string.import_cancel_active_confirm_action)
-                    },
-                )
-            }
-        },
-        dismissButton = {
-            RememberTextButton(onClick = onDismiss) {
-                Text(
-                    when (confirmation) {
-                        ImportExitConfirmation.LeaveLoadedImport -> stringResource(R.string.common_no)
-                        ImportExitConfirmation.CancelActiveImport -> stringResource(R.string.import_keep_importing)
-                    },
-                )
-            }
-        },
+    RememberConfirmDialog(
+        title = stringResource(R.string.import_cancel_confirm_title),
+        text =
+            when (confirmation) {
+                ImportExitConfirmation.LeaveLoadedImport ->
+                    stringResource(R.string.import_leave_confirm_body)
+                ImportExitConfirmation.CancelActiveImport ->
+                    stringResource(R.string.import_cancel_active_confirm_body)
+            },
+        confirmLabel =
+            when (confirmation) {
+                ImportExitConfirmation.LeaveLoadedImport -> stringResource(R.string.common_yes)
+                ImportExitConfirmation.CancelActiveImport ->
+                    stringResource(R.string.import_cancel_active_confirm_action)
+            },
+        dismissLabel =
+            when (confirmation) {
+                ImportExitConfirmation.LeaveLoadedImport -> stringResource(R.string.common_no)
+                ImportExitConfirmation.CancelActiveImport -> stringResource(R.string.import_keep_importing)
+            },
+        destructive = true,
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
     )
 }
 
@@ -1587,25 +1575,48 @@ private fun SkipOverwriteDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            RememberDropdownMenuItem(
-                text = { Text(stringResource(R.string.import_skip_imported_menu_label)) },
-                onClick = {
-                    onChange(false)
-                    expanded = false
-                },
-            )
-            RememberDropdownMenuItem(
-                text = { Text(stringResource(R.string.import_overwrite_imported_menu_label)) },
-                onClick = {
-                    onChange(true)
-                    expanded = false
-                },
-            )
+            val overwriteOptions =
+                listOf(
+                    false to stringResource(R.string.import_skip_imported_menu_label),
+                    true to stringResource(R.string.import_overwrite_imported_menu_label),
+                )
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                overwriteOptions.forEachIndexed { index, (optionOverwrite, optionLabel) ->
+                    SelectableDropdownMenuItem(
+                        selected = overwrite == optionOverwrite,
+                        onClick = {
+                            onChange(optionOverwrite)
+                            expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = optionLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = overwriteOptions.size),
+                        colors = itemColors,
+                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                        selectedLeadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
+                        },
+                    )
+                }
+            }
         }
     }
 }
@@ -2265,67 +2276,52 @@ private fun SourceSwitchConfirmation(
     onContinue: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = rememberDialogProperties(),
-        title = {
-            Text(
-                if (
-                    selectedCount > 0 &&
-                    pendingSourceSwitch != PendingSourceSwitch.SwitchToGoogle &&
-                    pendingSourceSwitch != PendingSourceSwitch.CancelTakeout
-                ) {
-                    pluralStringResource(
-                        R.plurals.import_source_switch_confirm_title,
-                        selectedCount,
-                        selectedCount,
-                    )
-                } else {
-                    stringResource(R.string.import_cancel_confirm_title)
-                },
-            )
-        },
-        text = {
-            Text(
-                when {
-                    pendingSourceSwitch == PendingSourceSwitch.CancelTakeout ->
-                        stringResource(R.string.import_cancel_file_confirm_body)
-                    selectedCount > 0 ->
-                        stringResource(R.string.import_source_switch_confirm_body)
-                    else ->
-                        stringResource(R.string.import_leave_confirm_body)
-                },
-            )
-        },
-        confirmButton = {
-            RememberTextButton(onClick = onContinue) {
-                Text(
-                    when (pendingSourceSwitch) {
-                        PendingSourceSwitch.SwitchToGoogle,
-                        PendingSourceSwitch.CancelTakeout,
-                        -> stringResource(R.string.common_yes)
-                        PendingSourceSwitch.SwitchGoogleAccount ->
-                            stringResource(R.string.google_tasks_import_source_action_switch_account)
-                        PendingSourceSwitch.SwitchToTakeout ->
-                            stringResource(R.string.google_tasks_import_source_action_use_takeout)
-                        PendingSourceSwitch.Disconnect ->
-                            stringResource(R.string.google_tasks_import_source_action_disconnect)
-                    },
+    RememberConfirmDialog(
+        title =
+            if (
+                selectedCount > 0 &&
+                pendingSourceSwitch != PendingSourceSwitch.SwitchToGoogle &&
+                pendingSourceSwitch != PendingSourceSwitch.CancelTakeout
+            ) {
+                pluralStringResource(
+                    R.plurals.import_source_switch_confirm_title,
+                    selectedCount,
+                    selectedCount,
                 )
-            }
-        },
-        dismissButton = {
-            RememberTextButton(onClick = onDismiss) {
-                Text(
-                    when (pendingSourceSwitch) {
-                        PendingSourceSwitch.SwitchToGoogle,
-                        PendingSourceSwitch.CancelTakeout,
-                        -> stringResource(R.string.common_no)
-                        else -> stringResource(R.string.common_cancel)
-                    },
-                )
-            }
-        },
+            } else {
+                stringResource(R.string.import_cancel_confirm_title)
+            },
+        text =
+            when {
+                pendingSourceSwitch == PendingSourceSwitch.CancelTakeout ->
+                    stringResource(R.string.import_cancel_file_confirm_body)
+                selectedCount > 0 ->
+                    stringResource(R.string.import_source_switch_confirm_body)
+                else ->
+                    stringResource(R.string.import_leave_confirm_body)
+            },
+        confirmLabel =
+            when (pendingSourceSwitch) {
+                PendingSourceSwitch.SwitchToGoogle,
+                PendingSourceSwitch.CancelTakeout,
+                -> stringResource(R.string.common_yes)
+                PendingSourceSwitch.SwitchGoogleAccount ->
+                    stringResource(R.string.google_tasks_import_source_action_switch_account)
+                PendingSourceSwitch.SwitchToTakeout ->
+                    stringResource(R.string.google_tasks_import_source_action_use_takeout)
+                PendingSourceSwitch.Disconnect ->
+                    stringResource(R.string.google_tasks_import_source_action_disconnect)
+            },
+        dismissLabel =
+            when (pendingSourceSwitch) {
+                PendingSourceSwitch.SwitchToGoogle,
+                PendingSourceSwitch.CancelTakeout,
+                -> stringResource(R.string.common_no)
+                else -> stringResource(R.string.common_cancel)
+            },
+        destructive = true,
+        onConfirm = onContinue,
+        onDismiss = onDismiss,
     )
 }
 
@@ -2384,25 +2380,44 @@ private fun ImportModeDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            ImportMode.entries.forEach { mode ->
-                RememberDropdownMenuItem(
-                    text = {
-                        Text(
-                            text = stringResource(modeLabelRes(mode)),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    onClick = {
-                        onChange(mode)
-                        expanded = false
-                    },
+            val modes = ImportMode.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
                 )
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                modes.forEachIndexed { index, mode ->
+                    SelectableDropdownMenuItem(
+                        selected = mode == importMode,
+                        onClick = {
+                            onChange(mode)
+                            expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(modeLabelRes(mode)),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = modes.size),
+                        colors = itemColors,
+                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                        selectedLeadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
+                        },
+                    )
+                }
             }
         }
     }

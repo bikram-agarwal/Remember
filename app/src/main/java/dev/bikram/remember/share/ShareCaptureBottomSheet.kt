@@ -27,11 +27,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -76,7 +79,7 @@ import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
 import dev.bikram.remember.ui.components.AppIconImage
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.RememberButton
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberTextButton
@@ -609,33 +612,43 @@ private fun QuickMetadataRow(
                 label = { Text(importanceLabel) },
             )
 
-            DropdownMenu(
+            DropdownMenuPopup(
                 expanded = importanceMenuExpanded,
                 onDismissRequest = { onImportanceMenuExpandedChange(false) },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
-                Importance.entries.forEach { level ->
-                    val isSelected = level == importance
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(level.labelRes())) },
-                        trailingIcon =
-                            if (isSelected) {
-                                {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "check",
-                                        size = 18.dp,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        weight = FontWeight.Medium,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                        onClick = {
-                            onImportanceChange(level)
-                            onImportanceMenuExpandedChange(false)
-                        },
+                val levels = Importance.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    levels.forEachIndexed { index, level ->
+                        SelectableDropdownMenuItem(
+                            selected = level == importance,
+                            onClick = {
+                                onImportanceChange(level)
+                                onImportanceMenuExpandedChange(false)
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(level.labelRes()),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = levels.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

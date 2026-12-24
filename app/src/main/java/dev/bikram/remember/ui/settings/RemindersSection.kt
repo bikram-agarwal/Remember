@@ -15,9 +15,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -47,7 +51,7 @@ import dev.bikram.remember.data.ReminderPreferencesState
 import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.SnoozeType
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -402,24 +406,46 @@ private fun SnoozeTypeRow(
             }
         }
         Spacer(Modifier.width(8.dp))
-        SettingsRowOutlinedButton(onClick = { expanded = true }) {
-            Text(stringResource(selectedLabelRes))
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                SnoozeType.entries.forEach { option ->
+        SettingsRowDropdownButton(
+            label = stringResource(selectedLabelRes),
+            expanded = expanded,
+            onExpandedChange = { isOpen -> expanded = isOpen },
+        ) {
+            val snoozeTypes = SnoozeType.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                snoozeTypes.forEachIndexed { index, option ->
                     val optionLabelRes =
                         when (option) {
                             SnoozeType.RELATIVE -> R.string.settings_preset_type_timing
                             SnoozeType.ABSOLUTE -> R.string.settings_preset_type_duration
                         }
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(optionLabelRes)) },
+                    SelectableDropdownMenuItem(
+                        selected = option == snoozeType,
                         onClick = {
                             onSelect(option)
                             expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(optionLabelRes),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = snoozeTypes.size),
+                        colors = itemColors,
+                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                        selectedLeadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
                         },
                     )
                 }
@@ -463,21 +489,43 @@ private fun CriticalRingDurationRow(
             )
         }
         Spacer(Modifier.width(8.dp))
-        SettingsRowOutlinedButton(onClick = { expanded = true }) {
-            // The button shows the short label so it stays narrow next to the title and
-            // subtitle; the menu spells each option out.
-            Text(stringResource(duration.buttonLabelRes()), maxLines = 1)
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                CriticalRingDuration.entries.forEach { option ->
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(option.menuLabelRes())) },
+        // The button shows the short label so it stays narrow next to the title and
+        // subtitle; the menu spells each option out.
+        SettingsRowDropdownButton(
+            label = stringResource(duration.buttonLabelRes()),
+            expanded = expanded,
+            onExpandedChange = { isOpen -> expanded = isOpen },
+        ) {
+            val durations = CriticalRingDuration.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                durations.forEachIndexed { index, option ->
+                    SelectableDropdownMenuItem(
+                        selected = option == duration,
                         onClick = {
                             onSelect(option)
                             expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = stringResource(option.menuLabelRes()),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = durations.size),
+                        colors = itemColors,
+                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                        selectedLeadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
                         },
                     )
                 }

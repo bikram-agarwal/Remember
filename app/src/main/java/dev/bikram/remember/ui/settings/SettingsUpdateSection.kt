@@ -26,11 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -62,7 +63,7 @@ import dev.bikram.remember.R
 import dev.bikram.remember.data.UpdateCheckSchedule
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
@@ -731,6 +732,7 @@ private fun UpdateDownloadProgress(downloadProgress: Float) {
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun UpdateCheckScheduleDropdown(
     selected: UpdateCheckSchedule,
@@ -751,19 +753,41 @@ internal fun UpdateCheckScheduleDropdown(
             style = MaterialTheme.typography.bodyLarge,
             modifier = Modifier.weight(1f),
         )
-        SettingsRowOutlinedButton(onClick = { expanded = true }) {
-            Text(updateScheduleSummaryBeforeColon(selected))
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            ) {
-                UpdateCheckSchedule.entries.forEach { option ->
-                    RememberDropdownMenuItem(
-                        text = { Text(updateScheduleLabel(option)) },
+        SettingsRowDropdownButton(
+            label = updateScheduleSummaryBeforeColon(selected),
+            expanded = expanded,
+            onExpandedChange = { isOpen -> expanded = isOpen },
+        ) {
+            val schedules = UpdateCheckSchedule.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                schedules.forEachIndexed { index, option ->
+                    SelectableDropdownMenuItem(
+                        selected = option == selected,
                         onClick = {
                             onSelect(option)
                             expanded = false
+                        },
+                        text = {
+                            Text(
+                                text = updateScheduleLabel(option),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        shapes = MenuDefaults.itemShape(index = index, count = schedules.size),
+                        colors = itemColors,
+                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                        selectedLeadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
                         },
                     )
                 }

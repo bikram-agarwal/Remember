@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,16 +58,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DisplayMode
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.ScrollField
 import androidx.compose.material3.ScrollFieldDefaults
 import androidx.compose.material3.ScrollFieldState
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
@@ -161,7 +164,7 @@ import dev.bikram.remember.ui.common.rememberBottomSheetStateWithUnsavedChanges
 import dev.bikram.remember.ui.common.rememberHoistedDigitTextFieldState
 import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberConfirmDialog
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberIconButton
@@ -2262,12 +2265,35 @@ private fun RepeatConfig(
                     expanded = unitMenuOpen,
                     onExpandedChange = onUnitMenuOpen,
                 ) {
-                    RecurrenceUnit.entries.forEach { u ->
-                        RememberDropdownMenuItem(
-                            text = { Text(unitLabel(u)) },
+                    val units = RecurrenceUnit.entries
+                    val itemColors =
+                        MenuDefaults.selectableItemColors(
+                            containerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                        )
+                    units.forEachIndexed { index, recurrenceUnit ->
+                        SelectableDropdownMenuItem(
+                            selected = recurrenceUnit == unit,
                             onClick = {
-                                onUnit(u)
+                                onUnit(recurrenceUnit)
                                 onUnitMenuOpen(false)
+                            },
+                            text = {
+                                Text(
+                                    text = unitLabel(recurrenceUnit),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = units.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
                             },
                         )
                     }
@@ -2305,12 +2331,34 @@ private fun RepeatConfig(
                                 onDayOfMonthMenuOpen(it)
                             },
                         ) {
+                            val itemColors =
+                                MenuDefaults.selectableItemColors(
+                                    containerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                )
                             for (dayOfMonthOption in 1..31) {
-                                RememberDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.reminder_on_day, dayOfMonthOption)) },
+                                SelectableDropdownMenuItem(
+                                    selected = dayOfMonthOption == dayOfMonth,
                                     onClick = {
                                         onDayOfMonth(dayOfMonthOption)
                                         onDayOfMonthMenuOpen(false)
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.reminder_on_day, dayOfMonthOption),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = dayOfMonthOption - 1, count = 31),
+                                    colors = itemColors,
+                                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                    selectedLeadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "check",
+                                            size = 20.dp,
+                                            weight = FontWeight.Medium,
+                                        )
                                     },
                                 )
                             }
@@ -2336,12 +2384,35 @@ private fun RepeatConfig(
                                     onNthOrdinalMenuOpen(it)
                                 },
                             ) {
-                                listOf(1, 2, 3, 4, 5).forEach { ordinal ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(ordinalLabel(ordinal)) },
+                                val ordinals = listOf(1, 2, 3, 4, 5)
+                                val itemColors =
+                                    MenuDefaults.selectableItemColors(
+                                        containerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                    )
+                                ordinals.forEachIndexed { index, ordinal ->
+                                    SelectableDropdownMenuItem(
+                                        selected = ordinal == nthOrdinal,
                                         onClick = {
                                             onNthOrdinal(ordinal)
                                             onNthOrdinalMenuOpen(false)
+                                        },
+                                        text = {
+                                            Text(
+                                                text = ordinalLabel(ordinal),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = index, count = ordinals.size),
+                                        colors = itemColors,
+                                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                        selectedLeadingIcon = {
+                                            RememberMaterialRoundedSymbol(
+                                                name = "check",
+                                                size = 20.dp,
+                                                weight = FontWeight.Medium,
+                                            )
                                         },
                                     )
                                 }
@@ -2365,20 +2436,44 @@ private fun RepeatConfig(
                                     onNthWeekdayMenuOpen(it)
                                 },
                             ) {
-                                listOf(
-                                    Calendar.SUNDAY,
-                                    Calendar.MONDAY,
-                                    Calendar.TUESDAY,
-                                    Calendar.WEDNESDAY,
-                                    Calendar.THURSDAY,
-                                    Calendar.FRIDAY,
-                                    Calendar.SATURDAY,
-                                ).forEach { wd ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(weekdayFullName(wd)) },
+                                val weekdays =
+                                    listOf(
+                                        Calendar.SUNDAY,
+                                        Calendar.MONDAY,
+                                        Calendar.TUESDAY,
+                                        Calendar.WEDNESDAY,
+                                        Calendar.THURSDAY,
+                                        Calendar.FRIDAY,
+                                        Calendar.SATURDAY,
+                                    )
+                                val itemColors =
+                                    MenuDefaults.selectableItemColors(
+                                        containerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                    )
+                                weekdays.forEachIndexed { index, weekday ->
+                                    SelectableDropdownMenuItem(
+                                        selected = weekday == nthWeekday,
                                         onClick = {
-                                            onNthWeekday(wd)
+                                            onNthWeekday(weekday)
                                             onNthWeekdayMenuOpen(false)
+                                        },
+                                        text = {
+                                            Text(
+                                                text = weekdayFullName(weekday),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = index, count = weekdays.size),
+                                        colors = itemColors,
+                                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                        selectedLeadingIcon = {
+                                            RememberMaterialRoundedSymbol(
+                                                name = "check",
+                                                size = 20.dp,
+                                                weight = FontWeight.Medium,
+                                            )
                                         },
                                     )
                                 }
@@ -2510,13 +2605,14 @@ private fun CompactDigitField(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SheetDropdown(
     value: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
         modifier = modifier,
@@ -2548,12 +2644,14 @@ private fun SheetDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
         ) {
-            content()
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                content()
+            }
         }
     }
 }

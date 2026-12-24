@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,9 +18,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -61,7 +65,7 @@ import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.enterMovesFocusNext
 import dev.bikram.remember.ui.common.rememberLocalTextFieldValueState
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.theme.transparentLargeTopAppBarColors
@@ -519,6 +523,7 @@ private fun titleFitsEditorHeader(
     return !layoutResult.hasVisualOverflow
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun EditorMarkdownOverflowMenu(
     canImportMarkdown: Boolean,
@@ -530,9 +535,11 @@ internal fun EditorMarkdownOverflowMenu(
     onConvert: (() -> Unit)? = null,
 ) {
     val canConvert = convertActionLabel != null && onConvert != null
-    if (!canImportMarkdown && !canExportMarkdown && !canConvert) return
+    val hasMarkdownActions = canImportMarkdown || canExportMarkdown
+    if (!hasMarkdownActions && !canConvert) return
     var expanded by remember { mutableStateOf(false) }
     val moreOptionsCd = stringResource(R.string.cd_note_more_options)
+    val groupCount = (if (hasMarkdownActions) 1 else 0) + (if (canConvert) 1 else 0)
     Box {
         RememberIconButton(
             onClick = { expanded = true },
@@ -549,59 +556,98 @@ internal fun EditorMarkdownOverflowMenu(
                 weight = FontWeight.Normal,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = MaterialTheme.shapes.large,
         ) {
-            if (canImportMarkdown) {
-                RememberDropdownMenuItem(
-                    text = { Text(stringResource(R.string.note_menu_import_markdown)) },
-                    leadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = "upload_file",
-                            size = 20.dp,
-                            weight = FontWeight.Medium,
+            if (hasMarkdownActions) {
+                val markdownActions =
+                    buildList {
+                        if (canImportMarkdown) {
+                            add(
+                                Triple(
+                                    stringResource(R.string.note_menu_import_markdown),
+                                    "upload_file",
+                                    onImportMarkdown,
+                                ),
+                            )
+                        }
+                        if (canExportMarkdown) {
+                            add(
+                                Triple(
+                                    stringResource(R.string.note_menu_export_markdown),
+                                    "download",
+                                    onExportMarkdown,
+                                ),
+                            )
+                        }
+                    }
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
+                    markdownActions.forEachIndexed { index, (label, iconName, action) ->
+                        val itemShape =
+                            when {
+                                markdownActions.size > 1 ->
+                                    MenuDefaults.itemShape(index = index, count = markdownActions.size).shape
+                                groupCount == 1 -> MenuDefaults.selectedItemShape
+                                else -> MenuDefaults.leadingItemShape
+                            }
+                        DropdownMenuItem(
+                            onClick = {
+                                expanded = false
+                                action()
+                            },
+                            text = {
+                                Text(
+                                    text = label,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shape = itemShape,
+                            leadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = iconName,
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
                         )
-                    },
-                    onClick = {
-                        expanded = false
-                        onImportMarkdown()
-                    },
-                )
+                    }
+                }
             }
-            if (canExportMarkdown) {
-                RememberDropdownMenuItem(
-                    text = { Text(stringResource(R.string.note_menu_export_markdown)) },
-                    leadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = "download",
-                            size = 20.dp,
-                            weight = FontWeight.Medium,
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onExportMarkdown()
-                    },
-                )
+            if (hasMarkdownActions && canConvert) {
+                Spacer(Modifier.height(MenuDefaults.GroupSpacing))
             }
             if (convertActionLabel != null && onConvert != null) {
-                RememberDropdownMenuItem(
-                    text = { Text(convertActionLabel) },
-                    leadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = convertActionIconName,
-                            size = 20.dp,
-                            weight = FontWeight.Medium,
-                        )
-                    },
-                    onClick = {
-                        expanded = false
-                        onConvert()
-                    },
-                )
+                val convertGroupIndex = if (hasMarkdownActions) 1 else 0
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = convertGroupIndex, count = groupCount)) {
+                    DropdownMenuItem(
+                        onClick = {
+                            expanded = false
+                            onConvert()
+                        },
+                        text = {
+                            Text(
+                                text = convertActionLabel,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        },
+                        shape =
+                            if (groupCount == 1) {
+                                MenuDefaults.selectedItemShape
+                            } else {
+                                MenuDefaults.trailingItemShape
+                            },
+                        leadingIcon = {
+                            RememberMaterialRoundedSymbol(
+                                name = convertActionIconName,
+                                size = 20.dp,
+                                weight = FontWeight.Medium,
+                            )
+                        },
+                    )
+                }
             }
         }
     }

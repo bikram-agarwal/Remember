@@ -1,20 +1,25 @@
 package dev.bikram.remember.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
 
 /**
  * Shared confirmation dialog for the app's two-action confirms.
  *
- * Button emphasis follows one rule: the recommended action is a filled [RememberButton] **only when
- * it is safe** ([destructive] = false). Destructive confirms (delete, trash, reset, discard) use a
- * low-emphasis, error-colored text button so the dialog never visually pushes an irreversible
- * action. The dismiss/cancel action is always a neutral (not theme-accented) text button.
+ * Uses `usePlatformDefaultWidth = false` with standard 24 dp horizontal screen margins (capped at
+ * 420 dp) so short dialogs don't collapse to Android's cramped legacy dialog width. The dismiss
+ * action is always a neutral text button; safe confirms use a primary filled [RememberButton] and
+ * destructive confirms use a muted `errorContainer` / `onErrorContainer` pill.
  */
 @Composable
 fun RememberConfirmDialog(
@@ -29,14 +34,25 @@ fun RememberConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        modifier = modifier,
-        properties = rememberDialogProperties(),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp),
+        properties = rememberDialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
         text = text?.let { body -> { Text(body) } },
         confirmButton = {
             if (destructive) {
-                RememberTextButton(onClick = onConfirm) {
-                    Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+                RememberButton(
+                    onClick = onConfirm,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                ) {
+                    Text(confirmLabel)
                 }
             } else {
                 RememberButton(onClick = onConfirm) {
@@ -47,7 +63,7 @@ fun RememberConfirmDialog(
         dismissButton = {
             RememberTextButton(onClick = onDismiss) {
                 // Neutral, not theme-accented: the dismiss action shouldn't compete with the
-                // recommended (filled) or destructive (error) action for the eye.
+                // confirm pill for the eye.
                 Text(dismissLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },
