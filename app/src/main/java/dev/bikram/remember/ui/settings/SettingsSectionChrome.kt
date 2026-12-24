@@ -46,6 +46,8 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberExpandableSectionHeader
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberSwitch
+import dev.bikram.remember.ui.components.settings.GroupPosition
+import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 
@@ -260,57 +262,64 @@ internal fun SettingsStaticSectionHeader(
 
 @Composable
 internal fun SettingsToggleRow(
+    position: GroupPosition,
     materialSymbolName: String,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { onCheckedChange(!checked) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onCheckedChange(!checked) },
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = materialSymbolName,
-            size = 24.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            RememberMaterialRoundedSymbol(
+                name = materialSymbolName,
+                size = 24.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsRowSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                thumbContent =
+                    if (checked) {
+                        {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = SwitchDefaults.IconSize,
+                                weight = FontWeight.Bold,
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsRowSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            thumbContent =
-                if (checked) {
-                    {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = SwitchDefaults.IconSize,
-                            weight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
     }
 }
 
@@ -357,63 +366,71 @@ internal fun SettingsToggleSwitch(
 
 @Composable
 internal fun ToggleRow(
+    position: GroupPosition,
     materialSymbolName: String,
     title: String,
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onChange: (Boolean) -> Unit,
 ) {
     val alpha = if (enabled) 1f else 0.55f
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .let { modifier -> if (enabled) modifier.appClickable { onChange(!checked) } else modifier }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onChange(!checked) },
+        enabled = enabled,
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = materialSymbolName,
-            size = 24.dp,
-            // Grey like every other Settings row icon (SettingsToggleRow, the info rows, FilePipe's rows).
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.size(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            RememberMaterialRoundedSymbol(
+                name = materialSymbolName,
+                size = 24.dp,
+                // Grey like every other Settings row icon (SettingsToggleRow, the info rows, FilePipe's rows).
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                weight = FontWeight.Medium,
             )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.size(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SettingsRowSwitch(
+                checked = checked,
+                onCheckedChange = if (enabled) onChange else null,
+                enabled = enabled,
+                thumbContent =
+                    if (checked) {
+                        {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = SwitchDefaults.IconSize,
+                                weight = FontWeight.Bold,
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
         }
-        SettingsRowSwitch(
-            checked = checked,
-            onCheckedChange = if (enabled) onChange else null,
-            enabled = enabled,
-            thumbContent =
-                if (checked) {
-                    {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = SwitchDefaults.IconSize,
-                            weight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
     }
 }

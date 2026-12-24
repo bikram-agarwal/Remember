@@ -69,7 +69,6 @@ import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.components.text.SimpleMarkdown
-import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.compactControlShape
 import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.isObtainXInstalled
@@ -734,61 +733,68 @@ private fun UpdateDownloadProgress(downloadProgress: Float) {
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun UpdateCheckScheduleDropdown(
+    position: GroupPosition,
     selected: UpdateCheckSchedule,
     onSelect: (UpdateCheckSchedule) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var expanded by remember { mutableStateOf(false) }
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    GroupedListItem(
+        position = position,
+        onClick = { expanded = true },
+        modifier = modifier,
     ) {
-        Text(
-            text = stringResource(R.string.settings_update_check_frequency),
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        SettingsRowDropdownButton(
-            label = updateScheduleSummaryBeforeColon(selected),
-            expanded = expanded,
-            onExpandedChange = { isOpen -> expanded = isOpen },
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            val schedules = UpdateCheckSchedule.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                schedules.forEachIndexed { index, option ->
-                    SelectableDropdownMenuItem(
-                        selected = option == selected,
-                        onClick = {
-                            onSelect(option)
-                            expanded = false
-                        },
-                        text = {
-                            Text(
-                                text = updateScheduleLabel(option),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = schedules.size),
-                        colors = itemColors,
-                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                        selectedLeadingIcon = {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 20.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        },
+            Text(
+                text = stringResource(R.string.settings_update_check_frequency),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            SettingsRowDropdownButton(
+                label = updateScheduleSummaryBeforeColon(selected),
+                expanded = expanded,
+                onExpandedChange = { isOpen -> expanded = isOpen },
+            ) {
+                val schedules = UpdateCheckSchedule.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    schedules.forEachIndexed { index, option ->
+                        SelectableDropdownMenuItem(
+                            selected = option == selected,
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                            },
+                            text = {
+                                Text(
+                                    text = updateScheduleLabel(option),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = schedules.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -797,40 +803,45 @@ internal fun UpdateCheckScheduleDropdown(
 
 @Composable
 internal fun UpdateSettingsToggleItem(
+    position: GroupPosition,
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { onCheckedChange(!checked) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onCheckedChange(!checked) },
     ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Spacer(Modifier.width(16.dp))
-        SettingsRowSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            thumbContent =
-                if (checked) {
-                    {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = SwitchDefaults.IconSize,
-                            weight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(Modifier.width(16.dp))
+            SettingsRowSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                thumbContent =
+                    if (checked) {
+                        {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = SwitchDefaults.IconSize,
+                                weight = FontWeight.Bold,
+                            )
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
     }
 }
 
@@ -845,34 +856,40 @@ internal fun checkForUpdatesRowPosition(): GroupPosition = if (supportsObtainXTr
  */
 @Composable
 internal fun CheckForUpdatesRow(
+    position: GroupPosition,
     availableUpdate: RememberUpdateInfo?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // A plain row like the others, not a Material ListItem: that brings its own 56 dp minimum and padding.
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .appClickable(onClick = onClick)
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    GroupedListItem(
+        position = position,
+        onClick = onClick,
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "new_releases",
-            tint = MaterialTheme.colorScheme.primary,
-        )
-        Text(
-            text =
-                if (availableUpdate != null) {
-                    stringResource(R.string.settings_update_available_button, availableUpdate.versionName)
-                } else {
-                    stringResource(R.string.settings_check_for_updates)
-                },
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            RememberMaterialRoundedSymbol(
+                name = "new_releases",
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text =
+                    if (availableUpdate != null) {
+                        stringResource(R.string.settings_update_available_button, availableUpdate.versionName)
+                    } else {
+                        stringResource(R.string.settings_check_for_updates)
+                    },
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
     }
 }
 
@@ -897,18 +914,16 @@ internal fun showsStandaloneObtainXCard(singleList: Boolean): Boolean = obtainXI
 @Composable
 internal fun TrackUpdatesViaObtainXItem() {
     if (!supportsObtainXTracking) return
-    GroupedListItem(position = if (BuildConfig.CHECK_UPDATES) GroupPosition.LAST else GroupPosition.ONLY) {
-        TrackUpdatesViaObtainXRow()
-    }
+    TrackUpdatesViaObtainXRow(
+        position = if (BuildConfig.CHECK_UPDATES) GroupPosition.LAST else GroupPosition.ONLY,
+    )
 }
 
 /** The ObtainX row as its own card, outside any section. See [showsStandaloneObtainXCard]. */
 @Composable
 internal fun StandaloneTrackUpdatesViaObtainXCard(modifier: Modifier = Modifier) {
     GroupedListColumn(modifier = modifier) {
-        GroupedListItem(position = GroupPosition.ONLY) {
-            TrackUpdatesViaObtainXRow()
-        }
+        TrackUpdatesViaObtainXRow(position = GroupPosition.ONLY)
     }
 }
 
@@ -918,7 +933,10 @@ internal fun StandaloneTrackUpdatesViaObtainXCard(modifier: Modifier = Modifier)
  * hand.
  */
 @Composable
-internal fun TrackUpdatesViaObtainXRow(modifier: Modifier = Modifier) {
+internal fun TrackUpdatesViaObtainXRow(
+    position: GroupPosition,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     val obtainXInstalled = rememberObtainXInstalled()
     val subtitleRes =
@@ -927,41 +945,46 @@ internal fun TrackUpdatesViaObtainXRow(modifier: Modifier = Modifier) {
             BuildConfig.FLAVOR == "fdroid" -> R.string.settings_track_updates_via_obtainx_desc_fdroid
             else -> R.string.settings_track_updates_via_obtainx_desc
         }
-    Row(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .appClickable { trackUpdatesViaObtainX(context) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { trackUpdatesViaObtainX(context) },
+        modifier = modifier,
     ) {
-        Image(
-            painter = painterResource(R.drawable.logo_obtainx),
-            contentDescription = null,
+        Row(
             modifier =
                 Modifier
-                    .size(24.dp)
-                    .clip(MaterialTheme.shapes.extraSmall),
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.settings_track_updates_via_obtainx),
-                style = MaterialTheme.typography.bodyLarge,
+            Image(
+                painter = painterResource(R.drawable.logo_obtainx),
+                contentDescription = null,
+                modifier =
+                    Modifier
+                        .size(24.dp)
+                        .clip(MaterialTheme.shapes.extraSmall),
             )
-            Text(
-                text = stringResource(subtitleRes),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_track_updates_via_obtainx),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    text = stringResource(subtitleRes),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsArrowOutwardBadge()
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsArrowOutwardBadge()
     }
 }
 

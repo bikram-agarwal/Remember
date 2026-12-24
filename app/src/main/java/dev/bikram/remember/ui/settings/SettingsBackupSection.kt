@@ -31,11 +31,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
-import dev.bikram.remember.ui.feedback.appClickable
-import dev.bikram.remember.ui.feedback.appCombinedClickable
+import dev.bikram.remember.ui.components.settings.GroupPosition
+import dev.bikram.remember.ui.components.settings.GroupedListItem
 
 @Composable
 internal fun BackupFolderSettingsToggleItem(
+    position: GroupPosition? = null,
     title: String,
     subtitle: String,
     infoTooltipText: String? = null,
@@ -57,56 +58,67 @@ internal fun BackupFolderSettingsToggleItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
         }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable {
-                    if (!switchEnabled) {
-                        onDisabledInteraction?.invoke()
-                    } else {
-                        onCheckedChange(!checked)
-                    }
-                }.settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = titleColor,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (infoTooltipText != null && infoContentDescription != null) {
-                    SettingsInfoDropdown(
-                        tipText = infoTooltipText,
-                        contentDescription = infoContentDescription,
-                        iconTint = subtitleColor,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = titleColor,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (infoTooltipText != null && infoContentDescription != null) {
+                        SettingsInfoDropdown(
+                            tipText = infoTooltipText,
+                            contentDescription = infoContentDescription,
+                            iconTint = subtitleColor,
+                        )
+                    }
                 }
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = subtitleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.width(16.dp))
+            SettingsToggleSwitch(
+                checked = checked,
+                enabled = switchEnabled,
+                onDisabledInteraction = onDisabledInteraction,
+                onCheckedChange = onCheckedChange,
             )
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsToggleSwitch(
-            checked = checked,
-            enabled = switchEnabled,
-            onDisabledInteraction = onDisabledInteraction,
-            onCheckedChange = onCheckedChange,
+    }
+    if (position != null) {
+        GroupedListItem(
+            position = position,
+            onClick = {
+                if (!switchEnabled) {
+                    onDisabledInteraction?.invoke()
+                } else {
+                    onCheckedChange(!checked)
+                }
+            },
+            content = rowContent,
         )
+    } else {
+        rowContent()
     }
 }
 
@@ -191,46 +203,52 @@ internal fun SettingsInfoDropdown(
 
 @Composable
 internal fun BackupFolderPickerItem(
+    position: GroupPosition,
     title: String,
     subtitle: String,
     accessibilityLabel: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appCombinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = onClick,
+        onLongClick = onLongClick,
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        SettingsRowTonalButton(onClick = {
-            onClick()
-        }) {
-            RememberMaterialRoundedSymbol(
-                name = "folder_open",
-                size = 18.dp,
-                weight = FontWeight.Medium,
-                modifier =
-                    Modifier.semantics {
-                        contentDescription = accessibilityLabel
-                    },
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsRowTonalButton(onClick = {
+                onClick()
+            }) {
+                RememberMaterialRoundedSymbol(
+                    name = "folder_open",
+                    size = 18.dp,
+                    weight = FontWeight.Medium,
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = accessibilityLabel
+                        },
+                )
+            }
         }
     }
 }

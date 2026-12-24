@@ -55,7 +55,6 @@ import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
-import dev.bikram.remember.ui.feedback.appClickable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -108,22 +107,25 @@ internal fun RemindersSection(
         )
     val snoozeTypeHighlightAlpha = rememberSectionHighlightPulseAlpha(snoozeTypeHighlightActive)
     GroupedListColumn {
-        GroupedListItem(position = GroupPosition.FIRST) {
+        GroupedListItem(
+            position = GroupPosition.FIRST,
+            onClick = {
+                if (!notificationsGranted) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                        context.startActivity(notificationsAppSettingsIntent(context))
+                    }
+                } else {
+                    context.startActivity(notificationsAppSettingsIntent(context))
+                }
+            },
+        ) {
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .appClickable {
-                            if (!notificationsGranted) {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                } else if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
-                                    context.startActivity(notificationsAppSettingsIntent(context))
-                                }
-                            } else {
-                                context.startActivity(notificationsAppSettingsIntent(context))
-                            }
-                        }.settingsRowPadding(),
+                        .settingsRowPadding(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 RememberMaterialRoundedSymbol(
@@ -183,63 +185,69 @@ internal fun RemindersSection(
             }
         }
         if (permissionLinked) {
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                SettingsToggleRow(
-                    materialSymbolName = "timer",
-                    title = stringResource(R.string.settings_reliable_reminders),
-                    subtitle = stringResource(R.string.settings_reliable_reminders_desc),
-                    checked = canScheduleExactAlarms && isIgnoringBatteryOptimizations,
-                    onCheckedChange = { wantEnabled ->
-                        val intent =
-                            if (wantEnabled && !canScheduleExactAlarms) {
-                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
-                                    data = "package:${context.packageName}".toUri()
-                                }
-                            } else if (wantEnabled && !isIgnoringBatteryOptimizations) {
-                                batteryOptimizationIntent(context)
-                            } else {
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            }
-                        context.startActivity(intent)
-                    },
-                )
-            }
-        } else {
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                SettingsToggleRow(
-                    materialSymbolName = "timer",
-                    title = stringResource(R.string.settings_reliable_reminders),
-                    subtitle = stringResource(R.string.settings_reliable_reminders_exact_desc),
-                    checked = canScheduleExactAlarms,
-                    onCheckedChange = {
-                        val intent =
+            SettingsToggleRow(
+                position = GroupPosition.MIDDLE,
+                materialSymbolName = "timer",
+                title = stringResource(R.string.settings_reliable_reminders),
+                subtitle = stringResource(R.string.settings_reliable_reminders_desc),
+                checked = canScheduleExactAlarms && isIgnoringBatteryOptimizations,
+                onCheckedChange = { wantEnabled ->
+                    val intent =
+                        if (wantEnabled && !canScheduleExactAlarms) {
                             Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
                                 data = "package:${context.packageName}".toUri()
                             }
-                        context.startActivity(intent)
-                    },
-                )
-            }
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                SettingsToggleRow(
-                    materialSymbolName = "battery_full",
-                    title = stringResource(R.string.settings_run_in_background),
-                    subtitle = stringResource(R.string.settings_run_in_background_desc),
-                    checked = isIgnoringBatteryOptimizations,
-                    onCheckedChange = { wantEnabled ->
-                        val intent =
-                            if (wantEnabled && !isIgnoringBatteryOptimizations) {
-                                batteryOptimizationIntent(context)
-                            } else {
-                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-                            }
-                        context.startActivity(intent)
-                    },
-                )
-            }
+                        } else if (wantEnabled && !isIgnoringBatteryOptimizations) {
+                            batteryOptimizationIntent(context)
+                        } else {
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        }
+                    context.startActivity(intent)
+                },
+            )
+        } else {
+            SettingsToggleRow(
+                position = GroupPosition.MIDDLE,
+                materialSymbolName = "timer",
+                title = stringResource(R.string.settings_reliable_reminders),
+                subtitle = stringResource(R.string.settings_reliable_reminders_exact_desc),
+                checked = canScheduleExactAlarms,
+                onCheckedChange = {
+                    val intent =
+                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                            data = "package:${context.packageName}".toUri()
+                        }
+                    context.startActivity(intent)
+                },
+            )
+            SettingsToggleRow(
+                position = GroupPosition.MIDDLE,
+                materialSymbolName = "battery_full",
+                title = stringResource(R.string.settings_run_in_background),
+                subtitle = stringResource(R.string.settings_run_in_background_desc),
+                checked = isIgnoringBatteryOptimizations,
+                onCheckedChange = { wantEnabled ->
+                    val intent =
+                        if (wantEnabled && !isIgnoringBatteryOptimizations) {
+                            batteryOptimizationIntent(context)
+                        } else {
+                            Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                        }
+                    context.startActivity(intent)
+                },
+            )
         }
-        GroupedListItem(
+        SettingsToggleRow(
             position = GroupPosition.MIDDLE,
+            materialSymbolName = "notification_important",
+            title = stringResource(R.string.settings_restore_notifications),
+            subtitle = stringResource(R.string.settings_restore_notifications_desc),
+            checked = reminderState.keepReminderNotificationsUntilDone,
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    reminderPrefs.setKeepReminderNotificationsUntilDone(enabled)
+                }
+            },
             modifier =
                 Modifier
                     .zIndex(if (keepUntilDoneHighlightActive) 1f else 0f)
@@ -250,53 +258,42 @@ internal fun RemindersSection(
                         expandDp = 4.dp,
                         cornerRadiusDp = 12.dp,
                     ),
-        ) {
-            SettingsToggleRow(
-                materialSymbolName = "notification_important",
-                title = stringResource(R.string.settings_restore_notifications),
-                subtitle = stringResource(R.string.settings_restore_notifications_desc),
-                checked = reminderState.keepReminderNotificationsUntilDone,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        reminderPrefs.setKeepReminderNotificationsUntilDone(enabled)
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            SettingsToggleRow(
-                materialSymbolName = "format_list_bulleted",
-                title = stringResource(R.string.settings_reminder_summary_notification),
-                subtitle = stringResource(R.string.settings_reminder_summary_notification_desc),
-                checked = reminderState.reminderSummaryNotificationEnabled,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        reminderPrefs.setReminderSummaryNotificationEnabled(enabled)
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            SettingsToggleRow(
-                materialSymbolName = "bolt",
-                title = stringResource(R.string.settings_quick_capture_title),
-                subtitle = stringResource(R.string.settings_quick_capture_subtitle),
-                checked = quickCaptureState.enabled,
-                onCheckedChange = { enabled ->
-                    scope.launch { quickCapturePrefs.setEnabled(enabled) }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            CriticalRingDurationRow(
-                duration = reminderState.criticalRingDuration,
-                onSelect = { selected ->
-                    scope.launch { reminderPrefs.setCriticalRingDuration(selected) }
-                },
-            )
-        }
-        GroupedListItem(
+        )
+        SettingsToggleRow(
+            position = GroupPosition.MIDDLE,
+            materialSymbolName = "format_list_bulleted",
+            title = stringResource(R.string.settings_reminder_summary_notification),
+            subtitle = stringResource(R.string.settings_reminder_summary_notification_desc),
+            checked = reminderState.reminderSummaryNotificationEnabled,
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    reminderPrefs.setReminderSummaryNotificationEnabled(enabled)
+                }
+            },
+        )
+        SettingsToggleRow(
+            position = GroupPosition.MIDDLE,
+            materialSymbolName = "bolt",
+            title = stringResource(R.string.settings_quick_capture_title),
+            subtitle = stringResource(R.string.settings_quick_capture_subtitle),
+            checked = quickCaptureState.enabled,
+            onCheckedChange = { enabled ->
+                scope.launch { quickCapturePrefs.setEnabled(enabled) }
+            },
+        )
+        CriticalRingDurationRow(
+            position = GroupPosition.MIDDLE,
+            duration = reminderState.criticalRingDuration,
+            onSelect = { selected ->
+                scope.launch { reminderPrefs.setCriticalRingDuration(selected) }
+            },
+        )
+        SnoozeTypeRow(
             position = GroupPosition.LAST,
+            snoozeType = reminderState.snoozeType,
+            onSelect = { selected ->
+                scope.launch { reminderPrefs.setSnoozeType(selected) }
+            },
             modifier =
                 Modifier
                     .zIndex(if (snoozeTypeHighlightActive) 1f else 0f)
@@ -307,14 +304,7 @@ internal fun RemindersSection(
                         expandDp = 4.dp,
                         cornerRadiusDp = 12.dp,
                     ),
-        ) {
-            SnoozeTypeRow(
-                snoozeType = reminderState.snoozeType,
-                onSelect = { selected ->
-                    scope.launch { reminderPrefs.setSnoozeType(selected) }
-                },
-            )
-        }
+        )
     }
 }
 
@@ -358,8 +348,10 @@ private fun rememberSettingsItemHighlightActive(
 
 @Composable
 private fun SnoozeTypeRow(
+    position: GroupPosition,
     snoozeType: SnoozeType,
     onSelect: (SnoozeType) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     val selectedLabelRes =
@@ -367,87 +359,92 @@ private fun SnoozeTypeRow(
             SnoozeType.RELATIVE -> R.string.settings_preset_type_timing
             SnoozeType.ABSOLUTE -> R.string.settings_preset_type_duration
         }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { expanded = true }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { expanded = true },
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "acute",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            RememberMaterialRoundedSymbol(
+                name = "acute",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    stringResource(R.string.settings_preset_type_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                SettingsInfoDropdown(
-                    tipText = stringResource(R.string.settings_preset_type_tooltip),
-                    contentDescription = stringResource(R.string.settings_preset_type_info_cd),
-                    bulletItems =
-                        listOf(
-                            stringResource(R.string.settings_preset_type_tooltip_timing),
-                            stringResource(R.string.settings_preset_type_tooltip_duration),
-                        ),
-                )
-            }
-        }
-        Spacer(Modifier.width(8.dp))
-        SettingsRowDropdownButton(
-            label = stringResource(selectedLabelRes),
-            expanded = expanded,
-            onExpandedChange = { isOpen -> expanded = isOpen },
-        ) {
-            val snoozeTypes = SnoozeType.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                snoozeTypes.forEachIndexed { index, option ->
-                    val optionLabelRes =
-                        when (option) {
-                            SnoozeType.RELATIVE -> R.string.settings_preset_type_timing
-                            SnoozeType.ABSOLUTE -> R.string.settings_preset_type_duration
-                        }
-                    SelectableDropdownMenuItem(
-                        selected = option == snoozeType,
-                        onClick = {
-                            onSelect(option)
-                            expanded = false
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(optionLabelRes),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = snoozeTypes.size),
-                        colors = itemColors,
-                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                        selectedLeadingIcon = {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 20.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        },
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        stringResource(R.string.settings_preset_type_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    SettingsInfoDropdown(
+                        tipText = stringResource(R.string.settings_preset_type_tooltip),
+                        contentDescription = stringResource(R.string.settings_preset_type_info_cd),
+                        bulletItems =
+                            listOf(
+                                stringResource(R.string.settings_preset_type_tooltip_timing),
+                                stringResource(R.string.settings_preset_type_tooltip_duration),
+                            ),
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsRowDropdownButton(
+                label = stringResource(selectedLabelRes),
+                expanded = expanded,
+                onExpandedChange = { isOpen -> expanded = isOpen },
+            ) {
+                val snoozeTypes = SnoozeType.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                    )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    snoozeTypes.forEachIndexed { index, option ->
+                        val optionLabelRes =
+                            when (option) {
+                                SnoozeType.RELATIVE -> R.string.settings_preset_type_timing
+                                SnoozeType.ABSOLUTE -> R.string.settings_preset_type_duration
+                            }
+                        SelectableDropdownMenuItem(
+                            selected = option == snoozeType,
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(optionLabelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = snoozeTypes.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -456,78 +453,83 @@ private fun SnoozeTypeRow(
 
 @Composable
 private fun CriticalRingDurationRow(
+    position: GroupPosition,
     duration: CriticalRingDuration,
     onSelect: (CriticalRingDuration) -> Unit,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { expanded = true }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { expanded = true },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "alarm",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.settings_critical_reminder_type_title),
-                style = MaterialTheme.typography.bodyLarge,
+            RememberMaterialRoundedSymbol(
+                name = "alarm",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
             )
-            Text(
-                stringResource(R.string.settings_critical_reminder_type_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        // The button shows the short label so it stays narrow next to the title and
-        // subtitle; the menu spells each option out.
-        SettingsRowDropdownButton(
-            label = stringResource(duration.buttonLabelRes()),
-            expanded = expanded,
-            onExpandedChange = { isOpen -> expanded = isOpen },
-        ) {
-            val durations = CriticalRingDuration.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    stringResource(R.string.settings_critical_reminder_type_title),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
-            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                durations.forEachIndexed { index, option ->
-                    SelectableDropdownMenuItem(
-                        selected = option == duration,
-                        onClick = {
-                            onSelect(option)
-                            expanded = false
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(option.menuLabelRes()),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        },
-                        shapes = MenuDefaults.itemShape(index = index, count = durations.size),
-                        colors = itemColors,
-                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                        selectedLeadingIcon = {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 20.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        },
+                Text(
+                    stringResource(R.string.settings_critical_reminder_type_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            // The button shows the short label so it stays narrow next to the title and
+            // subtitle; the menu spells each option out.
+            SettingsRowDropdownButton(
+                label = stringResource(duration.buttonLabelRes()),
+                expanded = expanded,
+                onExpandedChange = { isOpen -> expanded = isOpen },
+            ) {
+                val durations = CriticalRingDuration.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    durations.forEachIndexed { index, option ->
+                        SelectableDropdownMenuItem(
+                            selected = option == duration,
+                            onClick = {
+                                onSelect(option)
+                                expanded = false
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(option.menuLabelRes()),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = durations.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
