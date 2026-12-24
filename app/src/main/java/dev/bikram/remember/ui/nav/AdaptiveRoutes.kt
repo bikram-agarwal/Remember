@@ -44,6 +44,7 @@ import androidx.compose.material3.adaptive.layout.PaneExpansionStateKey
 import androidx.compose.material3.adaptive.layout.PaneScaffoldDirective
 import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -109,7 +110,6 @@ import dev.bikram.remember.ui.settings.SettingsRoute
 import dev.bikram.remember.ui.settings.SettingsSectionKey
 import dev.bikram.remember.ui.settings.settingsPaneSections
 import dev.bikram.remember.ui.settings.settingsSectionKeyForHighlight
-import dev.bikram.remember.ui.theme.RoundedPolygonShape
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -1061,10 +1061,7 @@ private fun SimplePaneFab(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         }
-    val fabShape =
-        remember(symbolName) {
-            RoundedPolygonShape(MaterialShapes.Cookie9Sided)
-        }
+    val fabShape = MaterialShapes.Cookie9Sided.toShape()
     // RememberFloatingActionButton applies its modifier to the FAB inside a tooltip
     // wrapper, which would drop the caller's BoxScope.align parentData — anchor it on
     // a plain Box instead so pane placement actually takes effect.

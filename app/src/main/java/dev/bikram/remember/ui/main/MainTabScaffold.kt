@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,6 +53,7 @@ import androidx.compose.material3.ToggleFloatingActionButton
 import androidx.compose.material3.adaptive.navigationsuite.ExperimentalMaterial3AdaptiveNavigationSuiteApi
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -99,7 +101,6 @@ import dev.bikram.remember.ui.history.HistorySection
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
 import dev.bikram.remember.ui.theme.MorphPolygonShape
-import dev.bikram.remember.ui.theme.RoundedPolygonShape
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -752,12 +753,17 @@ internal fun NotesCreateFabMenu(
         animationSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec()),
         label = "notes_fab_icon_rotation",
     )
+    // FloatingActionButtonMenuItemColumn clips strictly to its own bounds, so item shadows
+    // need inner margin inside the column to avoid rectangular edge clipping; offsetting the
+    // menu by the same horizontal margin keeps both the FAB and pills flush at their original x.
+    val shadowHorizontalMargin = 12.dp
     Box(
         modifier = modifier.semantics { contentDescription = description },
         contentAlignment = Alignment.BottomEnd,
     ) {
         FloatingActionButtonMenu(
             expanded = expanded,
+            modifier = Modifier.offset(x = shadowHorizontalMargin),
             button = {
                 // Compact only where the host chrome is compact: this menu is used both in the
                 // single-pane strip (full size) and in the two-pane list pane (compact).
@@ -768,35 +774,51 @@ internal fun NotesCreateFabMenu(
                     } else {
                         MaterialTheme.colorScheme.primaryContainer
                     }
-                RememberFloatingActionButton(
-                    onClick = onToggle,
-                    modifier =
-                        Modifier
-                            .shadow(
-                                elevation =
-                                    animateDpAsState(
-                                        targetValue = if (expanded) 2.dp else 4.dp,
-                                        animationSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec()),
-                                        label = "notes_fab_elevation",
-                                    ).value,
-                                shape = fabShape,
-                                clip = false,
-                            ).clip(fabShape)
-                            .semantics { contentDescription = description },
-                ) {
-                    RememberMaterialRoundedSymbol(
-                        name = "add",
-                        size = if (useCompactControls) 22.dp else 26.dp,
-                        tint = iconColor,
-                        weight = FontWeight.Medium,
-                        modifier = Modifier.graphicsLayer { rotationZ = iconRotation },
-                    )
+                Box(modifier = Modifier.padding(end = shadowHorizontalMargin)) {
+                    RememberFloatingActionButton(
+                        onClick = onToggle,
+                        modifier =
+                            Modifier
+                                .shadow(
+                                    elevation =
+                                        animateDpAsState(
+                                            targetValue = if (expanded) 2.dp else 4.dp,
+                                            animationSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec()),
+                                            label = "notes_fab_elevation",
+                                        ).value,
+                                    shape = fabShape,
+                                    clip = false,
+                                ).clip(fabShape)
+                                .semantics { contentDescription = description },
+                    ) {
+                        RememberMaterialRoundedSymbol(
+                            name = "add",
+                            size = if (useCompactControls) 22.dp else 26.dp,
+                            tint = iconColor,
+                            weight = FontWeight.Medium,
+                            modifier = Modifier.graphicsLayer { rotationZ = iconRotation },
+                        )
+                    }
                 }
             },
             horizontalAlignment = Alignment.End,
         ) {
+            val itemContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val itemContentColor = MaterialTheme.colorScheme.onSurface
+            val itemShadowElevation by animateDpAsState(
+                targetValue = if (expanded) 6.dp else 0.dp,
+                animationSpec = reducedMotionAwareSpec(motionScheme.defaultEffectsSpec()),
+                label = "notes_fab_menu_item_elevation",
+            )
+            val itemShadowShape = MaterialTheme.shapes.full
             FloatingActionButtonMenuItem(
                 onClick = onPickImport,
+                modifier =
+                    Modifier
+                        .padding(start = shadowHorizontalMargin, top = 8.dp, end = shadowHorizontalMargin)
+                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                containerColor = itemContainerColor,
+                contentColor = itemContentColor,
                 icon = {
                     RememberMaterialRoundedSymbol(
                         name = "download",
@@ -815,6 +837,12 @@ internal fun NotesCreateFabMenu(
             )
             FloatingActionButtonMenuItem(
                 onClick = onPickList,
+                modifier =
+                    Modifier
+                        .padding(horizontal = shadowHorizontalMargin)
+                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                containerColor = itemContainerColor,
+                contentColor = itemContentColor,
                 icon = {
                     RememberMaterialRoundedSymbol(
                         name = DEFAULT_LIST_HEADER_SYMBOL,
@@ -833,6 +861,12 @@ internal fun NotesCreateFabMenu(
             )
             FloatingActionButtonMenuItem(
                 onClick = onPickNote,
+                modifier =
+                    Modifier
+                        .padding(start = shadowHorizontalMargin, end = shadowHorizontalMargin, bottom = 12.dp)
+                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                containerColor = itemContainerColor,
+                contentColor = itemContentColor,
                 icon = {
                     RememberMaterialRoundedSymbol(
                         name = DEFAULT_NOTE_HEADER_SYMBOL,
@@ -874,10 +908,7 @@ private fun SimpleHistoryOrSettingsFab(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         }
-    val fabShape =
-        remember(symbolName) {
-            RoundedPolygonShape(MaterialShapes.Cookie9Sided)
-        }
+    val fabShape = MaterialShapes.Cookie9Sided.toShape()
     RememberFloatingActionButton(
         onClick = onClick,
         enabled = enabled,

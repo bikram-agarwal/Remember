@@ -66,7 +66,6 @@ import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appCombinedClickable
-import dev.bikram.remember.ui.theme.pillShape
 import dev.bikram.remember.update.OBTAINX_PACKAGE_ID
 import kotlinx.coroutines.launch
 
@@ -248,7 +247,7 @@ private fun AboutSettingsBlock(
         }
     val iconShape = MaterialTheme.shapes.extraLarge
     val authorShape = MaterialTheme.shapes.large
-    val aboutPillShape = pillShape
+    val aboutPillShape = MaterialTheme.shapes.full
     var playStoreAboutUsesListingOnly by remember { mutableStateOf(false) }
 
     val pillPadding = if (isSmallLandscape) PaddingValues(horizontal = 12.dp, vertical = 6.dp) else ButtonDefaults.ContentPadding

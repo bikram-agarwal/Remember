@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.MotionScheme
+import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -91,7 +92,7 @@ fun RememberTheme(
         }
     val typography =
         remember(customFontFamily) {
-            customFontFamily?.let { customFontTypography(it) } ?: AppTypography
+            customFontFamily?.let { fontFamily -> Typography(fontFamily = fontFamily) } ?: AppTypography
         }
     val baseDensity = LocalDensity.current
     val stableDensity = DisplayMetrics.DENSITY_DEVICE_STABLE.toFloat() / DisplayMetrics.DENSITY_DEFAULT

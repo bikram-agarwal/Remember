@@ -66,7 +66,6 @@ import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
-import dev.bikram.remember.ui.theme.pillShape
 import java.time.LocalDate
 
 private val MarkdownChecklistContinuationLineRegex = Regex("""^\s{4,}(.+)$""")
@@ -784,11 +783,12 @@ private fun MarkdownDateChipPill(
     onDateClick: ((MarkdownDateInteraction) -> Unit)?,
     onDateLongPress: ((MarkdownDateInteraction) -> Unit)?,
 ) {
+    val chipShape = MaterialTheme.shapes.full
     val clickModifier =
         when {
             onDateClick != null && onDateLongPress != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appCombinedClickable(
                         role = Role.Button,
                         onClick = { onDateClick(dateInteraction) },
@@ -796,7 +796,7 @@ private fun MarkdownDateChipPill(
                     )
             onDateClick != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appClickable(role = Role.Button) { onDateClick(dateInteraction) }
             else -> Modifier
         }
@@ -814,8 +814,8 @@ private fun MarkdownDateChipPill(
                 Modifier
                     .fillMaxWidth()
                     .height(pillHeight)
-                    .background(styler.dateContainerColor, pillShape)
-                    .border(1.dp, styler.dateBorderColor, pillShape)
+                    .background(styler.dateContainerColor, chipShape)
+                    .border(1.dp, styler.dateBorderColor, chipShape)
                     .then(clickModifier)
                     .padding(start = DATE_CHIP_PAD_START, end = DATE_CHIP_PAD_END),
         ) {

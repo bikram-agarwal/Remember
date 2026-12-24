@@ -71,7 +71,6 @@ import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.components.text.SimpleMarkdown
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.compactControlShape
-import dev.bikram.remember.ui.theme.pillShape
 import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.isObtainXInstalled
 import dev.bikram.remember.update.supportsObtainXTracking
@@ -162,7 +161,7 @@ internal fun UpdateCheckBottomSheetContent(
                                 Modifier
                                     .fillMaxWidth()
                                     .height(48.dp),
-                            shape = pillShape,
+                            shape = MaterialTheme.shapes.full,
                         ) {
                             Text(
                                 text =
@@ -511,7 +510,7 @@ private fun UpToDatePhoneIcon() {
 private fun UpdateSheetDownloadProgressBar(downloadProgress: Float) {
     val scheme = MaterialTheme.colorScheme
     val buttonHeight = 48.dp
-    val shape = pillShape
+    val shape = MaterialTheme.shapes.full
     val label =
         when {
             downloadProgress == -1f -> stringResource(R.string.settings_installing)
