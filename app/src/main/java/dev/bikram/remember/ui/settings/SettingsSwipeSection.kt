@@ -17,11 +17,15 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
@@ -59,6 +63,7 @@ import dev.bikram.remember.data.DEFAULT_SWIPE_START_TO_END_REVEAL_ACTIONS
 import dev.bikram.remember.data.NoteSwipeAction
 import dev.bikram.remember.data.SwipeGestureMode
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
@@ -599,6 +604,7 @@ private fun SwipeRevealSlotCard(
         }
         SwipeActionDropdownMenu(
             expanded = expanded,
+            selectedAction = action,
             availableActions = SwipeActionDisplayOrder,
             onDismiss = { expanded = false },
             onSelect = { selectedAction ->
@@ -675,6 +681,7 @@ private fun SwipeExecuteActionPicker(
         }
         SwipeActionDropdownMenu(
             expanded = expanded,
+            selectedAction = action,
             availableActions = availableActions,
             onDismiss = { expanded = false },
             onSelect = { selected ->
@@ -685,24 +692,57 @@ private fun SwipeExecuteActionPicker(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SwipeActionDropdownMenu(
     expanded: Boolean,
+    selectedAction: NoteSwipeAction,
     availableActions: List<NoteSwipeAction>,
     onDismiss: () -> Unit,
     onSelect: (NoteSwipeAction) -> Unit,
 ) {
-    DropdownMenu(
+    DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = Modifier.verticalScroll(rememberScrollState()),
     ) {
-        availableActions.forEach { action ->
-            RememberDropdownMenuItem(
-                text = { Text(swipeSettingsActionLabel(action)) },
-                leadingIcon = { SwipeActionIconBubble(action = action, size = 28.dp, symbolSize = 15.dp) },
-                onClick = { onSelect(action) },
+        val itemColors =
+            MenuDefaults.selectableItemColors(
+                containerColor = Color.Transparent,
+                disabledContainerColor = Color.Transparent,
             )
+        RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+            availableActions.forEachIndexed { index, itemAction ->
+                val isSelected = itemAction == selectedAction
+                SelectableDropdownMenuItem(
+                    selected = isSelected,
+                    onClick = { onSelect(itemAction) },
+                    text = {
+                        Text(
+                            text = swipeSettingsActionLabel(itemAction),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    shapes = MenuDefaults.itemShape(index = index, count = availableActions.size),
+                    colors = itemColors,
+                    leadingIcon = { SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp) },
+                    selectedLeadingIcon = {
+                        SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp)
+                    },
+                    trailingContent = {
+                        if (isSelected) {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 18.dp,
+                                weight = FontWeight.Medium,
+                            )
+                        } else {
+                            Spacer(Modifier.size(18.dp))
+                        }
+                    },
+                )
+            }
         }
     }
 }

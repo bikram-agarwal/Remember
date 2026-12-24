@@ -11,10 +11,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
+import android.view.HapticFeedbackConstants
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
@@ -25,14 +25,18 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -46,19 +50,26 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DisplayMode
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.ScrollField
+import androidx.compose.material3.ScrollFieldDefaults
+import androidx.compose.material3.ScrollFieldState
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
@@ -66,11 +77,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimeInputDefaults
 import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TimePickerColors
 import androidx.compose.material3.TimePickerDefaults
+import androidx.compose.material3.TimePickerState
+import androidx.compose.material3.ToggleButtonDefaults
+import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.VibrantTimePickerDialog
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberScrollFieldState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
@@ -83,10 +100,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -97,12 +116,18 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -113,7 +138,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -128,6 +152,8 @@ import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.data.RecurrenceEndKind
 import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.RecurrenceUnit
+import dev.bikram.remember.data.ReminderPrefs
+import dev.bikram.remember.data.TimePickerInputMode
 import dev.bikram.remember.domain.formatTimeOfDay
 import dev.bikram.remember.reminders.computeReminderDurationPresets
 import dev.bikram.remember.reminders.computeSnoozePresets
@@ -138,16 +164,22 @@ import dev.bikram.remember.ui.common.rememberBottomSheetStateWithUnsavedChanges
 import dev.bikram.remember.ui.common.rememberHoistedDigitTextFieldState
 import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberConfirmDialog
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.components.RememberUnsavedChangesDialog
+import dev.bikram.remember.ui.components.rememberDialogProperties
+import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.settings.SettingsInfoDropdown
 import dev.bikram.remember.ui.settings.SettingsRowSwitch
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import java.text.DateFormatSymbols
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
@@ -156,6 +188,7 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 
 internal data class ReminderDraft(
     val selectedDate: Long,
@@ -1367,12 +1400,14 @@ private val CALENDAR_ACTION_AREA_HEIGHT = 68.dp
 private val CALENDAR_LANDSCAPE_ACTION_WIDTH = 144.dp
 private val CALENDAR_LANDSCAPE_ACTION_GAP = 8.dp
 private val CALENDAR_PICKER_WIDTH_RESERVE = 16.dp
-private const val TIME_PICKER_MIN_DENSITY_SCALE = 0.74f
-private val TIME_PICKER_HEIGHT = 420.dp
-private val TIME_PICKER_ACTION_AREA_HEIGHT = 92.dp
-private val TIME_PICKER_LANDSCAPE_ACTION_WIDTH = 144.dp
-private val TIME_PICKER_LANDSCAPE_ACTION_GAP = 8.dp
-private val TIME_PICKER_DIALOG_MARGIN = 8.dp
+private const val SCROLL_TIME_MINUTE_MAX_FLING_ITEMS = 30
+private val SCROLL_FIELD_WIDTH = 96.dp
+private val PERIOD_TOGGLE_WIDTH = 56.dp
+private val SCROLL_MINUTE_DRAG_PER_STEP = 12.dp
+private val SCROLL_HOUR_12_DRAG_PER_STEP = 26.dp
+private val SCROLL_HOUR_24_DRAG_PER_STEP = 16.dp
+
+private var cachedTimePickerMode: TimePickerInputMode? = null
 
 @Composable
 private fun formatReminderTimePill(
@@ -1424,7 +1459,7 @@ internal fun CalendarPickerDialog(
     Dialog(
         onDismissRequest = onDismiss,
         properties =
-            DialogProperties(
+            rememberDialogProperties(
                 usePlatformDefaultWidth = false,
                 decorFitsSystemWindows = false,
             ),
@@ -1668,260 +1703,393 @@ internal fun ReminderTimePickerDialog(
     onDismiss: () -> Unit,
     onConfirm: (hour: Int, minute: Int) -> Unit,
 ) {
-    var showDial by remember { mutableStateOf(true) }
     // Capture the app-capped density BEFORE opening the Dialog. A Dialog opens its own window
     // that resets LocalDensity to the raw OS density/fontScale, so reading it inside would
     // bypass the app-wide font cap and size the picker off the uncapped OS font.
     val baseDensity = LocalDensity.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties =
-            DialogProperties(
-                usePlatformDefaultWidth = false,
-                decorFitsSystemWindows = false,
-            ),
-    ) {
-        BoxWithConstraints(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onDismiss,
-                    ),
-            contentAlignment = Alignment.Center,
-        ) {
-            val landscape = isLandscape()
-            val dialogMaxHeight = (maxHeight - TIME_PICKER_DIALOG_MARGIN * 2).coerceAtLeast(0.dp)
-            val requiredTimeHeight =
-                if (landscape) {
-                    TIME_PICKER_HEIGHT
-                } else {
-                    TIME_PICKER_HEIGHT + TIME_PICKER_ACTION_AREA_HEIGHT
+    val pickerContext = LocalContext.current
+    val appContext = pickerContext.applicationContext
+    val reminderPrefs = remember(appContext) { ReminderPrefs(appContext) }
+    val scope = rememberCoroutineScope()
+    var displayMode by remember {
+        mutableStateOf(cachedTimePickerMode ?: TimePickerInputMode.DIAL)
+    }
+    LaunchedEffect(reminderPrefs) {
+        val persisted = reminderPrefs.snapshot().timePickerMode
+        cachedTimePickerMode = persisted
+        displayMode = persisted
+    }
+    key(initialHour, initialMinute) {
+        val timePickerState =
+            rememberTimePickerState(
+                initialHour = initialHour,
+                initialMinute = initialMinute,
+                is24Hour = DateFormat.is24HourFormat(pickerContext),
+            )
+        VibrantTimePickerDialog(
+            onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(usePlatformDefaultWidth = false),
+            confirmButton = {
+                CompositionLocalProvider(LocalDensity provides baseDensity) {
+                    RememberButton(
+                        onClick = { onConfirm(timePickerState.hour, timePickerState.minute) },
+                    ) {
+                        Text(stringResource(R.string.common_save))
+                    }
                 }
-            val availableTimeHeight =
-                if (landscape) {
-                    dialogMaxHeight
-                } else {
-                    dialogMaxHeight - TIME_PICKER_ACTION_AREA_HEIGHT
+            },
+            dismissButton = {
+                CompositionLocalProvider(LocalDensity provides baseDensity) {
+                    RememberTextButton(onClick = onDismiss) {
+                        Text(stringResource(R.string.common_cancel))
+                    }
                 }
-            val pickerDensityScale =
-                if (dialogMaxHeight < requiredTimeHeight) {
-                    (availableTimeHeight / TIME_PICKER_HEIGHT)
-                        .coerceIn(TIME_PICKER_MIN_DENSITY_SCALE, 1f)
-                } else {
-                    1f
-                }
-            val pickerDensity =
-                remember(baseDensity, pickerDensityScale) {
-                    Density(
-                        density = baseDensity.density * pickerDensityScale,
-                        // When compact (short landscape), cap font so the fixed-size picker fits;
-                        // otherwise use the full app font scale so picker text stays close to the
-                        // rest of the app instead of rendering conspicuously tiny. Same rule as
-                        // CalendarPickerDialog and FilePipe's ScheduleTimePickerDialog.
-                        fontScale =
-                            if (pickerDensityScale < 1f) {
-                                baseDensity.fontScale.coerceAtMost(0.90f)
-                            } else {
-                                baseDensity.fontScale
+            },
+            modeToggleButton = {
+                CompositionLocalProvider(LocalDensity provides baseDensity) {
+                    val nextMode =
+                        when (displayMode) {
+                            TimePickerInputMode.DIAL -> TimePickerInputMode.SCROLL
+                            TimePickerInputMode.SCROLL -> TimePickerInputMode.KEYBOARD
+                            TimePickerInputMode.KEYBOARD -> TimePickerInputMode.DIAL
+                        }
+                    val nextModeLabel =
+                        stringResource(
+                            when (nextMode) {
+                                TimePickerInputMode.SCROLL -> R.string.reminder_time_switch_to_scroll
+                                TimePickerInputMode.KEYBOARD -> R.string.reminder_time_switch_to_keyboard
+                                TimePickerInputMode.DIAL -> R.string.reminder_time_switch_to_dial
                             },
-                    )
-                }
-            key(initialHour, initialMinute) {
-                val pickerContext = LocalContext.current
-                val timePickerState =
-                    rememberTimePickerState(
-                        initialHour = initialHour,
-                        initialMinute = initialMinute,
-                        is24Hour = DateFormat.is24HourFormat(pickerContext),
-                    )
-                val pickerColors =
-                    TimePickerDefaults.colors(
-                        // Dial stays surfaceContainerHigh so it contrasts against the darker
-                        // surfaceContainer card below.
-                        clockDialColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    )
-                Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    modifier =
-                        Modifier
-                            .padding(TIME_PICKER_DIALOG_MARGIN)
-                            .widthIn(max = if (landscape) 640.dp else 432.dp)
-                            .fillMaxWidth()
-                            .heightIn(
-                                min = if (landscape) dialogMaxHeight else 0.dp,
-                                max = dialogMaxHeight,
-                            ).clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = null,
-                                onClick = {},
-                            ),
-                ) {
-                    // Ambient app-capped density for the action buttons; only the dial itself is
-                    // wrapped in the compact pickerDensity so it fits. This keeps the buttons at a
-                    // readable app-scale size instead of shrinking them with the dial.
-                    CompositionLocalProvider(LocalDensity provides baseDensity) {
-                        if (landscape) {
-                            Row(
-                                modifier = Modifier.padding(end = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .weight(1f)
-                                            .padding(vertical = 12.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CompositionLocalProvider(LocalDensity provides pickerDensity) {
-                                        if (showDial) {
-                                            TimePicker(state = timePickerState, colors = pickerColors)
-                                        } else {
-                                            TimeInput(
-                                                state = timePickerState,
-                                                colors = TimeInputDefaults.colors(),
-                                            )
-                                        }
-                                    }
-                                }
-                                Spacer(Modifier.width(TIME_PICKER_LANDSCAPE_ACTION_GAP))
-                                Column(
-                                    modifier = Modifier.width(TIME_PICKER_LANDSCAPE_ACTION_WIDTH),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
-                                ) {
-                                    val timeInputModeLabel = stringResource(R.string.reminder_time_input_mode)
-                                    val timeDialModeLabel = stringResource(R.string.reminder_time_dial_mode)
-                                    TooltipBox(
-                                        positionProvider =
-                                            TooltipDefaults.rememberTooltipPositionProvider(
-                                                TooltipAnchorPosition.Above,
-                                            ),
-                                        tooltip = {
-                                            PlainTooltip {
-                                                Text(
-                                                    text =
-                                                        if (showDial) {
-                                                            timeInputModeLabel
-                                                        } else {
-                                                            timeDialModeLabel
-                                                        },
-                                                )
-                                            }
-                                        },
-                                        state = rememberTooltipState(),
-                                    ) {
-                                        RememberIconButton(
-                                            onClick = { showDial = !showDial },
-                                        ) {
-                                            RememberMaterialRoundedSymbol(
-                                                name = if (showDial) "keyboard" else "schedule",
-                                                weight = FontWeight.Medium,
-                                                modifier =
-                                                    Modifier.semantics {
-                                                        contentDescription = if (showDial) timeInputModeLabel else timeDialModeLabel
-                                                    },
-                                            )
-                                        }
-                                    }
-                                    RememberTextButton(
-                                        onClick = onDismiss,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(stringResource(R.string.common_cancel))
-                                    }
-                                    RememberTextButton(
-                                        onClick = {
-                                            onConfirm(timePickerState.hour, timePickerState.minute)
-                                        },
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        Text(stringResource(R.string.common_save))
-                                    }
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                            ) {
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .weight(1f, fill = false)
-                                            .fillMaxWidth(),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    CompositionLocalProvider(LocalDensity provides pickerDensity) {
-                                        if (showDial) {
-                                            TimePicker(state = timePickerState, colors = pickerColors)
-                                        } else {
-                                            TimeInput(
-                                                state = timePickerState,
-                                                colors = TimeInputDefaults.colors(),
-                                            )
-                                        }
-                                    }
-                                }
-                                Row(
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    val timeInputModeLabel = stringResource(R.string.reminder_time_input_mode)
-                                    val timeDialModeLabel = stringResource(R.string.reminder_time_dial_mode)
-                                    TooltipBox(
-                                        positionProvider =
-                                            TooltipDefaults.rememberTooltipPositionProvider(
-                                                TooltipAnchorPosition.Above,
-                                            ),
-                                        tooltip = {
-                                            PlainTooltip {
-                                                Text(
-                                                    text =
-                                                        if (showDial) {
-                                                            timeInputModeLabel
-                                                        } else {
-                                                            timeDialModeLabel
-                                                        },
-                                                )
-                                            }
-                                        },
-                                        state = rememberTooltipState(),
-                                    ) {
-                                        RememberIconButton(
-                                            onClick = { showDial = !showDial },
-                                        ) {
-                                            RememberMaterialRoundedSymbol(
-                                                name = if (showDial) "keyboard" else "schedule",
-                                                weight = FontWeight.Medium,
-                                                modifier =
-                                                    Modifier.semantics {
-                                                        contentDescription = if (showDial) timeInputModeLabel else timeDialModeLabel
-                                                    },
-                                            )
-                                        }
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    RememberTextButton(onClick = onDismiss) {
-                                        Text(stringResource(R.string.common_cancel))
-                                    }
-                                    RememberTextButton(
-                                        onClick = {
-                                            onConfirm(timePickerState.hour, timePickerState.minute)
-                                        },
-                                    ) {
-                                        Text(stringResource(R.string.common_save))
-                                    }
-                                }
-                            }
+                        )
+                    val nextModeIcon =
+                        when (nextMode) {
+                            TimePickerInputMode.SCROLL -> "unfold_more"
+                            TimePickerInputMode.KEYBOARD -> "keyboard"
+                            TimePickerInputMode.DIAL -> "schedule"
+                        }
+                    TooltipBox(
+                        positionProvider =
+                            TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                        tooltip = { PlainTooltip { Text(nextModeLabel) } },
+                        state = rememberTooltipState(),
+                    ) {
+                        RememberIconButton(
+                            onClick = {
+                                displayMode = nextMode
+                                cachedTimePickerMode = nextMode
+                                scope.launch { reminderPrefs.setTimePickerMode(nextMode) }
+                            },
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = nextModeIcon,
+                                weight = FontWeight.Medium,
+                                modifier = Modifier.semantics { contentDescription = nextModeLabel },
+                            )
                         }
                     }
+                }
+            },
+        ) {
+            CompositionLocalProvider(LocalDensity provides baseDensity) {
+                val pickerShapes = TimePickerDefaults.shapes()
+                val dialColors = TimePickerDefaults.vibrantColors()
+                val inputColors = TimeInputDefaults.vibrantColors()
+                // Swap directly without AnimatedContent: crossfading while the Dialog window
+                // resizes between Dial (~500dp) and Scroll/Type (~220dp) causes WindowManager
+                // surface reallocations every frame and visible stutter.
+                val scrollContentModifier =
+                    if (displayMode == TimePickerInputMode.SCROLL) {
+                        Modifier
+                    } else {
+                        Modifier.verticalScroll(rememberScrollState())
+                    }
+                Box(
+                    modifier = scrollContentModifier,
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (displayMode) {
+                        TimePickerInputMode.DIAL ->
+                            TimePicker(
+                                state = timePickerState,
+                                shapes = pickerShapes,
+                                colors = dialColors,
+                            )
+                        TimePickerInputMode.SCROLL ->
+                            FastScrollTimePicker(
+                                state = timePickerState,
+                                colors = dialColors,
+                            )
+                        TimePickerInputMode.KEYBOARD ->
+                            TimeInput(
+                                state = timePickerState,
+                                shapes = pickerShapes,
+                                colors = inputColors,
+                            )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Scales tap-and-drag distance on a [ScrollField] so dragging across half the screen covers far
+ * more values than the default 52 dp per item (e.g. ~30 minutes in one controlled drag), while
+ * leaving taps below [touchSlop] untouched so built-in ±1 tap stepping continues to work.
+ */
+private fun Modifier.fastVerticalWheelDrag(
+    scrollState: ScrollFieldState,
+    dragDpPerStep: Dp,
+    onStepChanged: (() -> Unit)? = null,
+): Modifier =
+    pointerInput(scrollState, dragDpPerStep) {
+        val stepPx = dragDpPerStep.toPx().coerceAtLeast(1f)
+        val touchSlop = viewConfiguration.touchSlop
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var totalDragY = 0f
+            var dragging = false
+            val startOption = scrollState.selectedOption
+            var lastAppliedOption = startOption
+            while (true) {
+                val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { pointer -> pointer.id == down.id } ?: break
+                if (!change.pressed) break
+                totalDragY += change.positionChange().y
+                if (!dragging && abs(totalDragY) > touchSlop) {
+                    dragging = true
+                    totalDragY -= if (totalDragY > 0f) touchSlop else -touchSlop
+                }
+                if (dragging) {
+                    change.consume()
+                    val count = scrollState.itemCount
+                    if (count > 0) {
+                        val stepDelta = (-totalDragY / stepPx).toInt()
+                        val targetOption = (startOption + stepDelta).mod(count)
+                        if (targetOption != lastAppliedOption) {
+                            lastAppliedOption = targetOption
+                            scrollState.selectedOption = targetOption
+                            onStepChanged?.invoke()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+/**
+ * Scroll-wheel time picker assembled from M3 Expressive [ScrollField]s with responsive tap-and-drag
+ * sensitivity (~30 minutes per half-screen drag) while preserving 1-minute precision and 12h/24h formatting.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun FastScrollTimePicker(
+    state: TimePickerState,
+    colors: TimePickerColors,
+) {
+    val is24Hour = state.is24hour
+    val isPm = state.hour >= 12
+    val initialHourIndex =
+        if (is24Hour) {
+            state.hour.coerceIn(0, 23)
+        } else {
+            val hour12 =
+                when (val mod = state.hour % 12) {
+                    0 -> 12
+                    else -> mod
+                }
+            hour12 - 1
+        }
+    val hourCount = if (is24Hour) 24 else 12
+    val hourScrollState =
+        rememberScrollFieldState(
+            itemCount = hourCount,
+            index = initialHourIndex,
+        )
+    val minuteScrollState =
+        rememberScrollFieldState(
+            itemCount = 60,
+            index = state.minute.coerceIn(0, 59),
+        )
+    val currentIsPm by rememberUpdatedState(isPm)
+    val view = LocalView.current
+    val hapticEnabled by rememberUpdatedState(LocalHapticEnabled.current)
+    val tickHaptic = {
+        if (hapticEnabled) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    LaunchedEffect(hourScrollState, is24Hour) {
+        snapshotFlow { hourScrollState.selectedOption }
+            .drop(1)
+            .collect { selectedOption ->
+                state.hour =
+                    if (is24Hour) {
+                        selectedOption.coerceIn(0, 23)
+                    } else {
+                        val selectedHour12 = selectedOption + 1
+                        if (currentIsPm) {
+                            if (selectedHour12 == 12) 12 else selectedHour12 + 12
+                        } else {
+                            if (selectedHour12 == 12) 0 else selectedHour12
+                        }
+                    }
+            }
+    }
+    LaunchedEffect(minuteScrollState) {
+        snapshotFlow { minuteScrollState.selectedOption }
+            .drop(1)
+            .collect { selectedOption ->
+                state.minute = selectedOption.coerceIn(0, 59)
+            }
+    }
+
+    val scrollFieldColors =
+        ScrollFieldDefaults.colors(
+            containerColor = colors.timeSelectorContainerColor,
+            contentColor = colors.timeSelectorContentColor,
+            selectedContentColor = colors.timeSelectorSelectedContentColor,
+        )
+    val hourScrollCd = stringResource(R.string.reminder_time_hour_scroll_cd)
+    val minuteScrollCd = stringResource(R.string.reminder_time_minute_scroll_cd)
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        ScrollField(
+            state = hourScrollState,
+            contentDescription = hourScrollCd,
+            modifier =
+                Modifier
+                    .width(SCROLL_FIELD_WIDTH)
+                    .height(ScrollFieldDefaults.ScrollFieldHeight)
+                    .fastVerticalWheelDrag(
+                        scrollState = hourScrollState,
+                        dragDpPerStep = if (is24Hour) SCROLL_HOUR_24_DRAG_PER_STEP else SCROLL_HOUR_12_DRAG_PER_STEP,
+                        onStepChanged = tickHaptic,
+                    ),
+            colors = scrollFieldColors,
+            flingBehavior =
+                ScrollFieldDefaults.flingBehavior(
+                    state = hourScrollState,
+                    maxFlingItems = if (is24Hour) 12 else 6,
+                ),
+            fieldAccessibilityDescription = { optionIndex ->
+                (if (is24Hour) optionIndex else optionIndex + 1).toString()
+            },
+        ) { optionIndex, selected, enabled ->
+            ScrollFieldDefaults.Item(
+                index = if (is24Hour) optionIndex else optionIndex + 1,
+                selected = selected,
+                enabled = enabled,
+                colors = scrollFieldColors,
+            )
+        }
+        Text(
+            text = ":",
+            style = MaterialTheme.typography.displayLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.padding(horizontal = 6.dp),
+        )
+        ScrollField(
+            state = minuteScrollState,
+            contentDescription = minuteScrollCd,
+            modifier =
+                Modifier
+                    .width(SCROLL_FIELD_WIDTH)
+                    .height(ScrollFieldDefaults.ScrollFieldHeight)
+                    .fastVerticalWheelDrag(
+                        scrollState = minuteScrollState,
+                        dragDpPerStep = SCROLL_MINUTE_DRAG_PER_STEP,
+                        onStepChanged = tickHaptic,
+                    ),
+            colors = scrollFieldColors,
+            flingBehavior =
+                ScrollFieldDefaults.flingBehavior(
+                    state = minuteScrollState,
+                    maxFlingItems = SCROLL_TIME_MINUTE_MAX_FLING_ITEMS,
+                ),
+            fieldAccessibilityDescription = { optionIndex -> optionIndex.toString() },
+        ) { optionIndex, selected, enabled ->
+            ScrollFieldDefaults.Item(
+                index = optionIndex,
+                selected = selected,
+                enabled = enabled,
+                colors = scrollFieldColors,
+            )
+        }
+        if (!is24Hour) {
+            Spacer(Modifier.width(12.dp))
+            val localeAmPm = remember { DateFormatSymbols.getInstance().amPmStrings }
+            val amLabel = localeAmPm.getOrNull(Calendar.AM)?.takeIf { it.isNotBlank() } ?: stringResource(R.string.reminder_time_am)
+            val pmLabel = localeAmPm.getOrNull(Calendar.PM)?.takeIf { it.isNotBlank() } ?: stringResource(R.string.reminder_time_pm)
+            // Exact ToggleButtonShapes used by M3's internal TimePicker/TimeInput ToggleItem:
+            // CircleShape when unchecked, RoundedCornerShape(12.dp) when pressed or checked.
+            val periodShapes =
+                ToggleButtonShapes(
+                    shape = CircleShape,
+                    pressedShape = RoundedCornerShape(12.dp),
+                    checkedShape = RoundedCornerShape(12.dp),
+                )
+            val periodColors =
+                ToggleButtonDefaults.colors(
+                    containerColor = colors.periodSelectorContainerColor,
+                    contentColor = colors.periodSelectorContentColor,
+                    checkedContainerColor = colors.periodSelectorSelectedContainerColor,
+                    checkedContentColor = colors.periodSelectorSelectedContentColor,
+                )
+            Column(
+                modifier =
+                    Modifier
+                        .width(PERIOD_TOGGLE_WIDTH)
+                        .height(ScrollFieldDefaults.ScrollFieldHeight),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                RememberToggleButton(
+                    checked = !isPm,
+                    onCheckedChange = { checked ->
+                        if (checked && isPm) {
+                            state.hour = (state.hour - 12).coerceIn(0, 11)
+                        }
+                    },
+                    shapes = periodShapes,
+                    colors = periodColors,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .semantics { role = Role.RadioButton },
+                ) {
+                    Text(
+                        text = amLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                    )
+                }
+                RememberToggleButton(
+                    checked = isPm,
+                    onCheckedChange = { checked ->
+                        if (checked && !isPm) {
+                            state.hour = (state.hour + 12).coerceIn(12, 23)
+                        }
+                    },
+                    shapes = periodShapes,
+                    colors = periodColors,
+                    contentPadding = PaddingValues(0.dp),
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .semantics { role = Role.RadioButton },
+                ) {
+                    Text(
+                        text = pmLabel,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                    )
                 }
             }
         }
@@ -2097,12 +2265,35 @@ private fun RepeatConfig(
                     expanded = unitMenuOpen,
                     onExpandedChange = onUnitMenuOpen,
                 ) {
-                    RecurrenceUnit.entries.forEach { u ->
-                        RememberDropdownMenuItem(
-                            text = { Text(unitLabel(u)) },
+                    val units = RecurrenceUnit.entries
+                    val itemColors =
+                        MenuDefaults.selectableItemColors(
+                            containerColor = Color.Transparent,
+                            disabledContainerColor = Color.Transparent,
+                        )
+                    units.forEachIndexed { index, recurrenceUnit ->
+                        SelectableDropdownMenuItem(
+                            selected = recurrenceUnit == unit,
                             onClick = {
-                                onUnit(u)
+                                onUnit(recurrenceUnit)
                                 onUnitMenuOpen(false)
+                            },
+                            text = {
+                                Text(
+                                    text = unitLabel(recurrenceUnit),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = units.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
                             },
                         )
                     }
@@ -2140,12 +2331,34 @@ private fun RepeatConfig(
                                 onDayOfMonthMenuOpen(it)
                             },
                         ) {
+                            val itemColors =
+                                MenuDefaults.selectableItemColors(
+                                    containerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                )
                             for (dayOfMonthOption in 1..31) {
-                                RememberDropdownMenuItem(
-                                    text = { Text(stringResource(R.string.reminder_on_day, dayOfMonthOption)) },
+                                SelectableDropdownMenuItem(
+                                    selected = dayOfMonthOption == dayOfMonth,
                                     onClick = {
                                         onDayOfMonth(dayOfMonthOption)
                                         onDayOfMonthMenuOpen(false)
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.reminder_on_day, dayOfMonthOption),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = dayOfMonthOption - 1, count = 31),
+                                    colors = itemColors,
+                                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                    selectedLeadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "check",
+                                            size = 20.dp,
+                                            weight = FontWeight.Medium,
+                                        )
                                     },
                                 )
                             }
@@ -2171,12 +2384,35 @@ private fun RepeatConfig(
                                     onNthOrdinalMenuOpen(it)
                                 },
                             ) {
-                                listOf(1, 2, 3, 4, 5).forEach { ordinal ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(ordinalLabel(ordinal)) },
+                                val ordinals = listOf(1, 2, 3, 4, 5)
+                                val itemColors =
+                                    MenuDefaults.selectableItemColors(
+                                        containerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                    )
+                                ordinals.forEachIndexed { index, ordinal ->
+                                    SelectableDropdownMenuItem(
+                                        selected = ordinal == nthOrdinal,
                                         onClick = {
                                             onNthOrdinal(ordinal)
                                             onNthOrdinalMenuOpen(false)
+                                        },
+                                        text = {
+                                            Text(
+                                                text = ordinalLabel(ordinal),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = index, count = ordinals.size),
+                                        colors = itemColors,
+                                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                        selectedLeadingIcon = {
+                                            RememberMaterialRoundedSymbol(
+                                                name = "check",
+                                                size = 20.dp,
+                                                weight = FontWeight.Medium,
+                                            )
                                         },
                                     )
                                 }
@@ -2200,20 +2436,44 @@ private fun RepeatConfig(
                                     onNthWeekdayMenuOpen(it)
                                 },
                             ) {
-                                listOf(
-                                    Calendar.SUNDAY,
-                                    Calendar.MONDAY,
-                                    Calendar.TUESDAY,
-                                    Calendar.WEDNESDAY,
-                                    Calendar.THURSDAY,
-                                    Calendar.FRIDAY,
-                                    Calendar.SATURDAY,
-                                ).forEach { wd ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(weekdayFullName(wd)) },
+                                val weekdays =
+                                    listOf(
+                                        Calendar.SUNDAY,
+                                        Calendar.MONDAY,
+                                        Calendar.TUESDAY,
+                                        Calendar.WEDNESDAY,
+                                        Calendar.THURSDAY,
+                                        Calendar.FRIDAY,
+                                        Calendar.SATURDAY,
+                                    )
+                                val itemColors =
+                                    MenuDefaults.selectableItemColors(
+                                        containerColor = Color.Transparent,
+                                        disabledContainerColor = Color.Transparent,
+                                    )
+                                weekdays.forEachIndexed { index, weekday ->
+                                    SelectableDropdownMenuItem(
+                                        selected = weekday == nthWeekday,
                                         onClick = {
-                                            onNthWeekday(wd)
+                                            onNthWeekday(weekday)
                                             onNthWeekdayMenuOpen(false)
+                                        },
+                                        text = {
+                                            Text(
+                                                text = weekdayFullName(weekday),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                            )
+                                        },
+                                        shapes = MenuDefaults.itemShape(index = index, count = weekdays.size),
+                                        colors = itemColors,
+                                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                                        selectedLeadingIcon = {
+                                            RememberMaterialRoundedSymbol(
+                                                name = "check",
+                                                size = 20.dp,
+                                                weight = FontWeight.Medium,
+                                            )
                                         },
                                     )
                                 }
@@ -2345,13 +2605,14 @@ private fun CompactDigitField(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SheetDropdown(
     value: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(
         modifier = modifier,
@@ -2383,12 +2644,14 @@ private fun SheetDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            modifier = Modifier.verticalScroll(rememberScrollState()),
         ) {
-            content()
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                content()
+            }
         }
     }
 }

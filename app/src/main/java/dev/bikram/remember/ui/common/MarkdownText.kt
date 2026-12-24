@@ -25,9 +25,12 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -65,7 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.bikram.remember.R
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.edit.FindMatchTarget
 import dev.bikram.remember.ui.edit.TextSearchHighlight
 import dev.bikram.remember.ui.edit.findMatchRanges
@@ -74,7 +77,6 @@ import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
-import dev.bikram.remember.ui.theme.pillShape
 import java.time.LocalDate
 
 private val MarkdownChecklistContinuationLineRegex = Regex("""^\s{4,}(.+)$""")
@@ -339,40 +341,54 @@ private fun MarkdownLine(
                         },
                 )
                 if (hasLongPressAction) {
-                    DropdownMenu(
+                    DropdownMenuPopup(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        RememberDropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_action_check_all)) },
-                            leadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "done_all",
-                                    size = 20.dp,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onChecklistCheckAll?.invoke()
-                            },
-                        )
-                        RememberDropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_action_uncheck_all)) },
-                            leadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "remove_done",
-                                    size = 20.dp,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onChecklistUncheckAll?.invoke()
-                            },
-                        )
+                        RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                            DropdownMenuItem(
+                                onClick = {
+                                    showMenu = false
+                                    onChecklistCheckAll?.invoke()
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.checklist_action_check_all),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                shape = MenuDefaults.itemShape(index = 0, count = 2).shape,
+                                leadingIcon = {
+                                    RememberMaterialRoundedSymbol(
+                                        name = "done_all",
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
+                                onClick = {
+                                    showMenu = false
+                                    onChecklistUncheckAll?.invoke()
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.checklist_action_uncheck_all),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                shape = MenuDefaults.itemShape(index = 1, count = 2).shape,
+                                leadingIcon = {
+                                    RememberMaterialRoundedSymbol(
+                                        name = "remove_done",
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -839,11 +855,12 @@ private fun MarkdownDateChipPill(
     onDateClick: ((MarkdownDateInteraction) -> Unit)?,
     onDateLongPress: ((MarkdownDateInteraction) -> Unit)?,
 ) {
+    val chipShape = MaterialTheme.shapes.full
     val clickModifier =
         when {
             onDateClick != null && onDateLongPress != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appCombinedClickable(
                         role = Role.Button,
                         onClick = { onDateClick(dateInteraction) },
@@ -851,7 +868,7 @@ private fun MarkdownDateChipPill(
                     )
             onDateClick != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appClickable(role = Role.Button) { onDateClick(dateInteraction) }
             else -> Modifier
         }
@@ -869,8 +886,8 @@ private fun MarkdownDateChipPill(
                 Modifier
                     .fillMaxWidth()
                     .height(pillHeight)
-                    .background(styler.dateContainerColor, pillShape)
-                    .border(1.dp, styler.dateBorderColor, pillShape)
+                    .background(styler.dateContainerColor, chipShape)
+                    .border(1.dp, styler.dateBorderColor, chipShape)
                     .then(clickModifier)
                     .padding(start = DATE_CHIP_PAD_START, end = DATE_CHIP_PAD_END),
         ) {

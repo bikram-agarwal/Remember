@@ -177,18 +177,13 @@ fun AppearanceSection(
                     onPaletteStyleChange = { style -> scope.launch { prefs.setPaletteStyle(style) } },
                 )
             }
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                val enabled = !blackThemeActive
+            val shadingEnabled = !blackThemeActive
+            val shadingContent: @Composable () -> Unit = {
                 Column(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .appClickable(enabled = !enabled) {
-                                scope.launch {
-                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                    snackbarHostState.showSnackbar(blackThemeSurfaceSettingDisabledMessage)
-                                }
-                            }.padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
+                            .padding(start = 16.dp, top = 10.dp, end = 16.dp, bottom = 10.dp),
                 ) {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -198,7 +193,7 @@ fun AppearanceSection(
                             text = stringResource(R.string.appearance_shading_intensity_title),
                             style = MaterialTheme.typography.bodyLarge,
                             color =
-                                if (enabled) {
+                                if (shadingEnabled) {
                                     MaterialTheme.colorScheme.onSurface
                                 } else {
                                     MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -209,7 +204,7 @@ fun AppearanceSection(
                             tipText = stringResource(R.string.appearance_shading_intensity_subtitle),
                             contentDescription = stringResource(R.string.appearance_shading_intensity_info_cd),
                             iconTint =
-                                if (enabled) {
+                                if (shadingEnabled) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else {
                                     MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
@@ -218,7 +213,7 @@ fun AppearanceSection(
                     }
                     ShadingIntensitySlider(
                         intensity = state.effectiveShadingIntensity(blackThemeActive),
-                        enabled = enabled,
+                        enabled = shadingEnabled,
                         onValueChange = { intensity ->
                             scope.launch {
                                 prefs.setShadingIntensity(intensity)
@@ -226,6 +221,23 @@ fun AppearanceSection(
                         },
                     )
                 }
+            }
+            if (blackThemeActive) {
+                GroupedListItem(
+                    position = GroupPosition.MIDDLE,
+                    onClick = {
+                        scope.launch {
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(blackThemeSurfaceSettingDisabledMessage)
+                        }
+                    },
+                    content = shadingContent,
+                )
+            } else {
+                GroupedListItem(
+                    position = GroupPosition.MIDDLE,
+                    content = shadingContent,
+                )
             }
             GroupedListItem(position = GroupPosition.MIDDLE) {
                 Column(
@@ -259,37 +271,34 @@ fun AppearanceSection(
                     )
                 }
             }
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                AppearanceSettingsToggleItem(
-                    title = stringResource(R.string.appearance_gradient_title),
-                    subtitle = stringResource(R.string.appearance_gradient_subtitle),
-                    checked = state.effectiveUseGradient(blackThemeActive),
-                    enabled = !blackThemeActive,
-                    onDisabledClick = {
-                        scope.launch {
-                            snackbarHostState.currentSnackbarData?.dismiss()
-                            snackbarHostState.showSnackbar(blackThemeSurfaceSettingDisabledMessage)
-                        }
-                    },
-                    onCheckedChange = { scope.launch { prefs.setUseGradient(it) } },
-                )
-            }
-            GroupedListItem(position = GroupPosition.MIDDLE) {
-                AppearanceSettingsToggleItem(
-                    title = stringResource(R.string.appearance_blur_title),
-                    subtitle = stringResource(R.string.appearance_blur_subtitle),
-                    checked = state.blurBars,
-                    leadingMaterialSymbolName = "blur_on",
-                    onCheckedChange = { scope.launch { prefs.setBlurBars(it) } },
-                )
-            }
-            GroupedListItem(position = GroupPosition.LAST) {
-                CustomFontSettingsRow(
-                    prefs = prefs,
-                    state = state,
-                    snackbarHostState = snackbarHostState,
-                )
-            }
+            AppearanceSettingsToggleItem(
+                position = GroupPosition.MIDDLE,
+                title = stringResource(R.string.appearance_gradient_title),
+                subtitle = stringResource(R.string.appearance_gradient_subtitle),
+                checked = state.effectiveUseGradient(blackThemeActive),
+                enabled = !blackThemeActive,
+                onDisabledClick = {
+                    scope.launch {
+                        snackbarHostState.currentSnackbarData?.dismiss()
+                        snackbarHostState.showSnackbar(blackThemeSurfaceSettingDisabledMessage)
+                    }
+                },
+                onCheckedChange = { scope.launch { prefs.setUseGradient(it) } },
+            )
+            AppearanceSettingsToggleItem(
+                position = GroupPosition.MIDDLE,
+                title = stringResource(R.string.appearance_blur_title),
+                subtitle = stringResource(R.string.appearance_blur_subtitle),
+                checked = state.blurBars,
+                leadingMaterialSymbolName = "blur_on",
+                onCheckedChange = { scope.launch { prefs.setBlurBars(it) } },
+            )
+            CustomFontSettingsRow(
+                position = GroupPosition.LAST,
+                prefs = prefs,
+                state = state,
+                snackbarHostState = snackbarHostState,
+            )
         }
     }
 
@@ -310,6 +319,7 @@ fun AppearanceSection(
 
 @Composable
 private fun CustomFontSettingsRow(
+    position: GroupPosition,
     prefs: ThemePrefs,
     state: ThemeState,
     snackbarHostState: SnackbarHostState,
@@ -366,49 +376,53 @@ private fun CustomFontSettingsRow(
             stringResource(R.string.appearance_custom_font_default)
         }
 
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { showImportDialog = true }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { showImportDialog = true },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "font_download",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = stringResource(R.string.appearance_custom_font_title),
-                style = MaterialTheme.typography.bodyLarge,
+            RememberMaterialRoundedSymbol(
+                name = "font_download",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = subtitleText,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        if (hasCustomFont) {
-            Spacer(Modifier.width(8.dp))
-            RememberFilledTonalIconButton(
-                onClick = {
-                    scope.launch {
-                        prefs.clearCustomFont()
-                        snackbarHostState.currentSnackbarData?.dismiss()
-                        snackbarHostState.showSnackbar(customFontResetSuccessMessage)
-                    }
-                },
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                RememberMaterialRoundedSymbol(
-                    name = "close",
+                Text(
+                    text = stringResource(R.string.appearance_custom_font_title),
+                    style = MaterialTheme.typography.bodyLarge,
                 )
+                Text(
+                    text = subtitleText,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (hasCustomFont) {
+                Spacer(Modifier.width(8.dp))
+                RememberFilledTonalIconButton(
+                    onClick = {
+                        scope.launch {
+                            prefs.clearCustomFont()
+                            snackbarHostState.currentSnackbarData?.dismiss()
+                            snackbarHostState.showSnackbar(customFontResetSuccessMessage)
+                        }
+                    },
+                ) {
+                    RememberMaterialRoundedSymbol(
+                        name = "close",
+                    )
+                }
             }
         }
     }
@@ -661,6 +675,7 @@ private fun ThemeModeSegmentedRow(
 
 @Composable
 internal fun AppearanceSettingsToggleItem(
+    position: GroupPosition,
     title: String,
     subtitle: String,
     checked: Boolean,
@@ -681,51 +696,56 @@ internal fun AppearanceSettingsToggleItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
         }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable {
-                    if (enabled) {
-                        onCheckedChange(!checked)
-                    } else {
-                        onDisabledClick?.invoke()
-                    }
-                }.settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = {
+            if (enabled) {
+                onCheckedChange(!checked)
+            } else {
+                onDisabledClick?.invoke()
+            }
+        },
     ) {
-        if (leadingMaterialSymbolName != null) {
-            RememberMaterialRoundedSymbol(
-                name = leadingMaterialSymbolName,
-                tint = subtitleColor,
-                weight = FontWeight.Medium,
-            )
-            Spacer(Modifier.width(16.dp))
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = titleColor,
-            )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = subtitleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            if (leadingMaterialSymbolName != null) {
+                RememberMaterialRoundedSymbol(
+                    name = leadingMaterialSymbolName,
+                    tint = subtitleColor,
+                    weight = FontWeight.Medium,
+                )
+                Spacer(Modifier.width(16.dp))
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = titleColor,
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsToggleSwitch(
+                checked = checked,
+                enabled = enabled,
+                onDisabledInteraction = onDisabledClick,
+                onCheckedChange = onCheckedChange,
             )
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsToggleSwitch(
-            checked = checked,
-            enabled = enabled,
-            onDisabledInteraction = onDisabledClick,
-            onCheckedChange = onCheckedChange,
-        )
     }
 }
 

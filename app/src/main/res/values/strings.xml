@@ -161,6 +161,8 @@
     <string name="main_tab_notes">Notes</string>
     <string name="main_tab_history">History</string>
     <string name="main_tab_settings">Settings</string>
+    <string name="main_nav_rail_expand_cd">Expand navigation rail</string>
+    <string name="main_nav_rail_collapse_cd">Collapse navigation rail</string>
     <string name="main_fab_close">Close</string>
     <string name="main_fab_create">Create</string>
     <string name="main_menu_share_app">Share app</string>
@@ -810,8 +812,13 @@
     <string name="icon_picker_emoji_category_objects">Objects</string>
     <string name="icon_picker_emoji_category_symbols">Symbols</string>
     <string name="icon_picker_emoji_category_flags">Flags</string>
-    <string name="reminder_time_input_mode">Type time with keyboard</string>
-    <string name="reminder_time_dial_mode">Pick time with clock dial</string>
+    <string name="reminder_time_switch_to_scroll">Switch to scroll wheel</string>
+    <string name="reminder_time_switch_to_keyboard">Type time with keyboard</string>
+    <string name="reminder_time_switch_to_dial">Switch to clock dial</string>
+    <string name="reminder_time_hour_scroll_cd">Hour</string>
+    <string name="reminder_time_minute_scroll_cd">Minute</string>
+    <string name="reminder_time_am">AM</string>
+    <string name="reminder_time_pm">PM</string>
     <string name="reminder_pick_time">Set time</string>
     <string name="reminder_pick_date">Set date</string>
     <string name="share_chooser_generic">Share</string>

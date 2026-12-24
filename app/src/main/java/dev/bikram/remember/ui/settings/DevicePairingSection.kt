@@ -60,10 +60,10 @@ import dev.bikram.remember.data.LockPrefs
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
-import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.help.HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES
 import dev.bikram.remember.ui.help.LocalOpenHelp
 import dev.bikram.remember.ui.lock.LockScreen
@@ -211,41 +211,40 @@ private fun DevicePairingContent(
         buildList<PairingRow> {
             add(
                 PairingRow("access") { position ->
-                    GroupedListItem(position = position) {
-                        ToggleRow(
-                            materialSymbolName = "devices",
-                            title = stringResource(R.string.device_pairing_toggle_title),
-                            subtitle =
-                                when {
-                                    runtimeState.lastError != null -> runtimeState.lastError
-                                    runtimeState.running ->
-                                        pluralStringResource(
-                                            R.plurals.device_pairing_toggle_subtitle_on,
-                                            runtimeState.connectedClients,
-                                            runtimeState.connectedClients,
-                                        )
-                                    else -> stringResource(R.string.device_pairing_toggle_subtitle_off)
-                                },
-                            checked = runtimeState.running,
-                            onChange = { enable ->
-                                if (enable) {
-                                    val needsLocalNetworkPermission =
-                                        Build.VERSION.SDK_INT >= 37 &&
-                                            ContextCompat.checkSelfPermission(
-                                                context,
-                                                Manifest.permission.ACCESS_LOCAL_NETWORK,
-                                            ) != PackageManager.PERMISSION_GRANTED
-                                    if (needsLocalNetworkPermission) {
-                                        localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
-                                    } else {
-                                        webCompanionController.startServer()
-                                    }
-                                } else {
-                                    webCompanionController.stopServer()
-                                }
+                    ToggleRow(
+                        position = position,
+                        materialSymbolName = "devices",
+                        title = stringResource(R.string.device_pairing_toggle_title),
+                        subtitle =
+                            when {
+                                runtimeState.lastError != null -> runtimeState.lastError
+                                runtimeState.running ->
+                                    pluralStringResource(
+                                        R.plurals.device_pairing_toggle_subtitle_on,
+                                        runtimeState.connectedClients,
+                                        runtimeState.connectedClients,
+                                    )
+                                else -> stringResource(R.string.device_pairing_toggle_subtitle_off)
                             },
-                        )
-                    }
+                        checked = runtimeState.running,
+                        onChange = { enable ->
+                            if (enable) {
+                                val needsLocalNetworkPermission =
+                                    Build.VERSION.SDK_INT >= 37 &&
+                                        ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.ACCESS_LOCAL_NETWORK,
+                                        ) != PackageManager.PERMISSION_GRANTED
+                                if (needsLocalNetworkPermission) {
+                                    localNetworkPermissionLauncher.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+                                } else {
+                                    webCompanionController.startServer()
+                                }
+                            } else {
+                                webCompanionController.stopServer()
+                            }
+                        },
+                    )
                 },
             )
             if (!accessEnabled) return@buildList
@@ -351,74 +350,73 @@ private fun DevicePairingContent(
 
             add(
                 PairingRow("secret_notes") { position ->
-                    GroupedListItem(position = position) {
-                        ToggleRow(
-                            materialSymbolName = "visibility_lock",
-                            title = stringResource(R.string.device_pairing_include_secret_title),
-                            subtitle =
-                                if (prefsState.includeSecretNotes) {
-                                    stringResource(
-                                        if (prefsState.useHttps) {
-                                            R.string.device_pairing_include_secret_subtitle_on
-                                        } else {
-                                            R.string.device_pairing_include_secret_subtitle_on_unencrypted
-                                        },
-                                    )
-                                } else {
-                                    stringResource(R.string.device_pairing_include_secret_subtitle_off)
-                                },
-                            checked = prefsState.includeSecretNotes,
-                            onChange = { include ->
-                                when {
-                                    // Showing secret notes is the sensitive direction: with app lock on, prove it's the owner first.
-                                    include && appLockActive -> showSecretNotesUnlock = true
-                                    else -> scope.launch { webCompanionPrefs.setIncludeSecretNotes(include) }
-                                }
+                    ToggleRow(
+                        position = position,
+                        materialSymbolName = "visibility_lock",
+                        title = stringResource(R.string.device_pairing_include_secret_title),
+                        subtitle =
+                            if (prefsState.includeSecretNotes) {
+                                stringResource(
+                                    if (prefsState.useHttps) {
+                                        R.string.device_pairing_include_secret_subtitle_on
+                                    } else {
+                                        R.string.device_pairing_include_secret_subtitle_on_unencrypted
+                                    },
+                                )
+                            } else {
+                                stringResource(R.string.device_pairing_include_secret_subtitle_off)
                             },
-                        )
-                    }
+                        checked = prefsState.includeSecretNotes,
+                        onChange = { include ->
+                            when {
+                                // Showing secret notes is the sensitive direction: with app lock on, prove it's the owner first.
+                                include && appLockActive -> showSecretNotesUnlock = true
+                                else -> scope.launch { webCompanionPrefs.setIncludeSecretNotes(include) }
+                            }
+                        },
+                    )
                 },
             )
 
             add(
                 PairingRow("https") { position ->
-                    GroupedListItem(position = position) {
-                        DevicePairingHttpsRow(
-                            useHttps = prefsState.useHttps,
-                            onChange = { enable ->
-                                scope.launch {
-                                    webCompanionPrefs.setUseHttps(enable)
-                                    // Make the certificate now, so its fingerprint is on screen straight away.
-                                    if (enable) {
-                                        val _ = runCatching { webCompanionController.prepareTls() }
-                                    }
-                                    // A running server switches protocol at once; one that has just stopped uses it when next turned on.
-                                    val restart = runtimeState.running
-                                    if (restart) webCompanionController.restartServer()
-                                    snackbarHostState.showSnackbar(
-                                        message =
-                                            resources.getString(
-                                                when {
-                                                    restart && enable -> R.string.device_pairing_https_restarted_on
-                                                    restart -> R.string.device_pairing_https_restarted_off
-                                                    else -> R.string.device_pairing_https_saved
-                                                },
-                                            ),
-                                        duration = SnackbarDuration.Short,
-                                    )
+                    DevicePairingHttpsRow(
+                        position = position,
+                        useHttps = prefsState.useHttps,
+                        onChange = { enable ->
+                            scope.launch {
+                                webCompanionPrefs.setUseHttps(enable)
+                                // Make the certificate now, so its fingerprint is on screen straight away.
+                                if (enable) {
+                                    val _ = runCatching { webCompanionController.prepareTls() }
                                 }
-                            },
-                        )
-                    }
+                                // A running server switches protocol at once; one that has just stopped uses it when next turned on.
+                                val restart = runtimeState.running
+                                if (restart) webCompanionController.restartServer()
+                                snackbarHostState.showSnackbar(
+                                    message =
+                                        resources.getString(
+                                            when {
+                                                restart && enable -> R.string.device_pairing_https_restarted_on
+                                                restart -> R.string.device_pairing_https_restarted_off
+                                                else -> R.string.device_pairing_https_saved
+                                            },
+                                        ),
+                                    duration = SnackbarDuration.Short,
+                                )
+                            }
+                        },
+                    )
                 },
             )
 
             if (prefsState.useHttps) {
                 add(
                     PairingRow("certificates") { position ->
-                        GroupedListItem(position = position) {
-                            DevicePairingCertificatesRow(onClick = { showCertificates = true })
-                        }
+                        DevicePairingCertificatesRow(
+                            position = position,
+                            onClick = { showCertificates = true },
+                        )
                     },
                 )
             }
@@ -442,12 +440,11 @@ private fun DevicePairingContent(
 
             add(
                 PairingRow("sessions") { position ->
-                    GroupedListItem(position = position) {
-                        DevicePairingSessionsRow(
-                            count = prefsState.sessions.size,
-                            onClick = { showSessions = true },
-                        )
-                    }
+                    DevicePairingSessionsRow(
+                        position = position,
+                        count = prefsState.sessions.size,
+                        onClick = { showSessions = true },
+                    )
                 },
             )
         }
@@ -623,58 +620,63 @@ internal fun groupPositionOf(
  */
 @Composable
 private fun DevicePairingHttpsRow(
+    position: GroupPosition,
     useHttps: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { onChange(!useHttps) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onChange(!useHttps) },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "lock",
-            size = 24.dp,
-            // Grey like every other Settings row icon.
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.size(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            RememberMaterialRoundedSymbol(
+                name = "lock",
+                size = 24.dp,
+                // Grey like every other Settings row icon.
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
+            )
+            Spacer(Modifier.size(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.device_pairing_https_title),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    SettingsInfoDropdown(
+                        tipText = stringResource(R.string.device_pairing_https_info_tooltip),
+                        contentDescription = stringResource(R.string.device_pairing_https_info_cd),
+                    )
+                }
                 Text(
-                    text = stringResource(R.string.device_pairing_https_title),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                SettingsInfoDropdown(
-                    tipText = stringResource(R.string.device_pairing_https_info_tooltip),
-                    contentDescription = stringResource(R.string.device_pairing_https_info_cd),
+                    text = stringResource(if (useHttps) R.string.device_pairing_https_subtitle_on else R.string.device_pairing_https_subtitle_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = stringResource(if (useHttps) R.string.device_pairing_https_subtitle_on else R.string.device_pairing_https_subtitle_off),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.size(16.dp))
+            SettingsToggleSwitch(
+                checked = useHttps,
+                enabled = true,
+                onCheckedChange = onChange,
             )
         }
-        Spacer(Modifier.size(16.dp))
-        SettingsToggleSwitch(
-            checked = useHttps,
-            enabled = true,
-            onCheckedChange = onChange,
-        )
     }
 }
 
@@ -817,6 +819,7 @@ private fun DevicePairingPortDialog(
     val valid = parsed != null && parsed in MIN_WEB_COMPANION_PORT..MAX_WEB_COMPANION_PORT
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberDialogProperties(),
         title = { Text(text = stringResource(R.string.device_pairing_port_dialog_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

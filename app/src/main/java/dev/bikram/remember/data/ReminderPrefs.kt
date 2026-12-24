@@ -15,6 +15,12 @@ enum class SnoozeType {
     ABSOLUTE,
 }
 
+enum class TimePickerInputMode {
+    DIAL,
+    SCROLL,
+    KEYBOARD,
+}
+
 /**
  * How long a Critical reminder rings each time it alerts. Stored by name. [NO_RING] skips the
  * alarm: each alert plays High's notification tone once instead, and still repeats.
@@ -39,6 +45,7 @@ data class ReminderPreferencesState(
     val reminderSummaryNotificationEnabled: Boolean = false,
     val snoozeType: SnoozeType = SnoozeType.RELATIVE,
     val criticalRingDuration: CriticalRingDuration = CriticalRingDuration.ONE_MINUTE,
+    val timePickerMode: TimePickerInputMode = TimePickerInputMode.DIAL,
 )
 
 private val Context.reminderDataStore by preferencesDataStore(name = "reminder_prefs")
@@ -51,6 +58,7 @@ class ReminderPrefs(
         val SUMMARY_NOTIFICATION = booleanPreferencesKey("reminder_summary_notification")
         val SNOOZE_TYPE = stringPreferencesKey("snooze_type")
         val CRITICAL_RING_DURATION = stringPreferencesKey("critical_ring_duration")
+        val TIME_PICKER_MODE = stringPreferencesKey("time_picker_mode")
     }
 
     val state: Flow<ReminderPreferencesState> =
@@ -66,6 +74,10 @@ class ReminderPrefs(
                     prefs[Keys.CRITICAL_RING_DURATION]?.let { raw ->
                         runCatching { CriticalRingDuration.valueOf(raw) }.getOrNull()
                     } ?: CriticalRingDuration.ONE_MINUTE,
+                timePickerMode =
+                    prefs[Keys.TIME_PICKER_MODE]?.let { raw ->
+                        runCatching { TimePickerInputMode.valueOf(raw) }.getOrNull()
+                    } ?: TimePickerInputMode.DIAL,
             )
         }
 
@@ -95,6 +107,12 @@ class ReminderPrefs(
         }
     }
 
+    suspend fun setTimePickerMode(mode: TimePickerInputMode) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[Keys.TIME_PICKER_MODE] = mode.name
+        }
+    }
+
     suspend fun exportForBackup(): JSONObject {
         val prefs = context.reminderDataStore.data.first()
         return JSONObject().apply {
@@ -107,6 +125,10 @@ class ReminderPrefs(
             put(
                 Keys.CRITICAL_RING_DURATION.name,
                 prefs[Keys.CRITICAL_RING_DURATION] ?: CriticalRingDuration.ONE_MINUTE.name,
+            )
+            put(
+                Keys.TIME_PICKER_MODE.name,
+                prefs[Keys.TIME_PICKER_MODE] ?: TimePickerInputMode.DIAL.name,
             )
         }
     }
@@ -132,6 +154,13 @@ class ReminderPrefs(
                     runCatching { CriticalRingDuration.valueOf(json.getString(Keys.CRITICAL_RING_DURATION.name)) }.getOrNull()
                 if (duration != null) {
                     mutable[Keys.CRITICAL_RING_DURATION] = duration.name
+                }
+            }
+            if (json.has(Keys.TIME_PICKER_MODE.name) && !json.isNull(Keys.TIME_PICKER_MODE.name)) {
+                val mode =
+                    runCatching { TimePickerInputMode.valueOf(json.getString(Keys.TIME_PICKER_MODE.name)) }.getOrNull()
+                if (mode != null) {
+                    mutable[Keys.TIME_PICKER_MODE] = mode.name
                 }
             }
         }

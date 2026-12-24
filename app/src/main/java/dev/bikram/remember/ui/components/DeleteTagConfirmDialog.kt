@@ -27,6 +27,7 @@ fun DeleteTagConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
+        properties = rememberDialogProperties(),
         title = { Text(stringResource(R.string.tag_editor_delete_confirm_title, tagName)) },
         text = { Text(stringResource(R.string.tag_editor_delete_confirm_body, noteCount)) },
         confirmButton = {

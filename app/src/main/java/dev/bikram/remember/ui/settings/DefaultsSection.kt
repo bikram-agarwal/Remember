@@ -2,12 +2,16 @@ package dev.bikram.remember.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -30,12 +35,11 @@ import dev.bikram.remember.data.RecurrenceUnit
 import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.domain.formatTimeOfDay
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.edit.ReminderTimePickerDialog
-import dev.bikram.remember.ui.feedback.appClickable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import dev.bikram.remember.data.Visibility as NoteVisibility
@@ -57,60 +61,102 @@ internal fun DefaultsSection(
     var importanceExpanded by remember { mutableStateOf(false) }
 
     GroupedListColumn {
-        GroupedListItem(position = GroupPosition.FIRST) {
-            DefaultsDropdownRow(
-                materialSymbolName = "visibility",
-                title = stringResource(R.string.settings_defaults_visibility_title),
-                subtitle = stringResource(R.string.settings_defaults_visibility_desc),
-                selectedLabel = stringResource(defaultsState.defaultVisibility.labelRes()),
-                expanded = visibilityExpanded,
-                onExpandedChange = { expanded -> visibilityExpanded = expanded },
-            ) {
-                NoteVisibility.entries.forEach { option ->
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(option.labelRes())) },
-                        onClick = {
-                            scope.launch { defaultNotePrefs.setDefaultVisibility(option) }
-                            visibilityExpanded = false
-                        },
-                    )
-                }
+        DefaultsDropdownRow(
+            position = GroupPosition.FIRST,
+            materialSymbolName = "visibility",
+            title = stringResource(R.string.settings_defaults_visibility_title),
+            subtitle = stringResource(R.string.settings_defaults_visibility_desc),
+            selectedLabel = stringResource(defaultsState.defaultVisibility.labelRes()),
+            expanded = visibilityExpanded,
+            onExpandedChange = { expanded -> visibilityExpanded = expanded },
+        ) {
+            val visibilityOptions = NoteVisibility.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            visibilityOptions.forEachIndexed { index, option ->
+                SelectableDropdownMenuItem(
+                    selected = defaultsState.defaultVisibility == option,
+                    onClick = {
+                        scope.launch { defaultNotePrefs.setDefaultVisibility(option) }
+                        visibilityExpanded = false
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(option.labelRes()),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    shapes = MenuDefaults.itemShape(index = index, count = visibilityOptions.size),
+                    colors = itemColors,
+                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                    selectedLeadingIcon = {
+                        RememberMaterialRoundedSymbol(
+                            name = "check",
+                            size = 20.dp,
+                            weight = FontWeight.Medium,
+                        )
+                    },
+                )
             }
         }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            DefaultsDropdownRow(
-                materialSymbolName = "priority_high",
-                title = stringResource(R.string.settings_defaults_importance_title),
-                subtitle = stringResource(R.string.settings_defaults_importance_desc),
-                selectedLabel = stringResource(defaultsState.defaultImportance.labelRes()),
-                expanded = importanceExpanded,
-                onExpandedChange = { expanded -> importanceExpanded = expanded },
-            ) {
-                Importance.entries.forEach { option ->
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(option.labelRes())) },
-                        onClick = {
-                            scope.launch { defaultNotePrefs.setDefaultImportance(option) }
-                            importanceExpanded = false
-                        },
-                    )
-                }
+        DefaultsDropdownRow(
+            position = GroupPosition.MIDDLE,
+            materialSymbolName = "priority_high",
+            title = stringResource(R.string.settings_defaults_importance_title),
+            subtitle = stringResource(R.string.settings_defaults_importance_desc),
+            selectedLabel = stringResource(defaultsState.defaultImportance.labelRes()),
+            expanded = importanceExpanded,
+            onExpandedChange = { expanded -> importanceExpanded = expanded },
+        ) {
+            val importanceOptions = Importance.entries
+            val itemColors =
+                MenuDefaults.selectableItemColors(
+                    containerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                )
+            importanceOptions.forEachIndexed { index, option ->
+                SelectableDropdownMenuItem(
+                    selected = defaultsState.defaultImportance == option,
+                    onClick = {
+                        scope.launch { defaultNotePrefs.setDefaultImportance(option) }
+                        importanceExpanded = false
+                    },
+                    text = {
+                        Text(
+                            text = stringResource(option.labelRes()),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    },
+                    shapes = MenuDefaults.itemShape(index = index, count = importanceOptions.size),
+                    colors = itemColors,
+                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                    selectedLeadingIcon = {
+                        RememberMaterialRoundedSymbol(
+                            name = "check",
+                            size = 20.dp,
+                            weight = FontWeight.Medium,
+                        )
+                    },
+                )
             }
         }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            DefaultsReminderTimeRow(
-                minutesOfDay = defaultsState.defaultReminderMinutesOfDay,
-                onOpenPicker = { timePickerOpen = true },
-            )
-        }
-        GroupedListItem(position = GroupPosition.LAST) {
-            DefaultsRecurrenceRow(
-                recurrence = defaultsState.defaultRecurrence,
-                onSelect = { rule ->
-                    scope.launch { defaultNotePrefs.setDefaultRecurrence(rule) }
-                },
-            )
-        }
+        DefaultsReminderTimeRow(
+            position = GroupPosition.MIDDLE,
+            minutesOfDay = defaultsState.defaultReminderMinutesOfDay,
+            onOpenPicker = { timePickerOpen = true },
+        )
+        DefaultsRecurrenceRow(
+            position = GroupPosition.LAST,
+            recurrence = defaultsState.defaultRecurrence,
+            onSelect = { rule ->
+                scope.launch { defaultNotePrefs.setDefaultRecurrence(rule) }
+            },
+        )
     }
 
     if (timePickerOpen) {
@@ -131,52 +177,57 @@ internal fun DefaultsSection(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DefaultsDropdownRow(
+    position: GroupPosition,
     materialSymbolName: String,
     title: String,
     subtitle: String,
     selectedLabel: String,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit,
-    content: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { onExpandedChange(true) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onExpandedChange(true) },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = materialSymbolName,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            RememberMaterialRoundedSymbol(
+                name = materialSymbolName,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
             )
-        }
-        Spacer(Modifier.width(8.dp))
-        SettingsRowOutlinedButton(onClick = { onExpandedChange(true) }) {
-            Text(selectedLabel)
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { onExpandedChange(false) },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                content()
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsRowDropdownButton(
+                label = selectedLabel,
+                expanded = expanded,
+                onExpandedChange = onExpandedChange,
+            ) {
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    content()
+                }
             }
         }
     }
@@ -184,6 +235,7 @@ private fun DefaultsDropdownRow(
 
 @Composable
 private fun DefaultsReminderTimeRow(
+    position: GroupPosition,
     minutesOfDay: Int,
     onOpenPicker: () -> Unit,
 ) {
@@ -194,95 +246,128 @@ private fun DefaultsReminderTimeRow(
             DefaultNotePrefs.hourFromMinutesOfDay(minutesOfDay),
             DefaultNotePrefs.minuteFromMinutesOfDay(minutesOfDay),
         )
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable(onClick = onOpenPicker)
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = onOpenPicker,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "alarm",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.settings_defaults_reminder_time_title),
-                style = MaterialTheme.typography.bodyLarge,
+            RememberMaterialRoundedSymbol(
+                name = "alarm",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
             )
-            Text(
-                stringResource(R.string.settings_defaults_reminder_time_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        SettingsRowOutlinedButton(onClick = onOpenPicker) {
-            Text(summary)
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    stringResource(R.string.settings_defaults_reminder_time_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.settings_defaults_reminder_time_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsRowTonalButton(onClick = onOpenPicker) {
+                Text(summary, maxLines = 1, softWrap = false)
+            }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DefaultsRecurrenceRow(
+    position: GroupPosition,
     recurrence: RecurrenceRule?,
     onSelect: (RecurrenceRule) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
     val selectedPreset = DefaultRecurrencePreset.fromRule(recurrence)
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { expanded = true },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "event_repeat",
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                stringResource(R.string.settings_defaults_recurrence_title),
-                style = MaterialTheme.typography.bodyLarge,
+            RememberMaterialRoundedSymbol(
+                name = "event_repeat",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
             )
-            Text(
-                stringResource(R.string.settings_defaults_recurrence_desc),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        SettingsRowOutlinedButton(onClick = { expanded = true }) {
-            Text(stringResource(selectedPreset.labelRes))
-            DropdownMenu(
-                expanded = expanded,
-                onDismissRequest = { expanded = false },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                DefaultRecurrencePreset.entries.forEach { preset ->
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(preset.labelRes)) },
-                        onClick = {
-                            onSelect(preset.toRule())
-                            expanded = false
-                        },
+                Text(
+                    stringResource(R.string.settings_defaults_recurrence_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Text(
+                    stringResource(R.string.settings_defaults_recurrence_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            SettingsRowDropdownButton(
+                label = stringResource(selectedPreset.labelRes),
+                expanded = expanded,
+                onExpandedChange = { isOpen -> expanded = isOpen },
+            ) {
+                val presets = DefaultRecurrencePreset.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    presets.forEachIndexed { index, preset ->
+                        SelectableDropdownMenuItem(
+                            selected = selectedPreset == preset,
+                            onClick = {
+                                onSelect(preset.toRule())
+                                expanded = false
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(preset.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = presets.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

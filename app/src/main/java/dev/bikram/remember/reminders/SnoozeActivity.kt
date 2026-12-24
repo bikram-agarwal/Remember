@@ -18,10 +18,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,7 +64,7 @@ import dev.bikram.remember.di.ApplicationScope
 import dev.bikram.remember.diagnostics.DiagnosticLog
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberButton
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.edit.CalendarPickerDialog
@@ -378,19 +383,44 @@ private fun SnoozeDurationChooser(
             onClick = { onDurationValueExpandedChange(true) },
         ) {
             Text(durationValue.toString())
-            DropdownMenu(
+            DropdownMenuPopup(
                 expanded = durationValueExpanded,
                 onDismissRequest = { onDurationValueExpandedChange(false) },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                modifier = Modifier.verticalScroll(rememberScrollState()),
             ) {
-                for (durationOption in 1..durationUnit.maximumValue) {
-                    RememberDropdownMenuItem(
-                        text = { Text(durationOption.toString()) },
-                        onClick = {
-                            onDurationValueChange(durationOption)
-                            onDurationValueExpandedChange(false)
-                        },
+                val maxOption = durationUnit.maximumValue
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    for (durationOption in 1..maxOption) {
+                        SelectableDropdownMenuItem(
+                            selected = durationOption == durationValue,
+                            onClick = {
+                                onDurationValueChange(durationOption)
+                                onDurationValueExpandedChange(false)
+                            },
+                            text = {
+                                Text(
+                                    text = durationOption.toString(),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = durationOption - 1, count = maxOption),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -399,19 +429,43 @@ private fun SnoozeDurationChooser(
             onClick = { onDurationUnitExpandedChange(true) },
         ) {
             Text(stringResource(durationUnit.labelRes))
-            DropdownMenu(
+            DropdownMenuPopup(
                 expanded = durationUnitExpanded,
                 onDismissRequest = { onDurationUnitExpandedChange(false) },
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
-                SnoozeDurationUnit.entries.forEach { unitOption ->
-                    RememberDropdownMenuItem(
-                        text = { Text(stringResource(unitOption.labelRes)) },
-                        onClick = {
-                            onDurationUnitChange(unitOption)
-                            onDurationUnitExpandedChange(false)
-                        },
+                val units = SnoozeDurationUnit.entries
+                val itemColors =
+                    MenuDefaults.selectableItemColors(
+                        containerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
                     )
+                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                    units.forEachIndexed { index, unitOption ->
+                        SelectableDropdownMenuItem(
+                            selected = unitOption == durationUnit,
+                            onClick = {
+                                onDurationUnitChange(unitOption)
+                                onDurationUnitExpandedChange(false)
+                            },
+                            text = {
+                                Text(
+                                    text = stringResource(unitOption.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = units.size),
+                            colors = itemColors,
+                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
+                            selectedLeadingIcon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = "check",
+                                    size = 20.dp,
+                                    weight = FontWeight.Medium,
+                                )
+                            },
+                        )
+                    }
                 }
             }
         }

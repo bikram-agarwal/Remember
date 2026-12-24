@@ -14,15 +14,18 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
-import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.webcompanion.WebSession
 
 /**
@@ -31,45 +34,53 @@ import dev.bikram.remember.webcompanion.WebSession
  */
 @Composable
 internal fun DevicePairingSessionsRow(
+    position: GroupPosition,
     count: Int,
     onClick: () -> Unit,
 ) {
-    Row(
+    val openCd = stringResource(R.string.device_pairing_sessions_open_cd)
+    GroupedListItem(
+        position = position,
+        onClick = onClick,
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable(
-                    onClickLabel = stringResource(R.string.device_pairing_sessions_open_cd),
-                    role = Role.Button,
-                    onClick = onClick,
-                ).settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.semantics {
+                role = Role.Button
+                contentDescription = openCd
+            },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "laptop",
-            size = 22.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(R.string.device_pairing_sessions_title),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = pluralStringResource(R.plurals.device_pairing_sessions_count, count, count),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        RememberMaterialRoundedSymbol(
-            name = "chevron_right",
-            autoMirror = true,
-            size = 20.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            RememberMaterialRoundedSymbol(
+                name = "laptop",
+                size = 22.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(R.string.device_pairing_sessions_title),
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = pluralStringResource(R.plurals.device_pairing_sessions_count, count, count),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            RememberMaterialRoundedSymbol(
+                name = "chevron_right",
+                autoMirror = true,
+                size = 20.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }
 

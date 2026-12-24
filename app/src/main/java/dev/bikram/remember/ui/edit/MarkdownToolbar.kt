@@ -43,6 +43,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -406,6 +407,7 @@ private fun MarkdownLinkDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        properties = rememberDialogProperties(),
         title = {
             Text(
                 if (editing) {

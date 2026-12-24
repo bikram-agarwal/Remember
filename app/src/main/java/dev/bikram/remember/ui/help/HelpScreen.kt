@@ -8,10 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -31,6 +28,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LargeTopAppBar
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -258,7 +256,7 @@ fun HelpScreen(
                     top = innerPadding.calculateTopPadding() + 8.dp,
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item(key = "search") {
                 val searchFieldState =
@@ -388,23 +386,22 @@ private fun HelpSubsectionCard(
 
     val contentDescriptionExpand = stringResource(R.string.section_expand_cd, subsection.title)
     val contentDescriptionCollapse = stringResource(R.string.section_collapse_cd, subsection.title)
-    val interactionSource = remember { MutableInteractionSource() }
 
-    GroupedListItem(position = groupPosition) {
-        Column {
+    GroupedListItem(
+        position = groupPosition,
+        onClick = onToggle,
+        modifier =
+            Modifier.semantics {
+                contentDescription =
+                    if (!isExpanded) contentDescriptionExpand else contentDescriptionCollapse
+            },
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .semantics {
-                            contentDescription =
-                                if (!isExpanded) contentDescriptionExpand else contentDescriptionCollapse
-                        }.clickable(
-                            interactionSource = interactionSource,
-                            indication = LocalIndication.current,
-                        ) {
-                            onToggle()
-                        }.padding(horizontal = 16.dp, vertical = 14.dp),
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

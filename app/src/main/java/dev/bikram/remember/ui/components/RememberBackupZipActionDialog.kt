@@ -34,6 +34,7 @@ fun RememberBackupZipActionDialog(
     if (!confirmingRestore) {
         AlertDialog(
             onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(),
             title = { Text(stringResource(R.string.backup_zip_choice_title)) },
             text = { Text(stringResource(R.string.settings_backup_help_body)) },
             confirmButton = {
@@ -63,6 +64,7 @@ fun RememberBackupZipActionDialog(
     } else {
         AlertDialog(
             onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(),
             title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

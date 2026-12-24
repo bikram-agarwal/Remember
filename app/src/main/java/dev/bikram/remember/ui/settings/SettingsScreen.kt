@@ -111,6 +111,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.components.rememberResponsiveActionIconSize
 import dev.bikram.remember.ui.components.settings.GroupPosition
@@ -883,17 +884,16 @@ fun SettingsRoute(
                                         },
                                     )
                                 }
-                                GroupedListItem(position = GroupPosition.LAST) {
-                                    SettingsToggleRow(
-                                        materialSymbolName = "vibration",
-                                        title = stringResource(R.string.settings_haptic_feedback),
-                                        subtitle = stringResource(R.string.settings_haptic_feedback_desc),
-                                        checked = interactionState.hapticFeedbackEnabled,
-                                        onCheckedChange = { enabled ->
-                                            scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
-                                        },
-                                    )
-                                }
+                                SettingsToggleRow(
+                                    position = GroupPosition.LAST,
+                                    materialSymbolName = "vibration",
+                                    title = stringResource(R.string.settings_haptic_feedback),
+                                    subtitle = stringResource(R.string.settings_haptic_feedback_desc),
+                                    checked = interactionState.hapticFeedbackEnabled,
+                                    onCheckedChange = { enabled ->
+                                        scope.launch { interactionPrefs.setHapticFeedbackEnabled(enabled) }
+                                    },
+                                )
                             }
                         }
                     }
@@ -1001,73 +1001,69 @@ fun SettingsRoute(
                         ) {
                             GroupedListColumn {
                                 if (BuildConfig.CHECK_UPDATES) {
-                                    GroupedListItem(position = GroupPosition.FIRST) {
-                                        UpdateCheckScheduleDropdown(
-                                            selected = updateState.updateCheckSchedule,
-                                            onSelect = { schedule ->
-                                                scope.launch {
-                                                    updatePrefs.setUpdateCheckSchedule(schedule)
-                                                    updateCheckWorkScheduler.syncFromPreferences()
-                                                }
-                                            },
-                                            modifier = Modifier.fillMaxWidth(),
-                                        )
-                                    }
+                                    UpdateCheckScheduleDropdown(
+                                        position = GroupPosition.FIRST,
+                                        selected = updateState.updateCheckSchedule,
+                                        onSelect = { schedule ->
+                                            scope.launch {
+                                                updatePrefs.setUpdateCheckSchedule(schedule)
+                                                updateCheckWorkScheduler.syncFromPreferences()
+                                            }
+                                        },
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
                                     if (BuildConfig.FLAVOR == "github") {
-                                        GroupedListItem(position = GroupPosition.MIDDLE) {
-                                            UpdateSettingsToggleItem(
-                                                title = stringResource(R.string.settings_save_update_apk_to_downloads),
-                                                checked = updateState.saveUpdateApkToDownloads,
-                                                onCheckedChange = { enabled ->
-                                                    scope.launch { updatePrefs.setSaveUpdateApkToDownloads(enabled) }
-                                                },
-                                            )
-                                        }
-                                    }
-                                    GroupedListItem(position = GroupPosition.MIDDLE) {
                                         UpdateSettingsToggleItem(
-                                            title = stringResource(R.string.settings_notify_new_updates),
-                                            checked = updateState.notifyOnNewUpdates,
+                                            position = GroupPosition.MIDDLE,
+                                            title = stringResource(R.string.settings_save_update_apk_to_downloads),
+                                            checked = updateState.saveUpdateApkToDownloads,
                                             onCheckedChange = { enabled ->
-                                                when {
-                                                    !enabled -> {
-                                                        pendingEnableUpdateNotificationsAfterPermission = false
-                                                        scope.launch { updatePrefs.setNotifyOnNewUpdates(false) }
-                                                    }
-                                                    updateState.updateCheckSchedule == UpdateCheckSchedule.NEVER -> {
-                                                        scope.launch {
-                                                            snackbarHostState.showSnackbar(
-                                                                resources.getString(R.string.settings_notify_updates_need_auto_check),
-                                                            )
-                                                        }
-                                                    }
-                                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                                        ContextCompat.checkSelfPermission(
-                                                            context,
-                                                            Manifest.permission.POST_NOTIFICATIONS,
-                                                        ) != PackageManager.PERMISSION_GRANTED -> {
-                                                        pendingEnableUpdateNotificationsAfterPermission = true
-                                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                                    }
-                                                    !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
-                                                        scope.launch {
-                                                            snackbarHostState.showSnackbar(
-                                                                resources.getString(R.string.settings_notify_updates_enable_notifications),
-                                                            )
-                                                        }
-                                                        context.startActivity(notificationsAppSettingsIntent(context))
-                                                    }
-                                                    else -> scope.launch { updatePrefs.setNotifyOnNewUpdates(true) }
-                                                }
+                                                scope.launch { updatePrefs.setSaveUpdateApkToDownloads(enabled) }
                                             },
                                         )
                                     }
-                                    GroupedListItem(position = checkForUpdatesRowPosition()) {
-                                        CheckForUpdatesRow(
-                                            availableUpdate = updateInfo,
-                                            onClick = { beginUpdateCheck(true) },
-                                        )
-                                    }
+                                    UpdateSettingsToggleItem(
+                                        position = GroupPosition.MIDDLE,
+                                        title = stringResource(R.string.settings_notify_new_updates),
+                                        checked = updateState.notifyOnNewUpdates,
+                                        onCheckedChange = { enabled ->
+                                            when {
+                                                !enabled -> {
+                                                    pendingEnableUpdateNotificationsAfterPermission = false
+                                                    scope.launch { updatePrefs.setNotifyOnNewUpdates(false) }
+                                                }
+                                                updateState.updateCheckSchedule == UpdateCheckSchedule.NEVER -> {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            resources.getString(R.string.settings_notify_updates_need_auto_check),
+                                                        )
+                                                    }
+                                                }
+                                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                                    ContextCompat.checkSelfPermission(
+                                                        context,
+                                                        Manifest.permission.POST_NOTIFICATIONS,
+                                                    ) != PackageManager.PERMISSION_GRANTED -> {
+                                                    pendingEnableUpdateNotificationsAfterPermission = true
+                                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                                }
+                                                !NotificationManagerCompat.from(context).areNotificationsEnabled() -> {
+                                                    scope.launch {
+                                                        snackbarHostState.showSnackbar(
+                                                            resources.getString(R.string.settings_notify_updates_enable_notifications),
+                                                        )
+                                                    }
+                                                    context.startActivity(notificationsAppSettingsIntent(context))
+                                                }
+                                                else -> scope.launch { updatePrefs.setNotifyOnNewUpdates(true) }
+                                            }
+                                        },
+                                    )
+                                    CheckForUpdatesRow(
+                                        position = checkForUpdatesRowPosition(),
+                                        availableUpdate = updateInfo,
+                                        onClick = { beginUpdateCheck(true) },
+                                    )
                                 }
                                 TrackUpdatesViaObtainXItem()
                             }
@@ -1271,6 +1267,7 @@ fun SettingsRoute(
                 restore.tempFileToDelete?.delete()
                 pendingRestore = null
             },
+            properties = rememberDialogProperties(),
             title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -10,9 +10,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -28,11 +30,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.feedback.appClickable
-import dev.bikram.remember.ui.feedback.appCombinedClickable
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.settings.GroupPosition
+import dev.bikram.remember.ui.components.settings.GroupedListItem
 
 @Composable
 internal fun BackupFolderSettingsToggleItem(
+    position: GroupPosition? = null,
     title: String,
     subtitle: String,
     infoTooltipText: String? = null,
@@ -54,59 +58,71 @@ internal fun BackupFolderSettingsToggleItem(
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
         }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable {
-                    if (!switchEnabled) {
-                        onDisabledInteraction?.invoke()
-                    } else {
-                        onCheckedChange(!checked)
-                    }
-                }.settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+    val rowContent: @Composable () -> Unit = {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = titleColor,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                if (infoTooltipText != null && infoContentDescription != null) {
-                    SettingsInfoDropdown(
-                        tipText = infoTooltipText,
-                        contentDescription = infoContentDescription,
-                        iconTint = subtitleColor,
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = titleColor,
+                        modifier = Modifier.weight(1f, fill = false),
                     )
+                    if (infoTooltipText != null && infoContentDescription != null) {
+                        SettingsInfoDropdown(
+                            tipText = infoTooltipText,
+                            contentDescription = infoContentDescription,
+                            iconTint = subtitleColor,
+                        )
+                    }
                 }
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = subtitleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = subtitleColor,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.width(16.dp))
+            SettingsToggleSwitch(
+                checked = checked,
+                enabled = switchEnabled,
+                onDisabledInteraction = onDisabledInteraction,
+                onCheckedChange = onCheckedChange,
             )
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsToggleSwitch(
-            checked = checked,
-            enabled = switchEnabled,
-            onDisabledInteraction = onDisabledInteraction,
-            onCheckedChange = onCheckedChange,
+    }
+    if (position != null) {
+        GroupedListItem(
+            position = position,
+            onClick = {
+                if (!switchEnabled) {
+                    onDisabledInteraction?.invoke()
+                } else {
+                    onCheckedChange(!checked)
+                }
+            },
+            content = rowContent,
         )
+    } else {
+        rowContent()
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun SettingsInfoDropdown(
     tipText: String,
@@ -136,47 +152,48 @@ internal fun SettingsInfoDropdown(
                 modifier = Modifier.semantics { this.contentDescription = contentDescription },
             )
         }
-        DropdownMenu(
+        DropdownMenuPopup(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.widthIn(max = 260.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .widthIn(max = 236.dp)
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (title != null) {
+            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                Column(
+                    modifier =
+                        Modifier
+                            .widthIn(max = 236.dp)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (title != null) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
                     Text(
-                        text = title,
-                        style = MaterialTheme.typography.labelLarge,
+                        text = tipText,
+                        style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                }
-                Text(
-                    text = tipText,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                bulletItems.forEach { item ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = "\u2022",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = item,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.weight(1f),
-                        )
+                    bulletItems.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "\u2022",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = item,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                 }
             }
@@ -186,46 +203,52 @@ internal fun SettingsInfoDropdown(
 
 @Composable
 internal fun BackupFolderPickerItem(
+    position: GroupPosition,
     title: String,
     subtitle: String,
     accessibilityLabel: String,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appCombinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = onClick,
+        onLongClick = onLongClick,
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Spacer(Modifier.width(16.dp))
-        SettingsRowOutlinedButton(onClick = {
-            onClick()
-        }) {
-            RememberMaterialRoundedSymbol(
-                name = "folder_open",
-                size = 18.dp,
-                weight = FontWeight.Medium,
-                modifier =
-                    Modifier.semantics {
-                        contentDescription = accessibilityLabel
-                    },
-            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsRowTonalButton(onClick = {
+                onClick()
+            }) {
+                RememberMaterialRoundedSymbol(
+                    name = "folder_open",
+                    size = 18.dp,
+                    weight = FontWeight.Medium,
+                    modifier =
+                        Modifier.semantics {
+                            contentDescription = accessibilityLabel
+                        },
+                )
+            }
         }
     }
 }

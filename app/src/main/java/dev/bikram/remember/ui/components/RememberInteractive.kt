@@ -4,6 +4,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.heightIn
@@ -14,8 +15,10 @@ import androidx.compose.material3.ButtonElevation
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CardElevation
+import androidx.compose.material3.DropdownMenuGroup
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
@@ -29,6 +32,8 @@ import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuGroupShapes
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
@@ -316,6 +321,7 @@ fun RememberFilledTonalIconButton(
     }
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RememberButton(
     onClick: () -> Unit,
@@ -333,9 +339,9 @@ fun RememberButton(
         onClick = {
             onClick()
         },
+        shapes = ButtonDefaults.shapes(shape = shape),
         modifier = modifier,
         enabled = enabled,
-        shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
@@ -345,6 +351,7 @@ fun RememberButton(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RememberTextButton(
     onClick: () -> Unit,
@@ -362,9 +369,9 @@ fun RememberTextButton(
         onClick = {
             onClick()
         },
+        shapes = ButtonDefaults.shapes(shape = shape),
         modifier = modifier,
         enabled = enabled,
-        shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
@@ -374,6 +381,7 @@ fun RememberTextButton(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RememberOutlinedButton(
     onClick: () -> Unit,
@@ -402,9 +410,9 @@ fun RememberOutlinedButton(
         onClick = {
             onClick()
         },
+        shapes = ButtonDefaults.shapes(shape = shape),
         modifier = modifier,
         enabled = enabled,
-        shape = shape,
         colors = colors,
         elevation = elevation,
         border = resolvedBorder,
@@ -414,6 +422,7 @@ fun RememberOutlinedButton(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RememberFilledTonalButton(
     onClick: () -> Unit,
@@ -431,9 +440,9 @@ fun RememberFilledTonalButton(
         onClick = {
             onClick()
         },
+        shapes = ButtonDefaults.shapes(shape = shape),
         modifier = modifier,
         enabled = enabled,
-        shape = shape,
         colors = colors,
         elevation = elevation,
         border = border,
@@ -735,6 +744,32 @@ fun RememberCheckbox(
         enabled = enabled,
         colors = colors,
         interactionSource = interactionSource,
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun RememberDropdownMenuGroup(
+    shapes: MenuGroupShapes,
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    tonalElevation: Dp = MenuDefaults.TonalElevation,
+    shadowElevation: Dp = 8.dp,
+    border: BorderStroke? = null,
+    contentPadding: PaddingValues = MenuDefaults.DropdownMenuGroupContentPadding,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    DropdownMenuGroup(
+        shapes = shapes,
+        modifier = modifier,
+        containerColor = containerColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        content = content,
     )
 }
 
