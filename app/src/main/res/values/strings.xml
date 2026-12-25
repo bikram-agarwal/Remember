@@ -165,6 +165,7 @@
     <string name="main_nav_rail_collapse_cd">Collapse navigation rail</string>
     <string name="main_fab_close">Close</string>
     <string name="main_fab_create">Create</string>
+    <string name="main_fab_selection_actions">Selection actions</string>
     <string name="main_menu_share_app">Share app</string>
     <string name="main_share_chooser_title">Share Remember</string>
     <string name="about_share_text">Finally found a solid app to manage my tasks and notes with a beautiful UI and fail-safe reminders. Check it out: %s</string>
@@ -385,6 +386,8 @@
     <string name="home_section_untagged">Untagged</string>
     <string name="home_bulk_trash">Move to trash</string>
     <string name="home_bulk_tag">Tag / untag</string>
+    <string name="home_bulk_tags">Tags</string>
+    <string name="history_bulk_delete_short">Delete</string>
     <string name="home_bulk_tag_sheet_title">Bulk edit tags</string>
     <string name="home_bulk_tag_sheet_subtitle_intro">Tap to cycle:</string>
     <string name="home_bulk_tag_sheet_subtitle_add">Add to all,</string>

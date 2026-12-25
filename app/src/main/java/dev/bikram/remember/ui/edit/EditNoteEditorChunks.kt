@@ -353,6 +353,7 @@ internal fun EditNoteFormatBarContent(
         ) {
             Surface(
                 color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 shape = formatBarShape,
                 modifier = Modifier.fillMaxWidth(),
             ) {

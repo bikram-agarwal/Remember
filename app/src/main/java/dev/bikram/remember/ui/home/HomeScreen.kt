@@ -25,12 +25,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -42,10 +39,8 @@ import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -61,6 +56,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -79,9 +75,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -91,8 +84,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
 import dev.bikram.remember.data.InteractionState
@@ -103,18 +94,17 @@ import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.NotesFilter
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.normalizeTagName
-import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.bulkActionSnackbarMessage
 import dev.bikram.remember.ui.common.noteMosaicColumnCount
 import dev.bikram.remember.ui.common.rememberNotificationsAllowed
 import dev.bikram.remember.ui.components.DeleteTagConfirmDialog
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.NoteCardUiModel
-import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.SelectionActionItem
+import dev.bikram.remember.ui.components.SelectionChromeState
+import dev.bikram.remember.ui.components.SelectionTopBarControls
 import dev.bikram.remember.ui.components.SwipeableRememberNoteCard
-import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
-import dev.bikram.remember.ui.components.rememberSelectionActionBarListClearance
 import dev.bikram.remember.ui.components.toNoteCardUiModel
 import dev.bikram.remember.ui.edit.BULK_EXPORT_ZIP_FILE_NAME
 import dev.bikram.remember.ui.edit.NoteIcon
@@ -126,10 +116,7 @@ import dev.bikram.remember.ui.modifiers.rememberContentOverflowScrollEnabled
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
-import dev.bikram.remember.ui.theme.LocalLiquidGlass
-import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
-import dev.bikram.remember.ui.theme.LocalUseGradient
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
@@ -193,6 +180,7 @@ fun HomeRoute(
     pendingNewNoteKind: NoteKind? = null,
     showSelectionActionBar: Boolean = true,
     onSelectableVisibleIdsChanged: (Set<Long>) -> Unit = {},
+    onSelectionChromeStateChange: (SelectionChromeState?) -> Unit = {},
 ) {
     val vm: HomeViewModel = hiltViewModel()
     val state by vm.state.collectAsStateWithLifecycle()
@@ -264,6 +252,7 @@ fun HomeRoute(
         pendingNewNoteKind = pendingNewNoteKind,
         showSelectionActionBar = showSelectionActionBar,
         onSelectableVisibleIdsChanged = onSelectableVisibleIdsChanged,
+        onSelectionChromeStateChange = onSelectionChromeStateChange,
         scrollToNoteIds = scrollToNoteIds,
         onScrollToNoteHandled = vm::onScrollHandled,
     )
@@ -323,6 +312,7 @@ fun HomeScreen(
     pendingNewNoteKind: NoteKind? = null,
     showSelectionActionBar: Boolean = true,
     onSelectableVisibleIdsChanged: (Set<Long>) -> Unit = {},
+    onSelectionChromeStateChange: (SelectionChromeState?) -> Unit = {},
     scrollToNoteIds: Set<Long> = emptySet(),
     onScrollToNoteHandled: () -> Unit = {},
 ) {
@@ -543,18 +533,102 @@ fun HomeScreen(
             Modifier
         }
 
-    val liquidGlass = LocalLiquidGlass.current
-    val backdropSurfaceColor =
-        if (LocalUseGradient.current) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.background
+    val latestSelectedNotesForExport by rememberUpdatedState(selectedNotesForExport)
+    val latestOnPinSelected by rememberUpdatedState(onPinSelected)
+    val latestOnStarSelected by rememberUpdatedState(onStarSelected)
+    val latestOnMarkSelectedDone by rememberUpdatedState(onMarkSelectedDone)
+    val latestOnArchiveSelected by rememberUpdatedState(onArchiveSelected)
+    val latestOnTrashSelected by rememberUpdatedState(onTrashSelected)
+    val latestOnSelectionChromeStateChange by rememberUpdatedState(onSelectionChromeStateChange)
+    val canExportSelected = selectedNotesForExport.isNotEmpty()
+    val selectionChromeState =
+        remember(
+            showSelectionActionBar,
+            state.inSelectionMode,
+            state.selectedIds.size,
+            state.canPinSelected,
+            state.canStarSelected,
+            canExportSelected,
+        ) {
+            if (!showSelectionActionBar || !state.inSelectionMode) {
+                null
+            } else {
+                SelectionChromeState(
+                    selectedCount = state.selectedIds.size,
+                    barActions =
+                        listOf(
+                            SelectionActionItem(
+                                key = "home_pin",
+                                symbolName = "push_pin",
+                                labelRes = R.string.edit_bottom_bar_pin,
+                                contentDescriptionRes = R.string.home_bulk_pin_cd,
+                                enabled = state.canPinSelected,
+                                onClick = { latestOnPinSelected() },
+                            ),
+                            SelectionActionItem(
+                                key = "home_done",
+                                symbolName = "check_circle",
+                                labelRes = R.string.edit_bottom_bar_mark_done,
+                                contentDescriptionRes = R.string.home_bulk_mark_done_cd,
+                                onClick = { latestOnMarkSelectedDone() },
+                            ),
+                            SelectionActionItem(
+                                key = "home_archive",
+                                symbolName = "archive",
+                                labelRes = R.string.edit_bottom_bar_archive,
+                                contentDescriptionRes = R.string.home_bulk_archive_cd,
+                                onClick = { latestOnArchiveSelected() },
+                            ),
+                            SelectionActionItem(
+                                key = "home_trash",
+                                symbolName = "delete",
+                                labelRes = R.string.edit_bottom_bar_trash,
+                                contentDescriptionRes = R.string.home_bulk_trash_cd,
+                                destructive = true,
+                                onClick = { latestOnTrashSelected() },
+                            ),
+                        ),
+                    fabActions =
+                        listOf(
+                            SelectionActionItem(
+                                key = "home_star",
+                                symbolName = "star",
+                                labelRes = R.string.edit_bottom_bar_star,
+                                contentDescriptionRes = R.string.home_bulk_star_cd,
+                                enabled = state.canStarSelected,
+                                onClick = { latestOnStarSelected() },
+                            ),
+                            SelectionActionItem(
+                                key = "home_tag",
+                                symbolName = "label",
+                                labelRes = R.string.home_bulk_tags,
+                                contentDescriptionRes = R.string.home_bulk_tag_cd,
+                                onClick = { tagSheetOpen = true },
+                            ),
+                            SelectionActionItem(
+                                key = "home_export",
+                                symbolName = "download",
+                                labelRes = R.string.home_bulk_export,
+                                contentDescriptionRes = R.string.home_bulk_export_cd,
+                                enabled = canExportSelected,
+                                onClick = {
+                                    val notesToExport = latestSelectedNotesForExport
+                                    if (notesToExport.isNotEmpty()) {
+                                        pendingExportNotes = notesToExport
+                                        exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
+                                    }
+                                },
+                            ),
+                        ),
+                )
+            }
         }
-    val selectionBarBackdrop =
-        rememberLayerBackdrop {
-            drawRect(backdropSurfaceColor)
-            drawContent()
-        }
+    LaunchedEffect(selectionChromeState) {
+        latestOnSelectionChromeStateChange(selectionChromeState)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnSelectionChromeStateChange(null) }
+    }
 
     Scaffold(
         modifier =
@@ -591,32 +665,6 @@ fun HomeScreen(
                     }
                 },
         containerColor = Color.Transparent,
-        bottomBar = {
-            if (showSelectionActionBar) {
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalLiquidGlassBackdrop provides selectionBarBackdrop,
-                ) {
-                    HomeSelectionActionBar(
-                        visible = state.inSelectionMode,
-                        onExportSelected = {
-                            if (selectedNotesForExport.isNotEmpty()) {
-                                pendingExportNotes = selectedNotesForExport
-                                exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
-                            }
-                        },
-                        onTagSelected = { tagSheetOpen = true },
-                        onPinSelected = onPinSelected,
-                        pinEnabled = state.canPinSelected,
-                        onStarSelected = onStarSelected,
-                        starEnabled = state.canStarSelected,
-                        onMarkDoneSelected = onMarkSelectedDone,
-                        onArchiveSelected = onArchiveSelected,
-                        onTrashSelected = onTrashSelected,
-                        bottomPadding = navBarInset + PillBottomBarHeight + PillBottomScrimExtra + 24.dp,
-                    )
-                }
-            }
-        },
     ) { _ ->
         // Pane mode (showSelectionActionBar = false) has no floating pill over this list,
         // so the pill-sized bottom blur band is dropped.
@@ -627,11 +675,7 @@ fun HomeScreen(
                     ?: Modifier
             }
         val topInset = statusBarInset + 68.dp
-        val selectionBarClearance =
-            rememberSelectionActionBarListClearance(
-                visible = showSelectionActionBar && state.inSelectionMode,
-            )
-        val bottomPadding = bottomInset + 24.dp + selectionBarClearance
+        val bottomPadding = bottomInset + 24.dp
         val listContentPadding =
             remember(topInset, bottomPadding) {
                 PaddingValues(
@@ -752,15 +796,7 @@ fun HomeScreen(
             )
 
         BoxWithConstraints(
-            Modifier
-                .fillMaxSize()
-                .then(
-                    if (liquidGlass && showSelectionActionBar && state.inSelectionMode) {
-                        Modifier.layerBackdrop(selectionBarBackdrop)
-                    } else {
-                        Modifier
-                    },
-                ),
+            Modifier.fillMaxSize(),
         ) {
             // Height of the area actually visible between the list's top inset and the
             // bottom chrome padding. The empty state centers within THIS, not the raw
@@ -893,54 +929,12 @@ fun HomeScreen(
                         },
                     )
                 } else if (showSelectionActionBar) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        val actionButtonSize = rememberResponsiveActionButtonSize()
-                        val cdSelectAll = stringResource(R.string.home_select_all)
-                        Box(modifier = Modifier.size(actionButtonSize)) {
-                            RememberFilledTonalIconButton(
-                                onClick = { onSelectAllVisible(selectableVisibleIds) },
-                                enabled = selectableVisibleIds.isNotEmpty(),
-                                modifier = Modifier.align(Alignment.Center).size(actionButtonSize),
-                            ) {
-                                RememberMaterialRoundedSymbol(
-                                    name = "select_all",
-                                    weight = FontWeight.Medium,
-                                    modifier = Modifier.semantics { contentDescription = cdSelectAll },
-                                )
-                            }
-                            Badge(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.BottomStart)
-                                        .offset(x = 2.dp, y = (-2).dp),
-                                containerColor = MaterialTheme.colorScheme.primary,
-                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                            ) {
-                                Text(
-                                    text = state.selectedIds.size.toString(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            }
-                        }
-                        Spacer(Modifier.width(6.dp))
-                        val cdUnselectAll = stringResource(R.string.home_unselect_all)
-                        RememberFilledTonalIconButton(
-                            onClick = onClearSelection,
-                            modifier = Modifier.size(actionButtonSize),
-                            colors =
-                                IconButtonDefaults.filledTonalIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                ),
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = "deselect",
-                                weight = FontWeight.Medium,
-                                modifier = Modifier.semantics { contentDescription = cdUnselectAll },
-                            )
-                        }
-                        Spacer(Modifier.width(4.dp))
-                    }
+                    SelectionTopBarControls(
+                        selectedCount = state.selectedIds.size,
+                        selectAllEnabled = selectableVisibleIds.isNotEmpty(),
+                        onSelectAll = { onSelectAllVisible(selectableVisibleIds) },
+                        onClearSelection = onClearSelection,
+                    )
                 }
             }
 

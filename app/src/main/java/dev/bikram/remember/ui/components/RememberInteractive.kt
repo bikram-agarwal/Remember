@@ -1,6 +1,5 @@
 package dev.bikram.remember.ui.components
 
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -60,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
@@ -85,7 +83,6 @@ import dev.bikram.remember.ui.theme.LocalLiquidGlassWindowBackdrop
 import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.liquidGlassRimBorder
 import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
-import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 
 @Composable
@@ -106,32 +103,6 @@ fun rememberResponsiveActionButtonSize(
             else -> defaultSize
         }
     return targetSize
-}
-
-/**
- * Extra list bottom inset for when the floating multi-select action bar is showing.
- *
- * The bar is drawn in the Scaffold bottomBar slot above the nav pill, so it does not grow
- * the list's contentPadding by itself. This clearance matches the bar height (responsive
- * action button + ButtonGroup vertical padding) plus a small gap, and animates with the
- * bar's enter/exit so the last rows / section headers can scroll clear of it.
- */
-@Composable
-fun rememberSelectionActionBarListClearance(visible: Boolean): Dp {
-    val barHeight =
-        rememberResponsiveActionButtonSize(
-            defaultSize = 44.dp,
-            compactSize = 40.dp,
-            ultraCompactSize = 36.dp,
-        ) + 20.dp
-    val targetClearance = if (visible) barHeight + 8.dp else 0.dp
-    val animatedClearance by
-        animateDpAsState(
-            targetValue = targetClearance,
-            animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec()),
-            label = "selectionActionBarListClearance",
-        )
-    return animatedClearance
 }
 
 @Composable
@@ -865,7 +836,11 @@ fun RememberDropdownMenuGroup(
         contentPadding = contentPadding,
         interactionSource = interactionSource,
     ) {
-        CompositionLocalProvider(LocalDropdownMenuGroupShapes provides shapes) {
+        CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides
+                androidx.compose.material3.contentColorFor(containerColor),
+            LocalDropdownMenuGroupShapes provides shapes,
+        ) {
             content()
         }
     }

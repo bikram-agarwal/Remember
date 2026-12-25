@@ -118,8 +118,9 @@ fun RememberMaterialRoundedSymbol(
                     fontSize = fontSize,
                     lineHeight = fontSize,
                     fontFamily = fontFamily,
-                    // Material Symbols icons are driven by the `rlig` feature (required ligatures).
-                    fontFeatureSettings = "\"rlig\" 1, \"liga\" 1",
+                    // Material Symbols icons are driven by `rlig` (required ligatures) and `rclt`
+                    // (required contextual alternates, which swaps FILL=1 `.fill` glyphs).
+                    fontFeatureSettings = "\"rlig\" 1, \"liga\" 1, \"rclt\" 1",
                     textAlign = TextAlign.Center,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                     lineHeightStyle = FlatLineHeightStyle,

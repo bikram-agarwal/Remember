@@ -2,19 +2,15 @@ package dev.bikram.remember.ui.history
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,9 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -41,25 +35,24 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.Badge
 import androidx.compose.material3.ButtonGroup
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,7 +70,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -90,8 +82,6 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
@@ -113,24 +103,19 @@ import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.NoteCardUiModel
 import dev.bikram.remember.ui.components.RememberConfirmDialog
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
-import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.SelectionActionItem
+import dev.bikram.remember.ui.components.SelectionChromeState
+import dev.bikram.remember.ui.components.SelectionTopBarControls
 import dev.bikram.remember.ui.components.SwipeRevealTile
-import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
-import dev.bikram.remember.ui.components.rememberSelectionActionBarListClearance
 import dev.bikram.remember.ui.components.toNoteCardUiModel
 import dev.bikram.remember.ui.modifiers.PillBottomBarHeight
 import dev.bikram.remember.ui.modifiers.PillBottomScrimExtra
 import dev.bikram.remember.ui.modifiers.applyToScrollableList
 import dev.bikram.remember.ui.modifiers.rememberContentOverflowScrollEnabled
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
-import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
-import dev.bikram.remember.ui.theme.LocalLiquidGlass
-import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalReducedMotion
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
-import dev.bikram.remember.ui.theme.LocalUseGradient
-import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -434,6 +419,7 @@ fun HistoryRoute(
     onOpenNote: (NoteWithItems, Boolean) -> Unit,
     activeNoteId: Long? = null,
     showSelectionActionBar: Boolean = true,
+    onSelectionChromeStateChange: (SelectionChromeState?) -> Unit = {},
 ) {
     val vm: HistoryViewModel = hiltViewModel()
     val trashed by vm.trashedItems.collectAsStateWithLifecycle()
@@ -579,18 +565,78 @@ fun HistoryRoute(
         }
     }
 
-    val liquidGlass = LocalLiquidGlass.current
-    val backdropSurfaceColor =
-        if (LocalUseGradient.current) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.background
+    val latestOnSelectionChromeStateChange by rememberUpdatedState(onSelectionChromeStateChange)
+    val selectionChromeState =
+        remember(showSelectionActionBar, inSelectionMode, section, selectedIds.size) {
+            if (!showSelectionActionBar || !inSelectionMode) {
+                null
+            } else {
+                SelectionChromeState(
+                    selectedCount = selectedIds.size,
+                    barActions =
+                        buildList {
+                            if (section == HistorySection.TRASH) {
+                                add(
+                                    SelectionActionItem(
+                                        key = "history_restore",
+                                        symbolName = "restore_from_trash",
+                                        labelRes = R.string.edit_bottom_bar_restore,
+                                        contentDescriptionRes = R.string.edit_bottom_bar_restore_cd,
+                                        onClick = vm::restoreSelected,
+                                    ),
+                                )
+                                add(
+                                    SelectionActionItem(
+                                        key = "history_archive",
+                                        symbolName = "archive",
+                                        labelRes = R.string.edit_bottom_bar_archive,
+                                        contentDescriptionRes = R.string.edit_bottom_bar_archive_cd,
+                                        onClick = vm::archiveSelectedFromTrash,
+                                    ),
+                                )
+                            } else {
+                                add(
+                                    SelectionActionItem(
+                                        key = "history_unarchive",
+                                        symbolName = "unarchive",
+                                        labelRes = R.string.edit_bottom_bar_unarchive,
+                                        contentDescriptionRes = R.string.edit_bottom_bar_unarchive_cd,
+                                        onClick = vm::unarchiveSelected,
+                                    ),
+                                )
+                                add(
+                                    SelectionActionItem(
+                                        key = "history_trash",
+                                        symbolName = "delete_sweep",
+                                        labelRes = R.string.edit_bottom_bar_trash,
+                                        contentDescriptionRes = R.string.history_archive_move_to_trash_cd,
+                                        iconSize = 26.dp,
+                                        onClick = vm::moveSelectedArchivedToTrash,
+                                    ),
+                                )
+                            }
+                            // Permanent delete is gated by the confirmation dialog; the actual VM
+                            // call only fires after the user confirms.
+                            add(
+                                SelectionActionItem(
+                                    key = "history_delete_forever",
+                                    symbolName = "delete_forever",
+                                    labelRes = R.string.history_bulk_delete_short,
+                                    contentDescriptionRes = R.string.edit_bottom_bar_delete_forever_cd,
+                                    destructive = true,
+                                    onClick = { bulkDeleteForeverOpen = true },
+                                ),
+                            )
+                        },
+                )
+            }
         }
-    val selectionBarBackdrop =
-        rememberLayerBackdrop {
-            drawRect(backdropSurfaceColor)
-            drawContent()
-        }
+    LaunchedEffect(selectionChromeState) {
+        latestOnSelectionChromeStateChange(selectionChromeState)
+    }
+    DisposableEffect(Unit) {
+        onDispose { latestOnSelectionChromeStateChange(null) }
+    }
 
     Box(
         modifier =
@@ -631,16 +677,7 @@ fun HistoryRoute(
         // Blur only on the scroll layer (Home pattern). Top bar sits above so scrim/blur do not
         // paint over the toggles; list contentPadding lets rows scroll under the transparent bar.
         Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .then(
-                        if (liquidGlass && showSelectionActionBar && inSelectionMode) {
-                            Modifier.layerBackdrop(selectionBarBackdrop)
-                        } else {
-                            Modifier
-                        },
-                    ),
+            modifier = Modifier.fillMaxSize(),
         ) {
             AnimatedContent(
                 targetState = section,
@@ -702,17 +739,13 @@ fun HistoryRoute(
                             topBarInset + 12.dp
                         }
                     }
-                val selectionBarClearance =
-                    rememberSelectionActionBarListClearance(
-                        visible = showSelectionActionBar && inSelectionMode,
-                    )
                 if (targetRows.isNotEmpty()) {
                     val contentPadding =
                         PaddingValues(
                             start = 16.dp,
                             end = 16.dp,
                             top = listTopPadding,
-                            bottom = pillInset + 24.dp + selectionBarClearance,
+                            bottom = pillInset + 24.dp,
                         )
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                         val mosaicColumnCount = noteMosaicColumnCount(maxWidth)
@@ -914,35 +947,16 @@ fun HistoryRoute(
             HistoryScreenTopBar(
                 section = section,
                 onSectionChange = onSectionChange,
+                showSelectionControls = showSelectionActionBar && inSelectionMode,
+                selectedCount = selectedIds.size,
+                selectAllEnabled = selectableVisibleIds.isNotEmpty(),
+                onSelectAll = { vm.selectNotes(selectableVisibleIds) },
+                onClearSelection = vm::clearSelection,
                 modifier =
                     Modifier
                         .align(Alignment.TopCenter)
                         .zIndex(2f),
             )
-        }
-        if (showSelectionActionBar) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                LocalLiquidGlassBackdrop provides selectionBarBackdrop,
-            ) {
-                HistorySelectionActionBar(
-                    visible = inSelectionMode,
-                    section = section,
-                    selectedCount = selectedIds.size,
-                    selectableVisibleIds = selectableVisibleIds,
-                    onClearSelection = vm::clearSelection,
-                    onSelectAll = { vm.selectNotes(selectableVisibleIds) },
-                    onUnselectAll = vm::clearSelection,
-                    onRestoreSelected = vm::restoreSelected,
-                    onArchiveSelected = vm::archiveSelectedFromTrash,
-                    // Permanent delete is gated by a confirmation sheet; the actual VM
-                    // call only fires after the user taps Delete in that sheet.
-                    onDeleteForeverSelected = { bulkDeleteForeverOpen = true },
-                    onUnarchiveSelected = vm::unarchiveSelected,
-                    onTrashSelected = vm::moveSelectedArchivedToTrash,
-                    bottomPadding = navBarInset + PillBottomBarHeight + PillBottomScrimExtra + 24.dp,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
         }
     }
 
@@ -978,343 +992,6 @@ fun HistoryRoute(
             onDismiss = { bulkDeleteForeverOpen = false },
             destructive = true,
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-private fun HistorySelectionActionBar(
-    visible: Boolean,
-    section: HistorySection,
-    selectedCount: Int,
-    selectableVisibleIds: Set<Long>,
-    onClearSelection: () -> Unit,
-    onSelectAll: () -> Unit,
-    onUnselectAll: () -> Unit,
-    onRestoreSelected: () -> Unit,
-    onArchiveSelected: () -> Unit,
-    onDeleteForeverSelected: () -> Unit,
-    onUnarchiveSelected: () -> Unit,
-    onTrashSelected: () -> Unit,
-    bottomPadding: androidx.compose.ui.unit.Dp,
-    modifier: Modifier = Modifier,
-) {
-    val spatialSpec =
-        reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.IntSize>())
-    val fadeInSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
-    val fadeOutSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec<Float>())
-    Box(
-        modifier =
-            modifier
-                .fillMaxWidth()
-                .padding(bottom = bottomPadding),
-        contentAlignment = Alignment.Center,
-    ) {
-        AnimatedVisibility(
-            visible = visible,
-            enter =
-                expandVertically(animationSpec = spatialSpec, expandFrom = Alignment.Bottom) +
-                    fadeIn(animationSpec = fadeInSpec),
-            exit =
-                shrinkVertically(animationSpec = spatialSpec, shrinkTowards = Alignment.Bottom) +
-                    fadeOut(animationSpec = fadeOutSpec),
-        ) {
-            val liquidGlass = LocalLiquidGlass.current
-            val barShape = MaterialTheme.shapes.extraExtraLarge
-            val surfaceColor = MaterialTheme.colorScheme.surfaceContainerHigh
-            LiquidGlassBackdropHost(
-                shape = barShape,
-                tintColor = defaultLiquidGlassTint(surfaceColor),
-                blurRadius = 8.dp,
-                refractionHeight = 12.dp,
-                refractionAmount = 24.dp,
-            ) {
-                Surface(
-                    shape = barShape,
-                    color = if (liquidGlass) androidx.compose.ui.graphics.Color.Transparent else surfaceColor,
-                    tonalElevation = if (liquidGlass) 0.dp else 3.dp,
-                    shadowElevation = if (liquidGlass) 0.dp else 3.dp,
-                ) {
-                    val exitLabel = stringResource(R.string.home_select_exit_cd)
-                    val exitInteractionSource = remember { MutableInteractionSource() }
-                    val exitColors =
-                        IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    val cdSelectAll = stringResource(R.string.home_select_all)
-                    val selectAllInteractionSource = remember { MutableInteractionSource() }
-                    val cdUnselectAll = stringResource(R.string.home_unselect_all)
-                    val unselectAllInteractionSource = remember { MutableInteractionSource() }
-                    val unselectAllColors =
-                        IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    val restoreLabel = stringResource(R.string.edit_bottom_bar_restore)
-                    val cdRestore = stringResource(R.string.edit_bottom_bar_restore_cd)
-                    val restoreInteractionSource = remember { MutableInteractionSource() }
-                    val archiveLabel = stringResource(R.string.edit_bottom_bar_archive)
-                    val cdArchive = stringResource(R.string.edit_bottom_bar_archive_cd)
-                    val archiveInteractionSource = remember { MutableInteractionSource() }
-                    val unarchiveLabel = stringResource(R.string.edit_bottom_bar_unarchive)
-                    val cdUnarchive = stringResource(R.string.edit_bottom_bar_unarchive_cd)
-                    val unarchiveInteractionSource = remember { MutableInteractionSource() }
-                    val trashLabel = stringResource(R.string.common_move_to_trash)
-                    val cdTrash = stringResource(R.string.history_archive_move_to_trash_cd)
-                    val trashInteractionSource = remember { MutableInteractionSource() }
-                    val deleteForeverLabel = stringResource(R.string.edit_bottom_bar_delete_forever)
-                    val cdDeleteForever = stringResource(R.string.edit_bottom_bar_delete_forever_cd)
-                    val deleteForeverInteractionSource = remember { MutableInteractionSource() }
-                    val deleteForeverColors =
-                        IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                        )
-                    val actionButtonSize =
-                        rememberResponsiveActionButtonSize(
-                            defaultSize = 44.dp,
-                            compactSize = 40.dp,
-                            ultraCompactSize = 36.dp,
-                        )
-                    ButtonGroup(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                        overflowIndicator = { menuState ->
-                            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-                        },
-                    ) {
-                        customItem(
-                            buttonGroupContent = {
-                                RememberFilledTonalIconButton(
-                                    onClick = onClearSelection,
-                                    modifier = Modifier.size(actionButtonSize).animateWidth(exitInteractionSource),
-                                    interactionSource = exitInteractionSource,
-                                    tooltipLabel = exitLabel,
-                                    colors = exitColors,
-                                ) {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "close",
-                                        weight = FontWeight.Medium,
-                                        modifier = Modifier.semantics { contentDescription = exitLabel },
-                                    )
-                                }
-                            },
-                            menuContent = { menuState ->
-                                RememberDropdownMenuItem(
-                                    text = { Text(exitLabel) },
-                                    onClick = {
-                                        onClearSelection()
-                                        menuState.dismiss()
-                                    },
-                                )
-                            },
-                        )
-                        customItem(
-                            buttonGroupContent = {
-                                Box(modifier = Modifier.size(actionButtonSize)) {
-                                    RememberFilledTonalIconButton(
-                                        onClick = onSelectAll,
-                                        enabled = selectableVisibleIds.isNotEmpty(),
-                                        modifier =
-                                            Modifier
-                                                .align(Alignment.Center)
-                                                .size(actionButtonSize)
-                                                .animateWidth(selectAllInteractionSource),
-                                        interactionSource = selectAllInteractionSource,
-                                        tooltipLabel = cdSelectAll,
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "select_all",
-                                            weight = FontWeight.Medium,
-                                            modifier = Modifier.semantics { contentDescription = cdSelectAll },
-                                        )
-                                    }
-                                    Badge(
-                                        modifier =
-                                            Modifier
-                                                .align(Alignment.BottomStart)
-                                                .offset(x = 2.dp, y = (-2).dp),
-                                        containerColor = MaterialTheme.colorScheme.primary,
-                                        contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    ) {
-                                        Text(
-                                            text = selectedCount.toString(),
-                                            style = MaterialTheme.typography.labelSmall,
-                                        )
-                                    }
-                                }
-                            },
-                            menuContent = { menuState ->
-                                RememberDropdownMenuItem(
-                                    text = { Text(cdSelectAll) },
-                                    onClick = {
-                                        onSelectAll()
-                                        menuState.dismiss()
-                                    },
-                                )
-                            },
-                        )
-                        customItem(
-                            buttonGroupContent = {
-                                RememberFilledTonalIconButton(
-                                    onClick = onUnselectAll,
-                                    enabled = selectedCount > 0,
-                                    modifier = Modifier.size(actionButtonSize).animateWidth(unselectAllInteractionSource),
-                                    interactionSource = unselectAllInteractionSource,
-                                    tooltipLabel = cdUnselectAll,
-                                    colors = unselectAllColors,
-                                ) {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "deselect",
-                                        weight = FontWeight.Medium,
-                                        modifier = Modifier.semantics { contentDescription = cdUnselectAll },
-                                    )
-                                }
-                            },
-                            menuContent = { menuState ->
-                                RememberDropdownMenuItem(
-                                    text = { Text(cdUnselectAll) },
-                                    onClick = {
-                                        onUnselectAll()
-                                        menuState.dismiss()
-                                    },
-                                )
-                            },
-                        )
-                        if (section == HistorySection.TRASH) {
-                            customItem(
-                                buttonGroupContent = {
-                                    RememberFilledTonalIconButton(
-                                        onClick = onRestoreSelected,
-                                        modifier = Modifier.size(actionButtonSize).animateWidth(restoreInteractionSource),
-                                        interactionSource = restoreInteractionSource,
-                                        tooltipLabel = restoreLabel,
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "restore_from_trash",
-                                            weight = FontWeight.Medium,
-                                            modifier = Modifier.semantics { contentDescription = cdRestore },
-                                        )
-                                    }
-                                },
-                                menuContent = { menuState ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(restoreLabel) },
-                                        onClick = {
-                                            onRestoreSelected()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
-                            customItem(
-                                buttonGroupContent = {
-                                    RememberFilledTonalIconButton(
-                                        onClick = onArchiveSelected,
-                                        modifier = Modifier.size(actionButtonSize).animateWidth(archiveInteractionSource),
-                                        interactionSource = archiveInteractionSource,
-                                        tooltipLabel = archiveLabel,
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "archive",
-                                            weight = FontWeight.Medium,
-                                            modifier = Modifier.semantics { contentDescription = cdArchive },
-                                        )
-                                    }
-                                },
-                                menuContent = { menuState ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(archiveLabel) },
-                                        onClick = {
-                                            onArchiveSelected()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
-                        } else {
-                            customItem(
-                                buttonGroupContent = {
-                                    RememberFilledTonalIconButton(
-                                        onClick = onUnarchiveSelected,
-                                        modifier = Modifier.size(actionButtonSize).animateWidth(unarchiveInteractionSource),
-                                        interactionSource = unarchiveInteractionSource,
-                                        tooltipLabel = unarchiveLabel,
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "unarchive",
-                                            weight = FontWeight.Medium,
-                                            modifier = Modifier.semantics { contentDescription = cdUnarchive },
-                                        )
-                                    }
-                                },
-                                menuContent = { menuState ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(unarchiveLabel) },
-                                        onClick = {
-                                            onUnarchiveSelected()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
-                            customItem(
-                                buttonGroupContent = {
-                                    RememberFilledTonalIconButton(
-                                        onClick = onTrashSelected,
-                                        modifier = Modifier.size(actionButtonSize).animateWidth(trashInteractionSource),
-                                        interactionSource = trashInteractionSource,
-                                        tooltipLabel = trashLabel,
-                                    ) {
-                                        RememberMaterialRoundedSymbol(
-                                            name = "delete_sweep",
-                                            weight = FontWeight.Medium,
-                                            modifier = Modifier.semantics { contentDescription = cdTrash },
-                                        )
-                                    }
-                                },
-                                menuContent = { menuState ->
-                                    RememberDropdownMenuItem(
-                                        text = { Text(trashLabel) },
-                                        onClick = {
-                                            onTrashSelected()
-                                            menuState.dismiss()
-                                        },
-                                    )
-                                },
-                            )
-                        }
-                        customItem(
-                            buttonGroupContent = {
-                                RememberFilledTonalIconButton(
-                                    onClick = onDeleteForeverSelected,
-                                    modifier = Modifier.size(actionButtonSize).animateWidth(deleteForeverInteractionSource),
-                                    interactionSource = deleteForeverInteractionSource,
-                                    tooltipLabel = deleteForeverLabel,
-                                    colors = deleteForeverColors,
-                                ) {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "delete_forever",
-                                        size = 20.dp,
-                                        weight = FontWeight.Medium,
-                                        modifier = Modifier.semantics { contentDescription = cdDeleteForever },
-                                    )
-                                }
-                            },
-                            menuContent = { menuState ->
-                                RememberDropdownMenuItem(
-                                    text = { Text(deleteForeverLabel) },
-                                    onClick = {
-                                        onDeleteForeverSelected()
-                                        menuState.dismiss()
-                                    },
-                                )
-                            },
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -1568,9 +1245,16 @@ private fun EmptyState(
 private fun HistoryScreenTopBar(
     section: HistorySection,
     onSectionChange: (HistorySection) -> Unit,
+    showSelectionControls: Boolean,
+    selectedCount: Int,
+    selectAllEnabled: Boolean,
+    onSelectAll: () -> Unit,
+    onClearSelection: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(
+    val fadeInSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
+    val fadeOutSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec<Float>())
+    Box(
         modifier =
             modifier
                 .fillMaxWidth()
@@ -1578,16 +1262,43 @@ private fun HistoryScreenTopBar(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .height(HistoryTopBarContentHeight)
                 .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
+        contentAlignment = Alignment.Center,
     ) {
-        HistorySectionToggleGroup(
-            section = section,
-            onSectionChange = onSectionChange,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp),
-        )
+        AnimatedContent(
+            targetState = showSelectionControls,
+            transitionSpec = {
+                fadeIn(animationSpec = fadeInSpec) togetherWith fadeOut(animationSpec = fadeOutSpec)
+            },
+            label = "history_top_bar_mode",
+            modifier = Modifier.fillMaxWidth(),
+        ) { inSelection ->
+            if (inSelection) {
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SelectionTopBarControls(
+                        selectedCount = selectedCount,
+                        selectAllEnabled = selectAllEnabled,
+                        onSelectAll = onSelectAll,
+                        onClearSelection = onClearSelection,
+                    )
+                }
+            } else {
+                HistorySectionToggleGroup(
+                    section = section,
+                    onSectionChange = onSectionChange,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp),
+                )
+            }
+        }
     }
 }
 

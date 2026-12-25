@@ -58,6 +58,7 @@ import dev.bikram.remember.ui.common.LocalSystemWindowAdaptiveInfo
 import dev.bikram.remember.ui.common.rememberNotificationsAllowed
 import dev.bikram.remember.ui.common.rememberShareAppAction
 import dev.bikram.remember.ui.common.supportsMultiPaneLayout
+import dev.bikram.remember.ui.components.SelectionChromeState
 import dev.bikram.remember.ui.components.UpdateChromeState
 import dev.bikram.remember.ui.components.alertChromeSummary
 import dev.bikram.remember.ui.components.showBackupRestoreOutcome
@@ -346,6 +347,8 @@ fun RememberNavGraph(
     var lastPresentedAlertKey by rememberSaveable { mutableStateOf<String?>(null) }
     var createNoteInPane by remember { mutableStateOf<(() -> Unit)?>(null) }
     var createListInPane by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var notesSelectionChrome by remember { mutableStateOf<SelectionChromeState?>(null) }
+    var historySelectionChrome by remember { mutableStateOf<SelectionChromeState?>(null) }
     val shareApp = rememberShareAppAction()
     val windowAdaptiveInfo = LocalSystemWindowAdaptiveInfo.current ?: currentWindowAdaptiveInfoV2()
     val paneScaffoldDirective =
@@ -737,6 +740,9 @@ fun RememberNavGraph(
                                 onOpenNote = { note, forceEdit -> navController.openEditRouteFor(note, forceEdit) },
                                 onCreateNote = { navController.navigate(Routes.editNote(null)) },
                                 onCreateList = { navController.navigate(Routes.editList(null)) },
+                                onSelectionChromeStateChange = { selectionState ->
+                                    notesSelectionChrome = selectionState
+                                },
                             )
                         }
                     }
@@ -777,6 +783,9 @@ fun RememberNavGraph(
                                     historyVisibleItemCount = visibleItemCount
                                 },
                                 onOpenNote = { note, forceEdit -> navController.openEditRouteFor(note, forceEdit) },
+                                onSelectionChromeStateChange = { selectionState ->
+                                    historySelectionChrome = selectionState
+                                },
                             )
                         }
                     }
@@ -1147,6 +1156,16 @@ fun RememberNavGraph(
                 blockedReminderCount = blockedReminderCount,
                 alertBarsExpanded = alertBarsExpanded,
                 onAlertBarsExpandedChange = { expanded -> alertBarsExpanded = expanded },
+                selectionChromeState =
+                    if (useDualPaneMode) {
+                        null
+                    } else {
+                        when (currentMainTab) {
+                            MainTab.Notes -> notesSelectionChrome
+                            MainTab.History -> historySelectionChrome
+                            MainTab.Settings, null -> null
+                        }
+                    },
             ) { closeRevealRequest ->
                 // Lets the editor's Behavior sheet open Help at a subsection; see LocalOpenHelp.
                 // Pushed on top, so Back returns to the editor with its state intact.

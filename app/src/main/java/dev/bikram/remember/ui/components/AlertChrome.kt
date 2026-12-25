@@ -26,12 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleFloatingActionButton
-import androidx.compose.material3.ToggleFloatingActionButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -41,8 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
@@ -65,11 +62,11 @@ import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.LocalAllowCompactControls
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isSmallLandscape
+import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
 import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.MorphPolygonShape
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
-import dev.bikram.remember.ui.theme.rememberLiquidGlass
 import kotlin.math.roundToInt
 
 /** Fallback width for bars anchored to the FAB, where the room to their right isn't known. */
@@ -129,6 +126,11 @@ fun AlertFloatingFab(
         }
     val openContainerColor = scheme.surfaceVariant
     val openContentColor = scheme.onSurfaceVariant
+    val containerColor by animateColorAsState(
+        targetValue = if (expanded) openContainerColor else closedContainerColor,
+        animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec()),
+        label = "alert_fab_container_color",
+    )
     val contentColor by animateColorAsState(
         targetValue = if (expanded) openContentColor else closedContentColor,
         animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec()),
@@ -140,7 +142,7 @@ fun AlertFloatingFab(
         animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec()),
         label = "alert_fab_shape_morph",
     )
-    val fabShape = MorphPolygonShape(fabMorph, shapeProgress)
+    val fabShape = remember(fabMorph, shapeProgress) { MorphPolygonShape(fabMorph, shapeProgress) }
     val fabSize = if (useCompactFab) rememberResponsiveActionButtonSize() else 56.dp
     val scaleFactor = if (useCompactFab) fabSize.value / 56f else 1f
     val density = LocalDensity.current
@@ -149,86 +151,75 @@ fun AlertFloatingFab(
     val chevronAlpha = shapeProgress
     val liquidGlass = LocalLiquidGlass.current
     val isDark = LocalIsDark.current
-    val glassBaseColor = if (expanded) openContainerColor else closedContainerColor
+    val fabElevation =
+        if (liquidGlass) {
+            FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+        } else {
+            FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
+        }
 
     Box(
         modifier = modifier.size(fabSize),
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .matchParentSize()
-                    .rememberLiquidGlass(
-                        shape = fabShape,
-                        tintColor = glassBaseColor.copy(alpha = if (isDark) 0.48f else 0.56f),
-                        blurRadius = 6.dp,
-                        refractionHeight = 12.dp,
-                        refractionAmount = 24.dp,
-                        enabled = liquidGlass,
-                    ),
-        )
-        ToggleFloatingActionButton(
-            checked = expanded,
-            onCheckedChange = { onClick() },
-            containerColor =
-                if (liquidGlass) {
-                    ToggleFloatingActionButtonDefaults.containerColor(
-                        initialColor = Color.Transparent,
-                        finalColor = Color.Transparent,
-                    )
-                } else {
-                    ToggleFloatingActionButtonDefaults.containerColor(
-                        initialColor = closedContainerColor,
-                        finalColor = openContainerColor,
-                    )
-                },
-            modifier =
-                Modifier
-                    .size(fabSize)
-                    .then(
-                        if (liquidGlass) {
-                            Modifier
-                        } else {
-                            Modifier.shadow(
-                                elevation = 2.dp,
-                                shape = fabShape,
-                                clip = false,
-                            )
-                        },
-                    ).clip(fabShape)
-                    .semantics { contentDescription = label },
+        // Built on LiquidGlassBackdropHost + RememberFloatingActionButton (not M3's
+        // ToggleFloatingActionButton, whose hardcoded 6.dp shadow over a 16dp->28dp GenericShape
+        // casts a dark rim with an excluded square/octagon core onto transparent Liquid Glass).
+        LiquidGlassBackdropHost(
+            shape = fabShape,
+            modifier = Modifier.matchParentSize(),
+            tintColor = containerColor.copy(alpha = if (isDark) 0.48f else 0.56f),
+            blurRadius = 6.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 24.dp,
         ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center,
+            RememberFloatingActionButton(
+                onClick = onClick,
+                shape = fabShape,
+                containerColor = if (liquidGlass) Color.Transparent else containerColor,
+                contentColor = contentColor,
+                elevation = fabElevation,
+                tooltipLabel = label,
+                modifier =
+                    Modifier
+                        .size(fabSize)
+                        .semantics { contentDescription = label },
             ) {
-                RememberMaterialRoundedSymbol(
-                    name = summary.iconName,
-                    size = 28.dp * scaleFactor,
-                    tint = contentColor,
-                    weight = FontWeight.Medium,
-                    modifier =
-                        Modifier.graphicsLayer {
-                            alpha = alertIconAlpha
-                            translationY = -iconTravelPx * shapeProgress
-                        },
-                )
-                RememberMaterialRoundedSymbol(
-                    name = "chevron_right",
-                    autoMirror = true,
-                    size = 28.dp * scaleFactor,
-                    tint = contentColor,
-                    weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .offset(y = 1.dp * scaleFactor)
-                            .graphicsLayer {
-                                alpha = chevronAlpha
-                                rotationZ = 90f
-                                translationY = iconTravelPx * (1f - shapeProgress)
-                            },
-                )
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (alertIconAlpha > 0.01f) {
+                        RememberMaterialRoundedSymbol(
+                            name = summary.iconName,
+                            size = 28.dp * scaleFactor,
+                            tint = contentColor,
+                            weight = FontWeight.Medium,
+                            modifier =
+                                Modifier.graphicsLayer {
+                                    alpha = alertIconAlpha
+                                    translationY = -iconTravelPx * shapeProgress
+                                },
+                        )
+                    }
+                    if (chevronAlpha > 0.01f) {
+                        RememberMaterialRoundedSymbol(
+                            name = "chevron_right",
+                            autoMirror = true,
+                            size = 28.dp * scaleFactor,
+                            tint = contentColor,
+                            weight = FontWeight.Medium,
+                            modifier =
+                                Modifier
+                                    .offset(y = 1.dp * scaleFactor)
+                                    .graphicsLayer {
+                                        alpha = chevronAlpha
+                                        rotationZ = 90f
+                                        translationY = iconTravelPx * (1f - shapeProgress)
+                                    },
+                        )
+                    }
+                }
             }
         }
         AlertFabBadge(

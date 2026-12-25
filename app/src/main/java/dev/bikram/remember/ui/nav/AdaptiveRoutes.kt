@@ -1,12 +1,18 @@
 package dev.bikram.remember.ui.nav
 
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -85,6 +91,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
@@ -119,6 +127,11 @@ import dev.bikram.remember.ui.settings.SettingsRoute
 import dev.bikram.remember.ui.settings.SettingsSectionKey
 import dev.bikram.remember.ui.settings.settingsPaneSections
 import dev.bikram.remember.ui.settings.settingsSectionKeyForHighlight
+import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
+import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -247,6 +260,12 @@ fun NotesTwoPaneRoute(
     // ViewModel and already handles OpenNote (via onOpenNote) and bulk-action
     // snackbars. A second collector would double-handle every event.
 
+    LaunchedEffect(state.inSelectionMode) {
+        if (state.inSelectionMode) {
+            createFabExpanded = false
+        }
+    }
+
     LaunchedEffect(visibleNotes, activeDetailId, searchShelfIds) {
         val visibleIds = visibleNotes.map { note -> note.note.id }
         val currentDetailId = activeDetailId
@@ -294,53 +313,71 @@ fun NotesTwoPaneRoute(
         scaffoldState = navigator.scaffoldState,
         listPane = {
             AnimatedPane {
-                Box(Modifier.fillMaxSize()) {
-                    HomeRoute(
-                        interactionPrefs = interactionPrefs,
-                        closeRevealRequest = closeRevealRequest,
-                        onOpenNote = { note, forceEdit -> showNoteInDetailPane(note, forceEdit) },
-                        onCreateNote = { showNewDetailPane(NoteKind.NOTE) },
-                        onCreateList = { showNewDetailPane(NoteKind.LIST) },
-                        activeNoteId = activeDetailId?.takeIf { it > 0L },
-                        pendingNewNoteKind =
-                            when (activeDetailId) {
-                                NEW_NOTE_DETAIL_ID -> NoteKind.NOTE
-                                NEW_LIST_DETAIL_ID -> NoteKind.LIST
-                                else -> null
+                TwoPaneListPaneWithBackdrop(
+                    content = {
+                        HomeRoute(
+                            interactionPrefs = interactionPrefs,
+                            closeRevealRequest = closeRevealRequest,
+                            onOpenNote = { note, forceEdit -> showNoteInDetailPane(note, forceEdit) },
+                            onCreateNote = { showNewDetailPane(NoteKind.NOTE) },
+                            onCreateList = { showNewDetailPane(NoteKind.LIST) },
+                            activeNoteId = activeDetailId?.takeIf { it > 0L },
+                            pendingNewNoteKind =
+                                when (activeDetailId) {
+                                    NEW_NOTE_DETAIL_ID -> NoteKind.NOTE
+                                    NEW_LIST_DETAIL_ID -> NoteKind.LIST
+                                    else -> null
+                                },
+                            showSelectionActionBar = false,
+                            onSelectableVisibleIdsChanged = { noteIds ->
+                                selectableVisibleNoteIds = noteIds
                             },
-                        showSelectionActionBar = false,
-                        onSelectableVisibleIdsChanged = { noteIds ->
-                            selectableVisibleNoteIds = noteIds
-                        },
-                    )
-                    // Touch catcher under the FAB menu: tapping the list while the speed
-                    // dial is open collapses it instead of activating the tap target,
-                    // matching the phone scrim in MainTabScaffold.
-                    if (createFabExpanded) {
-                        Box(
-                            Modifier
-                                .fillMaxSize()
-                                .appClickable(onClick = { createFabExpanded = false }),
                         )
-                    }
-                    NotesListPaneFabMenu(
-                        expanded = createFabExpanded,
-                        onExpandedChange = { expanded -> createFabExpanded = expanded },
-                        onImportGoogleTasks = onImportGoogleTasks,
-                        onCreateList = { showNewDetailPane(NoteKind.LIST) },
-                        onCreateNote = { showNewDetailPane(NoteKind.NOTE) },
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                // FloatingActionButtonMenu pads its button 16dp from the
-                                // wrapper's edges; 4dp lands the FAB element on the same
-                                // 20dp baseline as the History/Settings pane FABs.
-                                .padding(
-                                    end = 4.dp,
-                                    bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (isLandscape) 0.dp else 4.dp),
-                                ),
-                    )
-                }
+                    },
+                    overlay = {
+                        // Touch catcher under the FAB menu: tapping the list while the speed
+                        // dial is open collapses it instead of activating the tap target,
+                        // matching the phone scrim in MainTabScaffold.
+                        if (createFabExpanded && !state.inSelectionMode) {
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .appClickable(onClick = { createFabExpanded = false }),
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = !state.inSelectionMode,
+                            enter =
+                                scaleIn(
+                                    initialScale = 0.8f,
+                                    animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                                ) + fadeIn(reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec())),
+                            exit =
+                                scaleOut(
+                                    targetScale = 0.8f,
+                                    animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                ) + fadeOut(reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec())),
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    // FloatingActionButtonMenu pads its button 16dp from the
+                                    // wrapper's edges; 4dp lands the FAB element on the same
+                                    // 20dp baseline as the History/Settings pane FABs.
+                                    .padding(
+                                        end = 4.dp,
+                                        bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (isLandscape) 0.dp else 4.dp),
+                                    ),
+                        ) {
+                            NotesListPaneFabMenu(
+                                expanded = createFabExpanded,
+                                onExpandedChange = { expanded -> createFabExpanded = expanded },
+                                onImportGoogleTasks = onImportGoogleTasks,
+                                onCreateList = { showNewDetailPane(NoteKind.LIST) },
+                                onCreateNote = { showNewDetailPane(NoteKind.NOTE) },
+                            )
+                        }
+                    },
+                )
             }
         },
         detailPane = {
@@ -411,7 +448,7 @@ fun NotesTwoPaneRoute(
                     }
                     // Companion touch catcher: taps in the detail pane also collapse the
                     // open speed dial instead of reaching the editor.
-                    if (createFabExpanded) {
+                    if (createFabExpanded && !state.inSelectionMode) {
                         Box(
                             Modifier
                                 .fillMaxSize()
@@ -531,28 +568,32 @@ fun SettingsTwoPaneRoute(
         scaffoldState = navigator.scaffoldState,
         listPane = {
             AnimatedPane {
-                Box(Modifier.fillMaxSize()) {
-                    SettingsSectionListPane(
-                        selectedSectionKey = selectedSectionKey,
-                        developerOptionsEnabled = devModeEnabled,
-                        onSectionSelected = ::showSection,
-                    )
-                    SimplePaneFab(
-                        symbolName = "share",
-                        description = stringResource(R.string.main_menu_share_app),
-                        enabled = true,
-                        iconSize = if (isSmallLandscape) 22.dp else 26.dp,
-                        onClick = onShareApp,
-                        modifier =
-                            Modifier
-                                .align(Alignment.BottomEnd)
-                                .navigationBarsPadding()
-                                .padding(
-                                    end = 20.dp,
-                                    bottom = if (isSmallLandscape) 10.dp else 20.dp,
-                                ),
-                    )
-                }
+                TwoPaneListPaneWithBackdrop(
+                    content = {
+                        SettingsSectionListPane(
+                            selectedSectionKey = selectedSectionKey,
+                            developerOptionsEnabled = devModeEnabled,
+                            onSectionSelected = ::showSection,
+                        )
+                    },
+                    overlay = {
+                        SimplePaneFab(
+                            symbolName = "share",
+                            description = stringResource(R.string.main_menu_share_app),
+                            enabled = true,
+                            iconSize = if (isSmallLandscape) 22.dp else 26.dp,
+                            onClick = onShareApp,
+                            modifier =
+                                Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .navigationBarsPadding()
+                                    .padding(
+                                        end = 20.dp,
+                                        bottom = if (isSmallLandscape) 10.dp else 20.dp,
+                                    ),
+                        )
+                    },
+                )
             }
         },
         detailPane = {
@@ -701,30 +742,39 @@ fun HistoryTwoPaneRoute(
         scaffoldState = navigator.scaffoldState,
         listPane = {
             AnimatedPane {
-                Box(Modifier.fillMaxSize()) {
-                    HistoryRoute(
-                        interactionPrefs = interactionPrefs,
-                        section = section,
-                        onSectionChange = onSectionChange,
-                        onVisibleItemCountChange = onVisibleItemCountChange,
-                        onOpenNote = { note, forceEdit -> showNoteInDetailPane(note, forceEdit) },
-                        activeNoteId = activeDetailId,
-                        showSelectionActionBar = false,
-                    )
-                    val isSmallLandscape = isSmallLandscape()
-                    val shouldShowPaneFab =
-                        if (isSmallLandscape) {
-                            visibleNotes.isNotEmpty()
-                        } else {
-                            true
-                        }
-                    if (shouldShowPaneFab) {
-                        HistoryPaneFab(
+                TwoPaneListPaneWithBackdrop(
+                    content = {
+                        HistoryRoute(
+                            interactionPrefs = interactionPrefs,
                             section = section,
-                            visibleItemCount = visibleNotes.size,
-                            useCompactIcon = isSmallLandscape,
-                            onMoveArchiveToTrashRequest = { moveArchiveToTrashOpen = true },
-                            onClearTrashRequest = { clearTrashOpen = true },
+                            onSectionChange = onSectionChange,
+                            onVisibleItemCountChange = onVisibleItemCountChange,
+                            onOpenNote = { note, forceEdit -> showNoteInDetailPane(note, forceEdit) },
+                            activeNoteId = activeDetailId,
+                            showSelectionActionBar = false,
+                        )
+                    },
+                    overlay = {
+                        val isSmallLandscape = isSmallLandscape()
+                        val shouldShowPaneFab =
+                            selectedIds.isEmpty() &&
+                                if (isSmallLandscape) {
+                                    visibleNotes.isNotEmpty()
+                                } else {
+                                    true
+                                }
+                        AnimatedVisibility(
+                            visible = shouldShowPaneFab,
+                            enter =
+                                scaleIn(
+                                    initialScale = 0.8f,
+                                    animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec()),
+                                ) + fadeIn(reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec())),
+                            exit =
+                                scaleOut(
+                                    targetScale = 0.8f,
+                                    animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastSpatialSpec()),
+                                ) + fadeOut(reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec())),
                             modifier =
                                 Modifier
                                     .align(Alignment.BottomEnd)
@@ -732,9 +782,17 @@ fun HistoryTwoPaneRoute(
                                         end = 20.dp,
                                         bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + (if (isLandscape) 10.dp else 20.dp),
                                     ),
-                        )
-                    }
-                }
+                        ) {
+                            HistoryPaneFab(
+                                section = section,
+                                visibleItemCount = visibleNotes.size,
+                                useCompactIcon = isSmallLandscape,
+                                onMoveArchiveToTrashRequest = { moveArchiveToTrashOpen = true },
+                                onClearTrashRequest = { clearTrashOpen = true },
+                            )
+                        }
+                    },
+                )
             }
         },
         detailPane = {
@@ -1090,6 +1148,42 @@ private fun HistoryPaneFab(
     )
 }
 
+@Composable
+private fun TwoPaneListPaneWithBackdrop(
+    content: @Composable BoxScope.() -> Unit,
+    overlay: @Composable BoxScope.() -> Unit,
+) {
+    // PARITY with FilePipe's TwoPaneListPaneWithFab: capture the list pane into its own
+    // LayerBackdrop so dual-pane FABs (Create speed-dial, History trash, Settings share) refract
+    // live list content in Liquid Glass mode instead of falling back to opaque containers.
+    val liquidGlass = LocalLiquidGlass.current
+    val paneBackdropBaseColor =
+        if (LocalUseGradient.current) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.background
+        }
+    val paneBackdrop =
+        rememberLayerBackdrop {
+            drawRect(paneBackdropBaseColor)
+            drawContent()
+        }
+    Box(Modifier.fillMaxSize()) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(if (liquidGlass) Modifier.layerBackdrop(paneBackdrop) else Modifier),
+            content = content,
+        )
+        CompositionLocalProvider(
+            LocalLiquidGlassBackdrop provides if (liquidGlass) paneBackdrop else null,
+        ) {
+            overlay()
+        }
+    }
+}
+
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SimplePaneFab(
@@ -1113,26 +1207,41 @@ private fun SimplePaneFab(
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         }
     val fabShape = MaterialShapes.Cookie9Sided.toShape()
+    val liquidGlass = LocalLiquidGlass.current
+    val isDark = LocalIsDark.current
     // RememberFloatingActionButton applies its modifier to the FAB inside a tooltip
     // wrapper, which would drop the caller's BoxScope.align parentData — anchor it on
     // a plain Box instead so pane placement actually takes effect.
     Box(modifier) {
-        RememberFloatingActionButton(
-            onClick = onClick,
-            enabled = enabled,
+        LiquidGlassBackdropHost(
             shape = fabShape,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
-            tooltipLabel = description,
+            tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
+            blurRadius = 6.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 24.dp,
         ) {
-            RememberMaterialRoundedSymbol(
-                name = symbolName,
-                size = iconSize,
-                tint = contentColor,
-                weight = FontWeight.Medium,
-                modifier = Modifier.semantics { contentDescription = description },
-            )
+            RememberFloatingActionButton(
+                onClick = onClick,
+                enabled = enabled,
+                shape = fabShape,
+                containerColor = if (liquidGlass) Color.Transparent else containerColor,
+                contentColor = contentColor,
+                elevation =
+                    if (liquidGlass) {
+                        FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+                    } else {
+                        FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
+                    },
+                tooltipLabel = description,
+            ) {
+                RememberMaterialRoundedSymbol(
+                    name = symbolName,
+                    size = iconSize,
+                    tint = contentColor,
+                    weight = FontWeight.Medium,
+                    modifier = Modifier.semantics { contentDescription = description },
+                )
+            }
         }
     }
 }
