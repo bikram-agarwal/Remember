@@ -76,6 +76,7 @@ import java.io.File
 fun EditNoteRoute(
     appScope: CoroutineScope,
     noteId: Long?,
+    prefillBody: String = "",
     forceEdit: Boolean = false,
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
@@ -85,7 +86,12 @@ fun EditNoteRoute(
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
 ) {
-    val vm: EditNoteViewModel = hiltViewModel()
+    val vm: EditNoteViewModel =
+        hiltViewModel(
+            creationCallback = { factory: EditNoteViewModel.Factory ->
+                factory.create(initialNoteId = noteId, prefillBody = prefillBody)
+            },
+        )
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val missingNote by vm.missingNote.collectAsStateWithLifecycle()
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()

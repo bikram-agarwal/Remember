@@ -17,7 +17,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.graphics.get
 import androidx.core.net.toUri
-import com.materialkolor.rememberDynamicColorScheme
+import com.materialkolor.material3.rememberDynamicColorScheme
 import dev.bikram.remember.ui.theme.AppShapes
 import dev.bikram.remember.ui.theme.AppTypography
 import dev.bikram.remember.ui.theme.LocalIsDark

@@ -175,7 +175,7 @@ fun MainTabScaffold(
     var closeNotesRevealRequest by rememberSaveable { mutableIntStateOf(0) }
     val context = LocalContext.current
     val shareApp = rememberShareAppAction()
-    // [chromeVisible] is the whole story. This scaffold sits OUTSIDE the NavHost (PARITY with
+    // [chromeVisible] is the whole story. This scaffold sits OUTSIDE the NavDisplay (PARITY with
     // FilePipe, which gates its chrome on `showBottomBar`), so the caller derives visibility from
     // whether the current destination is a main tab. There is no enclosing nav AnimatedVisibility
     // scope to cross-check against any more - it used to be consulted when the scaffold lived inside

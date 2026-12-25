@@ -172,7 +172,12 @@ fun EditListRoute(
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
 ) {
-    val vm: EditListViewModel = hiltViewModel()
+    val vm: EditListViewModel =
+        hiltViewModel(
+            creationCallback = { factory: EditListViewModel.Factory ->
+                factory.create(initialNoteId = noteId)
+            },
+        )
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val missingNote by vm.missingNote.collectAsStateWithLifecycle()
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()

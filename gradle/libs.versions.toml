@@ -9,8 +9,6 @@ biometric = "1.4.0"
 coil = "3.7.0"
 collectionsImmutable = "0.5.2"
 composeBom = "2026.12.01"
-composeMaterial3Adaptive = "1.3.0"
-composeMaterial3Expressive = "1.6.0-alpha03"
 coreKtx = "1.20.0"
 coroutines = "1.11.0"
 datastore = "1.3.0"
@@ -25,11 +23,11 @@ junit4 = "4.13.2"
 kotlin = "2.5.0"
 kotlinLogging = "8.0.7"
 ksp = "2.3.16"
-ktlint = "1.8.0"
+ktlint = "2.0.0"
 ktlintGradle = "15.0.1"
 lifecycle = "2.11.1"
-materialKolor = "5.0.1"
-navigation = "2.10.2"
+materialKolor = "6.1.0"
+navigation3 = "1.2.2"
 orgJson = "20261213"
 profileInstaller = "1.4.1"
 reorderable = "3.1.0"
@@ -41,7 +39,6 @@ tinkAndroid = "1.24.0"
 work = "2.12.0"
 
 [libraries]
-# Explicit Expressive build of material3, overriding BOM
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-compose-bom = { module = "androidx.compose:compose-bom-alpha", version.ref = "composeBom" }
@@ -58,12 +55,14 @@ androidx-lifecycle-process = { module = "androidx.lifecycle:lifecycle-process", 
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-ktx = { module = "androidx.lifecycle:lifecycle-runtime-ktx", version.ref = "lifecycle" }
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
-androidx-material3 = { module = "androidx.compose.material3:material3", version.ref = "composeMaterial3Expressive" }
-androidx-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive", version.ref = "composeMaterial3Adaptive" }
-androidx-material3-adaptive-layout = { module = "androidx.compose.material3.adaptive:adaptive-layout", version.ref = "composeMaterial3Adaptive" }
-androidx-material3-adaptive-navigation = { module = "androidx.compose.material3.adaptive:adaptive-navigation", version.ref = "composeMaterial3Adaptive" }
-androidx-material3-adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite", version.ref = "composeMaterial3Expressive" }
-androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
+androidx-lifecycle-viewmodel-navigation3 = { module = "androidx.lifecycle:lifecycle-viewmodel-navigation3", version.ref = "lifecycle" }
+androidx-material3 = { module = "androidx.compose.material3:material3" }
+androidx-material3-adaptive = { module = "androidx.compose.material3.adaptive:adaptive" }
+androidx-material3-adaptive-layout = { module = "androidx.compose.material3.adaptive:adaptive-layout" }
+androidx-material3-adaptive-navigation = { module = "androidx.compose.material3.adaptive:adaptive-navigation" }
+androidx-material3-adaptive-navigation-suite = { module = "androidx.compose.material3:material3-adaptive-navigation-suite" }
+androidx-navigation3-runtime = { module = "androidx.navigation3:navigation3-runtime", version.ref = "navigation3" }
+androidx-navigation3-ui = { module = "androidx.navigation3:navigation3-ui", version.ref = "navigation3" }
 androidx-profileinstaller = { module = "androidx.profileinstaller:profileinstaller", version.ref = "profileInstaller" }
 androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
 androidx-room-ktx = { module = "androidx.room:room-ktx", version.ref = "room" }
@@ -80,7 +79,6 @@ androidx-ui-tooling-preview = { module = "androidx.compose.ui:ui-tooling-preview
 androidx-work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 backdrop = { module = "io.github.kyant0:backdrop", version.ref = "backdrop" }
 coil-compose = { module = "io.coil-kt.coil3:coil-compose", version.ref = "coil" }
-coil-network = { module = "io.coil-kt.coil3:coil-network-okhttp", version.ref = "coil" }
 detekt-sarif4k = { module = "io.github.detekt.sarif4k:sarif4k", version.ref = "sarif4k" }
 detekt-sarif4k-jvm = { module = "io.github.detekt.sarif4k:sarif4k-jvm", version.ref = "sarif4k" }
 documentfile = "androidx.documentfile:documentfile:1.1.0"
@@ -93,7 +91,8 @@ kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collec
 kotlinx-coroutines-android = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-android", version.ref = "coroutines" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "serialization" }
-material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+ktlint-cli = { module = "io.github.ktlint.core:ktlint-cli", version.ref = "ktlint" }
+material-kolor = { module = "com.materialkolor:material-kolor-material3", version.ref = "materialKolor" }
 # Unit tests only: Android's org.json is a stub on the JVM, so tests of code that parses JSON with it need the real one.
 org-json = { module = "org.json:json", version.ref = "orgJson" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }

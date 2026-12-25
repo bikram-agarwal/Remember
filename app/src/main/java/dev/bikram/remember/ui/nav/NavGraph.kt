@@ -1,10 +1,10 @@
 package dev.bikram.remember.ui.nav
 
-import android.net.Uri
-import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,12 +12,14 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.layout.calculatePaneScaffoldDirective
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -30,22 +32,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.IntOffset
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavBackStackEntry
-import androidx.navigation.NavController
-import androidx.navigation.NavDestination.Companion.hierarchy
-import androidx.navigation.NavGraphBuilder
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.scene.Scene
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
+import androidx.navigation3.ui.NavDisplay
 import dev.bikram.remember.data.InteractionPrefs
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteRepository
@@ -78,6 +79,7 @@ import dev.bikram.remember.ui.settings.DevOptionsRoute
 import dev.bikram.remember.ui.settings.RememberUpdateViewModel
 import dev.bikram.remember.ui.settings.SettingsRoute
 import dev.bikram.remember.ui.theme.LocalReducedMotion
+import dev.bikram.remember.ui.theme.LocalSnackbarHostState
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -89,218 +91,38 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
-object Routes {
-    const val ONBOARDING_TITLE = "onboardingTitle"
-    const val ONBOARDING_PERMISSIONS = "onboardingPermissions"
-    const val EXTERNAL_LAUNCH = "externalLaunch"
-
-    /**
-     * The three main tabs, each a **real registered destination** (see [mainTabComposable]).
-     *
-     * PARITY: matches FilePipe's `Screen.Rules` / `Screen.History` / `Screen.Settings`. Because these
-     * are destinations, "go to a tab" is expressible as ordinary navigation - `popBackStack(route)`,
-     * `navigate(route)` - instead of assigning tab state and then navigating to a shared host route.
-     *
-     * A previous revision hosted all three as `MainTab` state inside one `main` destination while
-     * *also* keeping these constants around unregistered. That combination caused a real bug:
-     * `popBackStack(Routes.SETTINGS, inclusive = false)` looked correct but could never match, so a
-     * Help deep link switched the tab behind a Help screen that was never dismissed. Keep them
-     * registered.
-     */
-    const val NOTES = "notes"
-    const val HISTORY = "history"
-    const val SETTINGS = "settings"
-    const val EDIT_CONTENT = "editContent"
-    const val EDIT_NOTE = "editNote"
-    const val EDIT_LIST = "editList"
-    const val GOOGLE_TASKS_IMPORT = "googleTasksImport"
-    const val HELP = "help"
-    const val DEV_OPTIONS = "devOptions"
-    const val ARG_ID = "id"
-    const val ARG_TYPE = "type"
-    const val ARG_PREFILL = "prefill"
-    const val ARG_FORCE_EDIT = "forceEdit"
-    const val ARG_FOCUS_SECTION = "focusSection"
-    const val TYPE_NOTE = "note"
-    const val TYPE_LIST = "checklist"
-
-    /**
-     * Help, optionally opened at the subsection a HELP_FOCUS_* id names. Same shape as FilePipe's
-     * `Screen.Faq.createRoute(focusSection)`.
-     */
-    fun help(focusSection: String = ""): String = "$HELP?$ARG_FOCUS_SECTION=$focusSection"
-
-    fun editContent(
-        id: Long?,
-        type: NoteKind? = null,
-        prefill: String = "",
-        forceEdit: Boolean = false,
-    ): String {
-        val t =
-            type?.let { kind ->
-                "&$ARG_TYPE=" +
-                    when (kind) {
-                        NoteKind.NOTE -> TYPE_NOTE
-                        NoteKind.LIST -> TYPE_LIST
-                    }
-            } ?: ""
-        val p = if (prefill.isNotEmpty()) "&$ARG_PREFILL=${Uri.encode(prefill)}" else ""
-        val f = if (forceEdit) "&$ARG_FORCE_EDIT=true" else ""
-        return "$EDIT_CONTENT?${ARG_ID}=${id ?: -1L}$t$p$f"
-    }
-
-    fun editNote(
-        id: Long?,
-        prefill: String = "",
-        forceEdit: Boolean = false,
-    ): String =
-        editContent(
-            id = id,
-            type = NoteKind.NOTE,
-            prefill = prefill,
-            forceEdit = forceEdit,
-        )
-
-    fun editList(
-        id: Long?,
-        forceEdit: Boolean = false,
-    ): String =
-        editContent(
-            id = id,
-            type = NoteKind.LIST,
-            forceEdit = forceEdit,
-        )
-
-    fun noteKindFor(type: String?): NoteKind? =
-        when (type) {
-            TYPE_NOTE -> NoteKind.NOTE
-            TYPE_LIST -> NoteKind.LIST
-            else -> null
-        }
-}
-
 /**
  * The destination that backs each main tab. Exhaustive `when` on purpose: a new [MainTab] will not
- * compile until it is given a route, so a tab can never silently lack a destination.
+ * compile until it is given a screen, so a tab can never silently lack a destination.
  */
-private val MainTab.route: String
+private val MainTab.screen: RememberScreen
     get() =
         when (this) {
-            MainTab.Notes -> Routes.NOTES
-            MainTab.History -> Routes.HISTORY
-            MainTab.Settings -> Routes.SETTINGS
+            MainTab.Notes -> RememberScreen.Notes
+            MainTab.History -> RememberScreen.History
+            MainTab.Settings -> RememberScreen.Settings
         }
 
-/** Tab order, keyed by route - drives the direction of the tab-switch slide. */
-private val mainTabRouteOrdinals: Map<String, Int> =
-    MainTab.entries.associate { tab -> tab.route to tab.ordinal }
-
-/**
- * Destinations that cross-fade with a tab instead of sliding.
- *
- * The editors morph a note card into the editor with `sharedBounds`, so the tab has to cross-fade for
- * the morph to read; Dev options declares its own fade. For these the tab transition returns `null`,
- * deferring to the NavHost default so both halves of the transition agree.
- *
- * This short exception list is the whole reason Remember attaches tab transitions per destination
- * while FilePipe attaches them to the entire NavHost: FilePipe has no shared-element morph out of a
- * tab, so it can slide unconditionally.
- */
-private fun crossFadesWithTab(route: String?): Boolean =
-    route != null &&
-        (
-            route.startsWith(Routes.EDIT_CONTENT) ||
-                route.startsWith(Routes.EDIT_NOTE) ||
-                route.startsWith(Routes.EDIT_LIST) ||
-                route == Routes.DEV_OPTIONS
-        )
-
-/**
- * Registers one main-tab destination with its transitions.
- *
- * PARITY: tab-to-tab is FilePipe's `primaryTabEnterTransition` / `primaryTabExitTransition` - the
- * directional slide keyed on tab order. Anything else slides horizontally, matching FilePipe's
- * NavHost-level default, except for [crossFadesWithTab].
- */
-private fun NavGraphBuilder.mainTabComposable(
-    route: String,
-    reducedMotion: Boolean,
-    verticalMotion: Boolean,
-    spatialSpec: FiniteAnimationSpec<IntOffset>,
-    fadeInSpec: FiniteAnimationSpec<Float>,
-    fadeOutSpec: FiniteAnimationSpec<Float>,
-    content: @Composable AnimatedContentScope.(NavBackStackEntry) -> Unit,
-) = composable(
-    route = route,
-    enterTransition = { mainTabEnterTransition(reducedMotion, verticalMotion, spatialSpec, fadeInSpec, pop = false) },
-    exitTransition = { mainTabExitTransition(reducedMotion, verticalMotion, spatialSpec, fadeOutSpec, pop = false) },
-    popEnterTransition = { mainTabEnterTransition(reducedMotion, verticalMotion, spatialSpec, fadeInSpec, pop = true) },
-    popExitTransition = { mainTabExitTransition(reducedMotion, verticalMotion, spatialSpec, fadeOutSpec, pop = true) },
-    content = content,
-)
-
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabEnterTransition(
-    reducedMotion: Boolean,
-    verticalMotion: Boolean,
-    spatialSpec: FiniteAnimationSpec<IntOffset>,
-    fadeInSpec: FiniteAnimationSpec<Float>,
-    pop: Boolean,
-): EnterTransition? {
-    val initialRoute = initialState.destination.route
-    val initialOrdinal = mainTabRouteOrdinals[initialRoute]
-    val targetOrdinal = mainTabRouteOrdinals[targetState.destination.route]
-
-    // Tab to tab: slide in from the edge we are travelling from, per tab order.
-    if (initialOrdinal != null && targetOrdinal != null) {
-        if (reducedMotion) return EnterTransition.None
-        // The same tab on both sides means the back stack was rebuilt under us, not that the user
-        // moved between tabs. There is no relative position to convey, so either slide direction
-        // would be a lie about where the screen came from.
-        if (initialOrdinal == targetOrdinal) return fadeIn(animationSpec = fadeInSpec)
-        val offset: (Int) -> Int = if (targetOrdinal > initialOrdinal) { size -> size } else { size -> -size }
-        return if (verticalMotion) {
-            slideInVertically(animationSpec = spatialSpec, initialOffsetY = offset)
-        } else {
-            slideInHorizontally(animationSpec = spatialSpec, initialOffsetX = offset)
-        } + fadeIn(animationSpec = fadeInSpec)
-    }
-
-    if (crossFadesWithTab(initialRoute)) return null
-    if (reducedMotion) return EnterTransition.None
-    // Entering a tab from any other screen (Help, Google Tasks import, onboarding): FilePipe's
-    // NavHost-level default. A pop comes back in from the left, a forward navigation from the right.
-    return slideInHorizontally(animationSpec = spatialSpec) { size -> if (pop) -size else size } +
-        fadeIn(animationSpec = fadeInSpec)
+private enum class RememberNavTransitionRole {
+    OnboardingTitle,
+    OnboardingPermissions,
+    ExternalLaunch,
+    Notes,
+    History,
+    Settings,
+    EditContent,
+    DevOptions,
+    Other,
 }
 
-private fun AnimatedContentTransitionScope<NavBackStackEntry>.mainTabExitTransition(
-    reducedMotion: Boolean,
-    verticalMotion: Boolean,
-    spatialSpec: FiniteAnimationSpec<IntOffset>,
-    fadeOutSpec: FiniteAnimationSpec<Float>,
-    pop: Boolean,
-): ExitTransition? {
-    val targetRoute = targetState.destination.route
-    val initialOrdinal = mainTabRouteOrdinals[initialState.destination.route]
-    val targetOrdinal = mainTabRouteOrdinals[targetRoute]
+private const val NAV_ENTRY_ROLE_METADATA_KEY = "remember_nav_entry_role"
 
-    if (initialOrdinal != null && targetOrdinal != null) {
-        if (reducedMotion) return ExitTransition.None
-        if (initialOrdinal == targetOrdinal) return fadeOut(animationSpec = fadeOutSpec)
-        val offset: (Int) -> Int =
-            if (targetOrdinal > initialOrdinal) { size -> -size / 3 } else { size -> size }
-        return if (verticalMotion) {
-            slideOutVertically(animationSpec = spatialSpec, targetOffsetY = offset)
-        } else {
-            slideOutHorizontally(animationSpec = spatialSpec, targetOffsetX = offset)
-        } + fadeOut(animationSpec = fadeOutSpec)
-    }
-
-    if (crossFadesWithTab(targetRoute)) return null
-    if (reducedMotion) return ExitTransition.None
-    return slideOutHorizontally(animationSpec = spatialSpec) { size -> if (pop) size else -size / 3 } +
-        fadeOut(animationSpec = fadeOutSpec)
-}
+private val mainTabRoleOrdinals: Map<RememberNavTransitionRole, Int> =
+    mapOf(
+        RememberNavTransitionRole.Notes to MainTab.Notes.ordinal,
+        RememberNavTransitionRole.History to MainTab.History.ordinal,
+        RememberNavTransitionRole.Settings to MainTab.Settings.ordinal,
+    )
 
 @Composable
 fun RememberNavGraph(
@@ -318,9 +140,6 @@ fun RememberNavGraph(
     onDismissUpdateAvailable: () -> Unit = {},
     onInstallUpdate: () -> Unit = {},
 ) {
-    val navController = rememberNavController()
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentDestination = navBackStackEntry?.destination
     val helpVm: HelpViewModel = hiltViewModel()
     var settingsHighlightSection by remember { mutableStateOf<String?>(null) }
     var openSettingsUpdatesRequest by remember { mutableIntStateOf(0) }
@@ -335,14 +154,6 @@ fun RememberNavGraph(
     val devOptionsFadeSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec<Float>())
     var historySection by rememberSaveable { mutableStateOf(HistorySection.ARCHIVE) }
     var historyVisibleItemCount by rememberSaveable { mutableIntStateOf(0) }
-    // PARITY with FilePipe: the selected tab is derived from the back stack, not held as state.
-    // There is exactly one source of truth, so the chrome can never show a tab the NavHost isn't
-    // actually displaying (which is what let a Help deep link switch tabs behind a live Help screen).
-    val currentMainTab =
-        MainTab.entries.firstOrNull { tab ->
-            currentDestination?.hierarchy?.any { it.route == tab.route } == true
-        }
-    val onMainTab = currentMainTab != null
     var alertBarsExpanded by rememberSaveable { mutableStateOf(false) }
     var lastPresentedAlertKey by rememberSaveable { mutableStateOf<String?>(null) }
     var createNoteInPane by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -369,6 +180,51 @@ fun RememberNavGraph(
         Box(modifier = Modifier.fillMaxSize())
         return
     }
+
+    // Latched on the first composition that has a loaded onboarding state - the null branch above
+    // returns before this point, so there is no default-value frame to guard against.
+    // PARITY: FilePipe latches the same value as `introSeenAtLaunch` in AppNavigation.kt.
+    val introSeenAtLaunch = remember { currentOnboardingState.hasSeenIntro }
+    val initialExternalLaunch =
+        remember(launchFlow, introSeenAtLaunch) {
+            introSeenAtLaunch &&
+                launchFlow?.value?.let { action ->
+                    action is LaunchAction.OpenNote && action.externalLaunch
+                } == true
+        }
+    val lockedStartDestination =
+        remember(introSeenAtLaunch, initialExternalLaunch) {
+            when {
+                !introSeenAtLaunch -> RememberScreen.OnboardingTitle
+                initialExternalLaunch -> RememberScreen.ExternalLaunch
+                else -> RememberScreen.Notes
+            }
+        }
+    val backStack = rememberNavBackStack(lockedStartDestination)
+    val currentScreen = backStack.lastOrNull() as? RememberScreen
+
+    fun popBackStack() {
+        if (backStack.size > 1) {
+            backStack.removeLastOrNull()
+        }
+    }
+
+    fun pushSingleTop(screen: RememberScreen) {
+        if (backStack.lastOrNull() == screen) return
+        // NavDisplay keys each entry by its NavKey; remove any earlier copy so duplicate keys
+        // can never coexist in the back stack (e.g. rapid double-taps or Help -> Settings -> Help).
+        backStack.removeAll { existing -> existing == screen }
+        backStack.add(screen)
+    }
+
+    fun replaceRootWith(vararg screens: RememberScreen) {
+        backStack.clear()
+        screens.forEach { screen -> backStack.add(screen) }
+    }
+
+    // PARITY with FilePipe: the selected tab is derived from the back stack, not held as state.
+    val currentMainTab = MainTab.entries.firstOrNull { tab -> currentScreen == tab.screen }
+    val onMainTab = currentMainTab != null
 
     val notificationsAllowed = rememberNotificationsAllowed()
     val blockedReminderCountFlow =
@@ -432,72 +288,73 @@ fun RememberNavGraph(
         }
     }
 
-    // Latched on the first composition that has a loaded onboarding state - the null branch above
-    // returns before this point, so there is no default-value frame to guard against.
-    //
-    // It must be the launch-time value, never the live one: NavHost rebuilds its graph whenever
-    // startDestination changes, and NavController.setGraph reacts to a graph with a different start
-    // destination by clearing the whole back stack and re-navigating to the new start. Finishing
-    // onboarding flips hasSeenIntro, so keying on it tore Notes down and re-entered it mid-flight,
-    // which is why the home screen slid in from the left instead of from the right.
-    //
-    // PARITY: FilePipe latches the same value as `introSeenAtLaunch` in AppNavigation.kt.
-    val introSeenAtLaunch = remember { currentOnboardingState.hasSeenIntro }
-    val initialExternalLaunch =
-        remember(launchFlow, introSeenAtLaunch) {
-            introSeenAtLaunch &&
-                launchFlow?.value?.let { action ->
-                    action is LaunchAction.OpenNote && action.externalLaunch
-                } == true
-        }
-    val lockedStartDestination =
-        remember(introSeenAtLaunch, initialExternalLaunch) {
-            when {
-                !introSeenAtLaunch -> Routes.ONBOARDING_TITLE
-                initialExternalLaunch -> Routes.EXTERNAL_LAUNCH
-                else -> Routes.NOTES
-            }
-        }
-
     /**
-     * Select a main tab. Identical to FilePipe's bottom-nav / navigation-rail click handler.
-     *
-     * Pops to [Routes.NOTES] rather than to `graph.findStartDestination()`. Notes is always the root
-     * of the back stack once tabs are reachable - both the onboarding hand-off and an external note
-     * launch re-root onto it - but the graph's *nominal* start destination is whatever the app
-     * launched into, which after either of those paths is no longer on the back stack at all. A
-     * popUpTo that matches nothing silently pops nothing, so tab taps would stack up instead of
-     * returning to the root.
+     * Select a main tab. Mirrors FilePipe's `navigateToTab`: Notes is always kept at the root
+     * once tabs are reachable, so tab taps never stack up and Back from History/Settings returns
+     * cleanly to Notes.
      */
     val openMainTab: (MainTab) -> Unit = { selectedTab ->
-        navController.navigate(selectedTab.route) {
-            popUpTo(Routes.NOTES) {
-                saveState = true
+        val targetScreen = selectedTab.screen
+        if (backStack.lastOrNull() != targetScreen || (targetScreen == RememberScreen.Notes && backStack.size > 1)) {
+            val notesIndex = backStack.indexOf(RememberScreen.Notes)
+            if (notesIndex >= 0) {
+                while (backStack.size > notesIndex + 1) {
+                    backStack.removeLastOrNull()
+                }
+                if (targetScreen != RememberScreen.Notes) {
+                    backStack.add(targetScreen)
+                }
+            } else {
+                backStack.clear()
+                backStack.add(RememberScreen.Notes)
+                if (targetScreen != RememberScreen.Notes) {
+                    backStack.add(targetScreen)
+                }
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
     /** Bring the Settings tab to the front for an external request. Mirrors FilePipe's `openSettingsRoot`. */
     val openSettingsRoot: () -> Unit = {
-        if (navController.currentDestination?.route != Routes.SETTINGS) {
-            val poppedToSettings = navController.popBackStack(Routes.SETTINGS, inclusive = false)
-            if (!poppedToSettings) {
-                navController.navigate(Routes.SETTINGS) {
-                    popUpTo(Routes.NOTES) {
-                        saveState = true
-                    }
-                    launchSingleTop = true
+        if (currentScreen != RememberScreen.Settings) {
+            val settingsIndex = backStack.indexOfLast { entry -> entry == RememberScreen.Settings }
+            if (settingsIndex >= 0) {
+                while (backStack.size > settingsIndex + 1) {
+                    backStack.removeLastOrNull()
                 }
+            } else {
+                openMainTab(MainTab.Settings)
             }
+        }
+    }
+
+    /**
+     * [externalLaunch] means the editor is being opened from outside the app (a reminder
+     * notification or a widget) rather than from a list the user was already looking at. Such a
+     * launch plants the Notes tab underneath the editor so leaving it is an ordinary pop.
+     */
+    fun openEditRouteFor(
+        note: NoteWithItems,
+        forceEdit: Boolean = false,
+        externalLaunch: Boolean = false,
+    ) {
+        val editorScreen =
+            RememberScreen.EditContent(
+                id = note.note.id,
+                type = note.note.kind,
+                forceEdit = forceEdit,
+            )
+        if (externalLaunch) {
+            replaceRootWith(RememberScreen.Notes, editorScreen)
+        } else {
+            pushSingleTop(editorScreen)
         }
     }
 
     // Collected only while this activity is RESUMED. The launch action is an app-scoped flow, so an
     // outgoing activity instance that is on its way out (an intent carrying FLAG_ACTIVITY_CLEAR_TASK
     // finishes the running instance, and it is destroyed only after the replacement has resumed) would
-    // otherwise consume the action with its own doomed NavController, leaving the fresh instance with
+    // otherwise consume the action with its own doomed back stack, leaving the fresh instance with
     // nothing pending and parked on the start destination.
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(launchFlow, currentOnboardingState.hasSeenIntro, lifecycleOwner) {
@@ -508,32 +365,35 @@ fun RememberNavGraph(
                 var handled = false
                 try {
                     when (action) {
-                        is LaunchAction.NewNote -> navController.navigate(Routes.editNote(null, action.prefill))
-                        LaunchAction.NewList -> navController.navigate(Routes.editList(null))
+                        is LaunchAction.NewNote ->
+                            pushSingleTop(
+                                RememberScreen.EditContent(
+                                    type = NoteKind.NOTE,
+                                    prefill = action.prefill,
+                                ),
+                            )
+                        LaunchAction.NewList ->
+                            pushSingleTop(
+                                RememberScreen.EditContent(type = NoteKind.LIST),
+                            )
                         is LaunchAction.OpenNote -> {
                             val note = repository.get(action.id)
                             if (note == null) {
                                 if (action.externalLaunch) {
-                                    navController.navigate(Routes.NOTES) {
-                                        popUpTo(navController.graph.id) {
-                                            inclusive = true
-                                        }
-                                        launchSingleTop = true
-                                    }
+                                    replaceRootWith(RememberScreen.Notes)
                                 }
                                 handled = true
                                 return@collectLatest
                             }
-                            navController.openEditRouteFor(note, forceEdit = action.forceEdit, externalLaunch = action.externalLaunch)
+                            openEditRouteFor(
+                                note = note,
+                                forceEdit = action.forceEdit,
+                                externalLaunch = action.externalLaunch,
+                            )
                         }
                         LaunchAction.ShowNotesHome -> {
-                            if (navController.currentDestination?.route != Routes.NOTES) {
-                                navController.navigate(Routes.NOTES) {
-                                    popUpTo(navController.graph.id) {
-                                        inclusive = true
-                                    }
-                                    launchSingleTop = true
-                                }
+                            if (currentScreen != RememberScreen.Notes) {
+                                replaceRootWith(RememberScreen.Notes)
                             }
                         }
                         LaunchAction.OpenSettingsUpdates -> {
@@ -547,9 +407,7 @@ fun RememberNavGraph(
                         }
                         is LaunchAction.OpenTaskImport -> {
                             pendingImportJsonText = action.jsonText
-                            navController.navigate(Routes.GOOGLE_TASKS_IMPORT) {
-                                launchSingleTop = true
-                            }
+                            pushSingleTop(RememberScreen.GoogleTasksImport)
                         }
                     }
                     handled = true
@@ -572,558 +430,348 @@ fun RememberNavGraph(
     // No LaunchedEffect on settingsHighlightSection: the Help deep link navigates itself via
     // goToSettingsFromHelp. Reacting to the highlight separately is what previously switched the tab
     // behind a Help screen that was never dismissed. FilePipe has no such effect either.
-    androidx.compose.animation.SharedTransitionLayout {
-        // Passed as a State, not an Int: NavHost keys its remembered graph on the builder lambda, so
-        // capturing a value that changes on every tab tap would rebuild the whole graph mid-navigation.
-        // A State has stable identity, and the .value read happens inside the tab content instead.
-        // Navigation 2.10.0 added a built-in scale/shrink default (scaleOut(0.7f)) for the
-        // predictive-back gesture preview when NavHost's predictivePop*Transition params aren't
-        // set, replacing the previous behavior where popEnterTransition/popExitTransition
-        // (mainTabEnterTransition/mainTabExitTransition below) doubled as that preview. Reuse the
-        // exact same tab-slide logic here instead, so predictive back looks the same as it did
-        // pre-2.10.0. Parity: FilePipe hit and fixed the same regression in AppNavigation.kt
-        // (primaryTabEnterTransition/primaryTabExitTransition), confirming plain
-        // navSpatialSpec/navFadeInSpec/navFadeOutSpec (spring-based, from MaterialTheme.motionScheme)
-        // scrub fine with the gesture there - an earlier attempt here to blame the spring for a
-        // missing-slide bug was wrong; the bug was simply a fadeIn()/fadeOut()-only override with
-        // no slideIn/slideOut at all.
-        val navHostContent: @Composable (State<Int>) -> Unit = { closeNotesRevealRequest ->
-            NavHost(
-                navController = navController,
-                startDestination = lockedStartDestination,
+    SharedTransitionLayout {
+        val sharedTransitionScope = this@SharedTransitionLayout
+        val navDisplayContent: @Composable (State<Int>) -> Unit = { closeNotesRevealRequest ->
+            NavDisplay(
+                backStack = backStack,
+                onBack = { popBackStack() },
                 modifier = Modifier.fillMaxSize(),
-                predictivePopEnterTransition = {
-                    mainTabEnterTransition(reducedMotion, useDualPaneMode, navSpatialSpec, navFadeInSpec, pop = true)
-                        ?: (if (reducedMotion) EnterTransition.None else fadeIn(animationSpec = navFadeInSpec))
-                },
-                predictivePopExitTransition = {
-                    mainTabExitTransition(reducedMotion, useDualPaneMode, navSpatialSpec, navFadeOutSpec, pop = true)
-                        ?: (if (reducedMotion) ExitTransition.None else fadeOut(animationSpec = navFadeOutSpec))
-                },
-            ) {
-                composable(
-                    route = Routes.ONBOARDING_TITLE,
-                    enterTransition = {
-                        if (initialState.destination.route == Routes.ONBOARDING_PERMISSIONS) {
-                            if (reducedMotion) {
-                                EnterTransition.None
-                            } else {
-                                slideInHorizontally(animationSpec = navSpatialSpec) { -it } +
-                                    fadeIn(animationSpec = navFadeInSpec)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                    exitTransition = {
-                        if (targetState.destination.route == Routes.ONBOARDING_PERMISSIONS) {
-                            if (reducedMotion) {
-                                ExitTransition.None
-                            } else {
-                                slideOutHorizontally(animationSpec = navSpatialSpec) { -it / 3 } +
-                                    fadeOut(animationSpec = navFadeOutSpec)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                ) {
-                    OnboardingTitleScreen(
-                        onLetsBegin = {
-                            navController.navigate(Routes.ONBOARDING_PERMISSIONS)
-                        },
+                entryDecorators =
+                    listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                    ),
+                transitionSpec = {
+                    rememberNavTransition(
+                        isPop = false,
+                        reducedMotion = reducedMotion,
+                        verticalMotion = useDualPaneMode,
+                        spatialSpec = navSpatialSpec,
+                        fadeInSpec = navFadeInSpec,
+                        fadeOutSpec = navFadeOutSpec,
+                        devOptionsFadeSpec = devOptionsFadeSpec,
                     )
-                }
-
-                composable(
-                    route = Routes.ONBOARDING_PERMISSIONS,
-                    enterTransition = {
-                        if (initialState.destination.route == Routes.ONBOARDING_TITLE) {
-                            if (reducedMotion) {
-                                EnterTransition.None
-                            } else {
-                                slideInHorizontally(animationSpec = navSpatialSpec) { it } +
-                                    fadeIn(animationSpec = navFadeInSpec)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                    exitTransition = {
-                        if (targetState.destination.route == Routes.ONBOARDING_TITLE ||
-                            targetState.destination.route == Routes.NOTES
+                },
+                popTransitionSpec = {
+                    rememberNavTransition(
+                        isPop = true,
+                        reducedMotion = reducedMotion,
+                        verticalMotion = useDualPaneMode,
+                        spatialSpec = navSpatialSpec,
+                        fadeInSpec = navFadeInSpec,
+                        fadeOutSpec = navFadeOutSpec,
+                        devOptionsFadeSpec = devOptionsFadeSpec,
+                    )
+                },
+                // Reuse the same tab-slide logic the tapped pop uses instead of keying direction
+                // off the swipe edge (which doesn't correlate with tab order). Parity with FilePipe.
+                predictivePopTransitionSpec = {
+                    rememberNavTransition(
+                        isPop = true,
+                        reducedMotion = reducedMotion,
+                        verticalMotion = useDualPaneMode,
+                        spatialSpec = navSpatialSpec,
+                        fadeInSpec = navFadeInSpec,
+                        fadeOutSpec = navFadeOutSpec,
+                        devOptionsFadeSpec = devOptionsFadeSpec,
+                    )
+                },
+                entryProvider =
+                    entryProvider {
+                        entry<RememberScreen.OnboardingTitle>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.OnboardingTitle),
                         ) {
-                            if (reducedMotion) {
-                                ExitTransition.None
-                            } else {
-                                slideOutHorizontally(animationSpec = navSpatialSpec) { -it / 3 } +
-                                    fadeOut(animationSpec = navFadeOutSpec)
-                            }
-                        } else {
-                            null
+                            OnboardingTitleScreen(
+                                onLetsBegin = {
+                                    pushSingleTop(RememberScreen.OnboardingPermissions)
+                                },
+                            )
                         }
-                    },
-                    popEnterTransition = {
-                        if (initialState.destination.route == Routes.ONBOARDING_TITLE) {
-                            if (reducedMotion) {
-                                EnterTransition.None
-                            } else {
-                                slideInHorizontally(animationSpec = navSpatialSpec) { it } +
-                                    fadeIn(animationSpec = navFadeInSpec)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                    popExitTransition = {
-                        if (targetState.destination.route == Routes.ONBOARDING_TITLE) {
-                            if (reducedMotion) {
-                                ExitTransition.None
-                            } else {
-                                slideOutHorizontally(animationSpec = navSpatialSpec) { it } +
-                                    fadeOut(animationSpec = navFadeOutSpec)
-                            }
-                        } else {
-                            null
-                        }
-                    },
-                ) {
-                    OnboardingPermissionsScreen(
-                        onContinue = {
-                            onboardingScope.launch {
-                                onboardingPrefs.markIntroSeen()
-                                navController.navigate(Routes.NOTES) {
-                                    popUpTo(navController.graph.id) {
-                                        inclusive = true
+
+                        entry<RememberScreen.OnboardingPermissions>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.OnboardingPermissions),
+                        ) {
+                            OnboardingPermissionsScreen(
+                                onContinue = {
+                                    onboardingScope.launch {
+                                        onboardingPrefs.markIntroSeen()
+                                        replaceRootWith(RememberScreen.Notes)
                                     }
+                                },
+                            )
+                        }
+
+                        entry<RememberScreen.ExternalLaunch>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.ExternalLaunch),
+                        ) {
+                            Box(modifier = Modifier.fillMaxSize())
+                        }
+
+                        entry<RememberScreen.Notes>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.Notes),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                if (useDualPaneMode) {
+                                    NotesTwoPaneRoute(
+                                        paneScaffoldDirective = paneScaffoldDirective,
+                                        interactionPrefs = interactionPrefs,
+                                        appScope = appScope,
+                                        closeRevealRequest = closeNotesRevealRequest.value,
+                                        onOpenIntro = { pushSingleTop(RememberScreen.OnboardingTitle) },
+                                        onImportGoogleTasks = { pushSingleTop(RememberScreen.GoogleTasksImport) },
+                                        onOpenNoteInSinglePane = { note, forceEdit ->
+                                            openEditRouteFor(note, forceEdit)
+                                        },
+                                        onCreateNoteInSinglePane = {
+                                            pushSingleTop(RememberScreen.EditContent(type = NoteKind.NOTE))
+                                        },
+                                        onCreateListInSinglePane = {
+                                            pushSingleTop(RememberScreen.EditContent(type = NoteKind.LIST))
+                                        },
+                                        onRegisterCreateNoteInPane = { callback -> createNoteInPane = callback },
+                                        onRegisterCreateListInPane = { callback -> createListInPane = callback },
+                                    )
+                                } else {
+                                    HomeRoute(
+                                        interactionPrefs = interactionPrefs,
+                                        closeRevealRequest = closeNotesRevealRequest.value,
+                                        onOpenNote = { note, forceEdit -> openEditRouteFor(note, forceEdit) },
+                                        onCreateNote = {
+                                            pushSingleTop(RememberScreen.EditContent(type = NoteKind.NOTE))
+                                        },
+                                        onCreateList = {
+                                            pushSingleTop(RememberScreen.EditContent(type = NoteKind.LIST))
+                                        },
+                                        onSelectionChromeStateChange = { selectionState ->
+                                            notesSelectionChrome = selectionState
+                                        },
+                                    )
                                 }
                             }
-                        },
-                    )
-                }
-
-                composable(Routes.EXTERNAL_LAUNCH) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-
-                mainTabComposable(
-                    route = Routes.NOTES,
-                    reducedMotion = reducedMotion,
-                    verticalMotion = useDualPaneMode,
-                    spatialSpec = navSpatialSpec,
-                    fadeInSpec = navFadeInSpec,
-                    fadeOutSpec = navFadeOutSpec,
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalNavAnimatedVisibilityScope provides this@mainTabComposable,
-                    ) {
-                        if (useDualPaneMode) {
-                            NotesTwoPaneRoute(
-                                paneScaffoldDirective = paneScaffoldDirective,
-                                interactionPrefs = interactionPrefs,
-                                appScope = appScope,
-                                closeRevealRequest = closeNotesRevealRequest.value,
-                                onOpenIntro = { navController.navigate(Routes.ONBOARDING_TITLE) },
-                                onImportGoogleTasks = { navController.navigate(Routes.GOOGLE_TASKS_IMPORT) },
-                                onOpenNoteInSinglePane = { note, forceEdit ->
-                                    navController.openEditRouteFor(note, forceEdit)
-                                },
-                                onCreateNoteInSinglePane = { navController.navigate(Routes.editNote(null)) },
-                                onCreateListInSinglePane = { navController.navigate(Routes.editList(null)) },
-                                onRegisterCreateNoteInPane = { callback -> createNoteInPane = callback },
-                                onRegisterCreateListInPane = { callback -> createListInPane = callback },
-                            )
-                        } else {
-                            HomeRoute(
-                                interactionPrefs = interactionPrefs,
-                                closeRevealRequest = closeNotesRevealRequest.value,
-                                onOpenNote = { note, forceEdit -> navController.openEditRouteFor(note, forceEdit) },
-                                onCreateNote = { navController.navigate(Routes.editNote(null)) },
-                                onCreateList = { navController.navigate(Routes.editList(null)) },
-                                onSelectionChromeStateChange = { selectionState ->
-                                    notesSelectionChrome = selectionState
-                                },
-                            )
                         }
-                    }
-                }
 
-                mainTabComposable(
-                    route = Routes.HISTORY,
-                    reducedMotion = reducedMotion,
-                    verticalMotion = useDualPaneMode,
-                    spatialSpec = navSpatialSpec,
-                    fadeInSpec = navFadeInSpec,
-                    fadeOutSpec = navFadeOutSpec,
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalNavAnimatedVisibilityScope provides this@mainTabComposable,
-                    ) {
-                        if (useDualPaneMode) {
-                            HistoryTwoPaneRoute(
-                                paneScaffoldDirective = paneScaffoldDirective,
-                                interactionPrefs = interactionPrefs,
-                                appScope = appScope,
-                                onOpenIntro = { navController.navigate(Routes.ONBOARDING_TITLE) },
-                                section = historySection,
-                                onSectionChange = { selectedSection -> historySection = selectedSection },
-                                onVisibleItemCountChange = { visibleItemCount ->
-                                    historyVisibleItemCount = visibleItemCount
-                                },
-                                onOpenNoteInSinglePane = { note, forceEdit ->
-                                    navController.openEditRouteFor(note, forceEdit)
-                                },
-                            )
-                        } else {
-                            HistoryRoute(
-                                interactionPrefs = interactionPrefs,
-                                section = historySection,
-                                onSectionChange = { selectedSection -> historySection = selectedSection },
-                                onVisibleItemCountChange = { visibleItemCount ->
-                                    historyVisibleItemCount = visibleItemCount
-                                },
-                                onOpenNote = { note, forceEdit -> navController.openEditRouteFor(note, forceEdit) },
-                                onSelectionChromeStateChange = { selectionState ->
-                                    historySelectionChrome = selectionState
-                                },
-                            )
-                        }
-                    }
-                }
-
-                mainTabComposable(
-                    route = Routes.SETTINGS,
-                    reducedMotion = reducedMotion,
-                    verticalMotion = useDualPaneMode,
-                    spatialSpec = navSpatialSpec,
-                    fadeInSpec = navFadeInSpec,
-                    fadeOutSpec = navFadeOutSpec,
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalNavAnimatedVisibilityScope provides this@mainTabComposable,
-                    ) {
-                        if (useDualPaneMode) {
-                            SettingsTwoPaneRoute(
-                                paneScaffoldDirective = paneScaffoldDirective,
-                                onOpenIntro = { navController.navigate(Routes.ONBOARDING_TITLE) },
-                                onOpenHelp = { navController.navigate(Routes.help()) },
-                                onOpenDevOptions = { navController.navigate(Routes.DEV_OPTIONS) },
-                                updateVm = updateVm,
-                                onUpdateCheckStarted = handleUpdateCheckStarted,
-                                onShareApp = shareApp,
-                                highlightSectionKey = settingsHighlightSection,
-                                onHighlightHandled = { settingsHighlightSection = null },
-                            )
-                        } else {
-                            SettingsRoute(
-                                onOpenIntro = { navController.navigate(Routes.ONBOARDING_TITLE) },
-                                onOpenHelp = { navController.navigate(Routes.help()) },
-                                onOpenDevOptions = { navController.navigate(Routes.DEV_OPTIONS) },
-                                updateVm = updateVm,
-                                onUpdateCheckStarted = handleUpdateCheckStarted,
-                                highlightSectionKey = settingsHighlightSection,
-                                onHighlightHandled = { settingsHighlightSection = null },
-                            )
-                        }
-                    }
-                }
-
-                composable(
-                    route = "${Routes.EDIT_CONTENT}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_TYPE}={${Routes.ARG_TYPE}}&${Routes.ARG_PREFILL}={${Routes.ARG_PREFILL}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}",
-                    arguments =
-                        listOf(
-                            navArgument(Routes.ARG_ID) {
-                                type = NavType.LongType
-                                defaultValue = -1L
-                            },
-                            navArgument(Routes.ARG_TYPE) {
-                                type = NavType.StringType
-                                defaultValue = ""
-                            },
-                            navArgument(Routes.ARG_PREFILL) {
-                                type = NavType.StringType
-                                defaultValue = ""
-                            },
-                            navArgument(Routes.ARG_FORCE_EDIT) {
-                                type = NavType.BoolType
-                                defaultValue = false
-                            },
-                        ),
-                ) { entry ->
-                    val id = entry.arguments?.getLong(Routes.ARG_ID) ?: -1L
-                    val requestedType = entry.arguments?.getString(Routes.ARG_TYPE).orEmpty()
-                    val forceEdit = entry.arguments?.getBoolean(Routes.ARG_FORCE_EDIT) ?: false
-                    var resolvedKind by remember(id, requestedType) {
-                        mutableStateOf(
-                            Routes.noteKindFor(requestedType)
-                                ?: if (id <= 0) NoteKind.NOTE else null,
-                        )
-                    }
-                    LaunchedEffect(id, requestedType) {
-                        if (resolvedKind == null && id > 0) {
-                            resolvedKind = repository.get(id)?.note?.kind ?: NoteKind.NOTE
-                        }
-                    }
-                    // Back and up are the same plain pop, including for an editor opened from outside
-                    // the app: openEditRouteFor plants the Notes tab underneath such an editor, so
-                    // there is always something to pop to.
-                    val leaveEditor = {
-                        navController.popBackStack()
-                        Unit
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedVisibilityScope provides this@composable,
-                    ) {
-                        when (resolvedKind) {
-                            NoteKind.LIST ->
-                                EditListRoute(
-                                    appScope = appScope,
-                                    noteId = id.takeIf { it > 0 },
-                                    forceEdit = forceEdit,
-                                    onConvertedToNote = { resolvedKind = NoteKind.NOTE },
-                                    onBack = leaveEditor,
-                                    onNavigateUp = leaveEditor,
-                                )
-                            NoteKind.NOTE ->
-                                EditNoteRoute(
-                                    appScope = appScope,
-                                    noteId = id.takeIf { it > 0 },
-                                    forceEdit = forceEdit,
-                                    onConvertedToList = { resolvedKind = NoteKind.LIST },
-                                    onBack = leaveEditor,
-                                    onNavigateUp = leaveEditor,
-                                )
-                            null -> Box(modifier = Modifier.fillMaxSize())
-                        }
-                    }
-                }
-
-                composable(
-                    route = "${Routes.EDIT_NOTE}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_PREFILL}={${Routes.ARG_PREFILL}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}",
-                    arguments =
-                        listOf(
-                            navArgument(Routes.ARG_ID) {
-                                type = NavType.LongType
-                                defaultValue = -1L
-                            },
-                            navArgument(Routes.ARG_PREFILL) {
-                                type = NavType.StringType
-                                defaultValue = ""
-                            },
-                            navArgument(Routes.ARG_FORCE_EDIT) {
-                                type = NavType.BoolType
-                                defaultValue = false
-                            },
-                        ),
-                ) { entry ->
-                    val id = entry.arguments?.getLong(Routes.ARG_ID) ?: -1L
-                    val forceEdit = entry.arguments?.getBoolean(Routes.ARG_FORCE_EDIT) ?: false
-                    // Back and up are the same plain pop, including for an editor opened from outside
-                    // the app: openEditRouteFor plants the Notes tab underneath such an editor, so
-                    // there is always something to pop to.
-                    val leaveEditor = {
-                        navController.popBackStack()
-                        Unit
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedVisibilityScope provides this@composable,
-                    ) {
-                        EditNoteRoute(
-                            appScope = appScope,
-                            noteId = id.takeIf { it > 0 },
-                            forceEdit = forceEdit,
-                            onConvertedToList = { convertedId ->
-                                navController.navigate("${Routes.EDIT_LIST}?${Routes.ARG_ID}=$convertedId") {
-                                    popUpTo(entry.destination.id) { inclusive = true }
+                        entry<RememberScreen.History>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.History),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                if (useDualPaneMode) {
+                                    HistoryTwoPaneRoute(
+                                        paneScaffoldDirective = paneScaffoldDirective,
+                                        interactionPrefs = interactionPrefs,
+                                        appScope = appScope,
+                                        onOpenIntro = { pushSingleTop(RememberScreen.OnboardingTitle) },
+                                        section = historySection,
+                                        onSectionChange = { selectedSection -> historySection = selectedSection },
+                                        onVisibleItemCountChange = { visibleItemCount ->
+                                            historyVisibleItemCount = visibleItemCount
+                                        },
+                                        onOpenNoteInSinglePane = { note, forceEdit ->
+                                            openEditRouteFor(note, forceEdit)
+                                        },
+                                    )
+                                } else {
+                                    HistoryRoute(
+                                        interactionPrefs = interactionPrefs,
+                                        section = historySection,
+                                        onSectionChange = { selectedSection -> historySection = selectedSection },
+                                        onVisibleItemCountChange = { visibleItemCount ->
+                                            historyVisibleItemCount = visibleItemCount
+                                        },
+                                        onOpenNote = { note, forceEdit -> openEditRouteFor(note, forceEdit) },
+                                        onSelectionChromeStateChange = { selectionState ->
+                                            historySelectionChrome = selectionState
+                                        },
+                                    )
                                 }
-                            },
-                            onBack = leaveEditor,
-                            onNavigateUp = leaveEditor,
-                        )
-                    }
-                }
+                            }
+                        }
 
-                composable(Routes.GOOGLE_TASKS_IMPORT) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedVisibilityScope provides this@composable,
-                    ) {
-                        val importContext = androidx.compose.ui.platform.LocalContext.current
-                        val appSnackbarHostState = dev.bikram.remember.ui.theme.LocalSnackbarHostState.current
-                        GoogleTasksImportRoute(
-                            onBack = { navController.popBackStack() },
-                            initialJsonText = pendingImportJsonText,
-                            onInitialJsonTextConsumed = { pendingImportJsonText = null },
-                            // App-scoped, so the restore's follow-up warnings survive the screen closing.
-                            onBackupRestored = { result ->
-                                appScope.launch { showBackupRestoreOutcome(importContext, appSnackbarHostState, result) }
-                            },
-                        )
-                    }
-                }
-
-                composable(
-                    route = "${Routes.HELP}?${Routes.ARG_FOCUS_SECTION}={${Routes.ARG_FOCUS_SECTION}}",
-                    arguments =
-                        listOf(
-                            navArgument(Routes.ARG_FOCUS_SECTION) {
-                                type = NavType.StringType
-                                defaultValue = ""
-                            },
-                        ),
-                    enterTransition = {
-                        if (reducedMotion) {
-                            EnterTransition.None
-                        } else {
-                            slideInHorizontally(animationSpec = navSpatialSpec) { it } +
-                                fadeIn(animationSpec = navFadeInSpec)
-                        }
-                    },
-                    exitTransition = {
-                        if (reducedMotion) {
-                            ExitTransition.None
-                        } else {
-                            slideOutHorizontally(animationSpec = navSpatialSpec) { it } +
-                                fadeOut(animationSpec = navFadeOutSpec)
-                        }
-                    },
-                    popEnterTransition = {
-                        if (reducedMotion) {
-                            EnterTransition.None
-                        } else {
-                            slideInHorizontally(animationSpec = navSpatialSpec) { it } +
-                                fadeIn(animationSpec = navFadeInSpec)
-                        }
-                    },
-                    popExitTransition = {
-                        if (reducedMotion) {
-                            ExitTransition.None
-                        } else {
-                            slideOutHorizontally(animationSpec = navSpatialSpec) { it } +
-                                fadeOut(animationSpec = navFadeOutSpec)
-                        }
-                    },
-                ) { helpEntry ->
-                    /**
-                     * Open the Settings section a help deep link points at, dismissing the help
-                     * screen on the way.
-                     *
-                     * Identical to FilePipe's `goToSettingsFromHelp`, now that Settings is a real
-                     * destination in both apps. The fallback branch pops explicitly because the
-                     * observable result must be that the target section is selected AND the help
-                     * screen is gone - a bare `navigate` would leave help on the back stack under
-                     * the Settings tab.
-                     */
-                    val goToSettingsFromHelp: () -> Unit = {
-                        val poppedToExistingSettings =
-                            navController.popBackStack(Routes.SETTINGS, inclusive = false)
-                        if (!poppedToExistingSettings) {
-                            navController.popBackStack()
-                            navController.navigate(Routes.SETTINGS) { launchSingleTop = true }
-                        }
-                    }
-                    HelpScreen(
-                        onBack = { navController.popBackStack() },
-                        onOpenAppSection = { sectionKey ->
-                            settingsHighlightSection = sectionKey
-                            goToSettingsFromHelp()
-                        },
-                        helpVm = helpVm,
-                        initialFocusSectionId = helpEntry.arguments?.getString(Routes.ARG_FOCUS_SECTION).orEmpty(),
-                    )
-                }
-
-                composable(
-                    route = Routes.DEV_OPTIONS,
-                    enterTransition = {
-                        if (reducedMotion) {
-                            EnterTransition.None
-                        } else {
-                            fadeIn(animationSpec = devOptionsFadeSpec)
-                        }
-                    },
-                    exitTransition = {
-                        if (reducedMotion) {
-                            ExitTransition.None
-                        } else {
-                            fadeOut(animationSpec = devOptionsFadeSpec)
-                        }
-                    },
-                    popEnterTransition = {
-                        if (reducedMotion) {
-                            EnterTransition.None
-                        } else {
-                            fadeIn(animationSpec = devOptionsFadeSpec)
-                        }
-                    },
-                    popExitTransition = {
-                        if (reducedMotion) {
-                            ExitTransition.None
-                        } else {
-                            fadeOut(animationSpec = devOptionsFadeSpec)
-                        }
-                    },
-                ) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedVisibilityScope provides this@composable,
-                    ) {
-                        DevOptionsRoute(onBack = { navController.popBackStack() })
-                    }
-                }
-
-                composable(
-                    route = "${Routes.EDIT_LIST}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}",
-                    arguments =
-                        listOf(
-                            navArgument(Routes.ARG_ID) {
-                                type = NavType.LongType
-                                defaultValue = -1L
-                            },
-                            navArgument(Routes.ARG_FORCE_EDIT) {
-                                type = NavType.BoolType
-                                defaultValue = false
-                            },
-                        ),
-                ) { entry ->
-                    val id = entry.arguments?.getLong(Routes.ARG_ID) ?: -1L
-                    val forceEdit = entry.arguments?.getBoolean(Routes.ARG_FORCE_EDIT) ?: false
-                    // Back and up are the same plain pop, including for an editor opened from outside
-                    // the app: openEditRouteFor plants the Notes tab underneath such an editor, so
-                    // there is always something to pop to.
-                    val leaveEditor = {
-                        navController.popBackStack()
-                        Unit
-                    }
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        LocalSharedTransitionScope provides this@SharedTransitionLayout,
-                        LocalNavAnimatedVisibilityScope provides this@composable,
-                    ) {
-                        EditListRoute(
-                            appScope = appScope,
-                            noteId = id.takeIf { it > 0 },
-                            forceEdit = forceEdit,
-                            onConvertedToNote = { convertedId ->
-                                navController.navigate("${Routes.EDIT_NOTE}?${Routes.ARG_ID}=$convertedId") {
-                                    popUpTo(entry.destination.id) { inclusive = true }
+                        entry<RememberScreen.Settings>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.Settings),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                if (useDualPaneMode) {
+                                    SettingsTwoPaneRoute(
+                                        paneScaffoldDirective = paneScaffoldDirective,
+                                        onOpenIntro = { pushSingleTop(RememberScreen.OnboardingTitle) },
+                                        onOpenHelp = { pushSingleTop(RememberScreen.Help()) },
+                                        onOpenDevOptions = { pushSingleTop(RememberScreen.DevOptions) },
+                                        updateVm = updateVm,
+                                        onUpdateCheckStarted = handleUpdateCheckStarted,
+                                        onShareApp = shareApp,
+                                        highlightSectionKey = settingsHighlightSection,
+                                        onHighlightHandled = { settingsHighlightSection = null },
+                                        helpVm = helpVm,
+                                    )
+                                } else {
+                                    SettingsRoute(
+                                        onOpenIntro = { pushSingleTop(RememberScreen.OnboardingTitle) },
+                                        onOpenHelp = { pushSingleTop(RememberScreen.Help()) },
+                                        onOpenDevOptions = { pushSingleTop(RememberScreen.DevOptions) },
+                                        updateVm = updateVm,
+                                        onUpdateCheckStarted = handleUpdateCheckStarted,
+                                        highlightSectionKey = settingsHighlightSection,
+                                        onHighlightHandled = { settingsHighlightSection = null },
+                                    )
                                 }
-                            },
-                            onBack = leaveEditor,
-                            onNavigateUp = leaveEditor,
-                        )
-                    }
-                }
-            }
+                            }
+                        }
+
+                        entry<RememberScreen.EditContent>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.EditContent),
+                        ) { key ->
+                            val entryNoteId = key.id?.takeIf { it > 0L }
+                            var resolvedKind by remember(key.id, key.type) {
+                                mutableStateOf(
+                                    key.type
+                                        ?: if (entryNoteId == null) NoteKind.NOTE else null,
+                                )
+                            }
+                            LaunchedEffect(entryNoteId, key.type) {
+                                if (resolvedKind == null && entryNoteId != null) {
+                                    resolvedKind = repository.get(entryNoteId)?.note?.kind ?: NoteKind.NOTE
+                                }
+                            }
+
+                            // Replace the top back-stack key on Note <-> List conversion so Nav3
+                            // disposes the previous editor's ViewModelStore (preventing a stale VM
+                            // on round-trip conversion) and persists the converted id/kind across
+                            // configuration changes.
+                            fun replaceTopConvertedEditor(
+                                convertedId: Long,
+                                convertedKind: NoteKind,
+                            ) {
+                                val convertedScreen =
+                                    RememberScreen.EditContent(
+                                        id = convertedId,
+                                        type = convertedKind,
+                                        forceEdit = key.forceEdit,
+                                    )
+                                if (backStack.lastOrNull() == convertedScreen) return
+                                backStack.removeAll { existing -> existing == convertedScreen }
+                                val lastIndex = backStack.lastIndex
+                                if (lastIndex >= 0 && backStack[lastIndex] == key) {
+                                    backStack[lastIndex] = convertedScreen
+                                } else {
+                                    backStack.add(convertedScreen)
+                                }
+                            }
+                            // Back and up are the same plain pop, including for an editor opened from
+                            // outside the app: openEditRouteFor plants the Notes tab underneath such
+                            // an editor, so there is always something to pop to.
+                            val leaveEditor = { popBackStack() }
+                            CompositionLocalProvider(
+                                LocalSharedTransitionScope provides sharedTransitionScope,
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                when (resolvedKind) {
+                                    NoteKind.LIST ->
+                                        EditListRoute(
+                                            appScope = appScope,
+                                            noteId = entryNoteId,
+                                            forceEdit = key.forceEdit,
+                                            onConvertedToNote = { convertedId ->
+                                                replaceTopConvertedEditor(convertedId, NoteKind.NOTE)
+                                            },
+                                            onBack = leaveEditor,
+                                            onNavigateUp = leaveEditor,
+                                        )
+                                    NoteKind.NOTE ->
+                                        EditNoteRoute(
+                                            appScope = appScope,
+                                            noteId = entryNoteId,
+                                            prefillBody = key.prefill,
+                                            forceEdit = key.forceEdit,
+                                            onConvertedToList = { convertedId ->
+                                                replaceTopConvertedEditor(convertedId, NoteKind.LIST)
+                                            },
+                                            onBack = leaveEditor,
+                                            onNavigateUp = leaveEditor,
+                                        )
+                                    null -> Box(modifier = Modifier.fillMaxSize())
+                                }
+                            }
+                        }
+
+                        entry<RememberScreen.GoogleTasksImport>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.Other),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalSharedTransitionScope provides sharedTransitionScope,
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                val importContext = LocalContext.current
+                                val appSnackbarHostState = LocalSnackbarHostState.current
+                                GoogleTasksImportRoute(
+                                    onBack = { popBackStack() },
+                                    initialJsonText = pendingImportJsonText,
+                                    onInitialJsonTextConsumed = { pendingImportJsonText = null },
+                                    // App-scoped, so the restore's follow-up warnings survive the screen closing.
+                                    onBackupRestored = { result ->
+                                        appScope.launch {
+                                            showBackupRestoreOutcome(importContext, appSnackbarHostState, result)
+                                        }
+                                    },
+                                )
+                            }
+                        }
+
+                        entry<RememberScreen.Help>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.Other),
+                        ) { key ->
+                            /**
+                             * Open the Settings section a help deep link points at, dismissing the
+                             * help screen on the way. Mirrors FilePipe's `goToSettingsFromHelp`.
+                             */
+                            val goToSettingsFromHelp: () -> Unit = {
+                                val settingsIndex = backStack.indexOfLast { entry -> entry == RememberScreen.Settings }
+                                if (settingsIndex >= 0) {
+                                    while (backStack.size > settingsIndex + 1) {
+                                        backStack.removeLastOrNull()
+                                    }
+                                } else {
+                                    popBackStack()
+                                    pushSingleTop(RememberScreen.Settings)
+                                }
+                            }
+                            HelpScreen(
+                                onBack = { popBackStack() },
+                                onOpenAppSection = { sectionKey ->
+                                    settingsHighlightSection = sectionKey
+                                    goToSettingsFromHelp()
+                                },
+                                helpVm = helpVm,
+                                initialFocusSectionId = key.focusSection,
+                            )
+                        }
+
+                        entry<RememberScreen.DevOptions>(
+                            metadata = mapOf(NAV_ENTRY_ROLE_METADATA_KEY to RememberNavTransitionRole.DevOptions),
+                        ) {
+                            CompositionLocalProvider(
+                                LocalSharedTransitionScope provides sharedTransitionScope,
+                                LocalNavAnimatedVisibilityScope provides LocalNavAnimatedContentScope.current,
+                            ) {
+                                DevOptionsRoute(onBack = { popBackStack() })
+                            }
+                        }
+                    },
+            )
         }
 
         // PARITY with FilePipe: the tab chrome (nav pill / rail, alert FAB, per-tab FAB, snackbar host)
-        // lives OUTSIDE the NavHost and is gated on whether the current destination is a tab. It
+        // lives OUTSIDE the NavDisplay and is gated on whether the current destination is a tab. It
         // therefore survives tab-to-tab navigation instead of being torn down and rebuilt with each
-        // tab's destination, and it cannot display a tab the NavHost isn't showing.
-        androidx.compose.runtime.CompositionLocalProvider(
-            LocalSharedTransitionScope provides this@SharedTransitionLayout,
+        // tab's destination, and it cannot display a tab the NavDisplay isn't showing.
+        CompositionLocalProvider(
+            LocalSharedTransitionScope provides sharedTransitionScope,
         ) {
             MainTabScaffold(
                 repository = repository,
@@ -1135,17 +783,17 @@ fun RememberNavGraph(
                     if (useDualPaneMode && createNoteInPane != null) {
                         createNoteInPane?.invoke()
                     } else {
-                        navController.navigate(Routes.editNote(null))
+                        pushSingleTop(RememberScreen.EditContent(type = NoteKind.NOTE))
                     }
                 },
                 onCreateList = {
                     if (useDualPaneMode && createListInPane != null) {
                         createListInPane?.invoke()
                     } else {
-                        navController.navigate(Routes.editList(null))
+                        pushSingleTop(RememberScreen.EditContent(type = NoteKind.LIST))
                     }
                 },
-                onImportGoogleTasks = { navController.navigate(Routes.GOOGLE_TASKS_IMPORT) },
+                onImportGoogleTasks = { pushSingleTop(RememberScreen.GoogleTasksImport) },
                 historySection = historySection,
                 historyVisibleItemCount = historyVisibleItemCount,
                 updateBarState = updateBarState,
@@ -1169,43 +817,94 @@ fun RememberNavGraph(
             ) { closeRevealRequest ->
                 // Lets the editor's Behavior sheet open Help at a subsection; see LocalOpenHelp.
                 // Pushed on top, so Back returns to the editor with its state intact.
-                androidx.compose.runtime.CompositionLocalProvider(
-                    LocalOpenHelp provides { focusSection -> navController.navigate(Routes.help(focusSection)) },
+                CompositionLocalProvider(
+                    LocalOpenHelp provides { focusSection ->
+                        pushSingleTop(RememberScreen.Help(focusSection))
+                    },
                 ) {
-                    navHostContent(rememberUpdatedState(closeRevealRequest))
+                    navDisplayContent(rememberUpdatedState(closeRevealRequest))
                 }
             }
         }
     }
 }
 
-/**
- * [externalLaunch] means the editor is being opened from outside the app (a reminder notification or
- * a widget) rather than from a list the user was already looking at. Such a launch replaces whatever
- * was on the back stack with the Notes tab and then opens the editor on top of it, so the editor sits
- * exactly where an in-app open would put it: leaving it is an ordinary pop that reveals the Notes tab
- * beneath, instead of a forward navigation that flashes the tab chrome over the note on its way out.
- */
-private fun NavController.openEditRouteFor(
-    note: NoteWithItems,
-    forceEdit: Boolean = false,
-    externalLaunch: Boolean = false,
-) {
-    if (externalLaunch) {
-        navigate(Routes.NOTES) {
-            popUpTo(graph.id) {
-                inclusive = true
+private fun AnimatedContentTransitionScope<Scene<NavKey>>.rememberNavTransition(
+    isPop: Boolean,
+    reducedMotion: Boolean,
+    verticalMotion: Boolean,
+    spatialSpec: FiniteAnimationSpec<IntOffset>,
+    fadeInSpec: FiniteAnimationSpec<Float>,
+    fadeOutSpec: FiniteAnimationSpec<Float>,
+    devOptionsFadeSpec: FiniteAnimationSpec<Float>,
+): ContentTransform {
+    if (reducedMotion) {
+        return EnterTransition.None togetherWith ExitTransition.None
+    }
+    val initialRole =
+        initialState.entries
+            .lastOrNull()
+            ?.metadata
+            ?.get(NAV_ENTRY_ROLE_METADATA_KEY) as? RememberNavTransitionRole
+    val targetRole =
+        targetState.entries
+            .lastOrNull()
+            ?.metadata
+            ?.get(NAV_ENTRY_ROLE_METADATA_KEY) as? RememberNavTransitionRole
+
+    if (initialRole == RememberNavTransitionRole.DevOptions || targetRole == RememberNavTransitionRole.DevOptions) {
+        return fadeIn(animationSpec = devOptionsFadeSpec) togetherWith fadeOut(animationSpec = devOptionsFadeSpec)
+    }
+    if (initialRole == RememberNavTransitionRole.EditContent ||
+        targetRole == RememberNavTransitionRole.EditContent ||
+        initialRole == RememberNavTransitionRole.ExternalLaunch ||
+        targetRole == RememberNavTransitionRole.ExternalLaunch
+    ) {
+        return fadeIn(animationSpec = fadeInSpec) togetherWith fadeOut(animationSpec = fadeOutSpec)
+    }
+
+    val initialOrdinal = initialRole?.let(mainTabRoleOrdinals::get)
+    val targetOrdinal = targetRole?.let(mainTabRoleOrdinals::get)
+    if (initialOrdinal != null && targetOrdinal != null) {
+        return if (initialOrdinal == targetOrdinal) {
+            fadeIn(animationSpec = fadeInSpec) togetherWith fadeOut(animationSpec = fadeOutSpec)
+        } else if (targetOrdinal > initialOrdinal) {
+            if (verticalMotion) {
+                (slideInVertically(animationSpec = spatialSpec) { it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+                    (slideOutVertically(animationSpec = spatialSpec) { -it / 3 } + fadeOut(animationSpec = fadeOutSpec))
+            } else {
+                (slideInHorizontally(animationSpec = spatialSpec) { it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = spatialSpec) { -it / 3 } + fadeOut(animationSpec = fadeOutSpec))
             }
-            launchSingleTop = true
+        } else {
+            if (verticalMotion) {
+                (slideInVertically(animationSpec = spatialSpec) { -it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+                    (slideOutVertically(animationSpec = spatialSpec) { it } + fadeOut(animationSpec = fadeOutSpec))
+            } else {
+                (slideInHorizontally(animationSpec = spatialSpec) { -it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+                    (slideOutHorizontally(animationSpec = spatialSpec) { it } + fadeOut(animationSpec = fadeOutSpec))
+            }
         }
     }
-    val route =
-        when (note.note.kind) {
-            NoteKind.NOTE -> Routes.editNote(note.note.id, forceEdit = forceEdit)
-            NoteKind.LIST -> Routes.editList(note.note.id, forceEdit = forceEdit)
+
+    // Re-rooting out of OnboardingPermissions shrinks the back stack (2 -> 1), which NavDisplay
+    // routes through popTransitionSpec; treat forward exit into Notes as a push (right-to-left).
+    // PARITY: matches FilePipe's OnboardingRuleWizard forward-exit rule in AppNavigation.kt.
+    val effectiveIsPop =
+        if (initialRole == RememberNavTransitionRole.OnboardingPermissions &&
+            targetRole != RememberNavTransitionRole.OnboardingTitle
+        ) {
+            false
+        } else {
+            isPop
         }
-    navigate(route) {
-        launchSingleTop = true
+
+    return if (effectiveIsPop) {
+        (slideInHorizontally(animationSpec = spatialSpec) { -it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+            (slideOutHorizontally(animationSpec = spatialSpec) { it } + fadeOut(animationSpec = fadeOutSpec))
+    } else {
+        (slideInHorizontally(animationSpec = spatialSpec) { it } + fadeIn(animationSpec = fadeInSpec)) togetherWith
+            (slideOutHorizontally(animationSpec = spatialSpec) { -it / 3 } + fadeOut(animationSpec = fadeOutSpec))
     }
 }
 

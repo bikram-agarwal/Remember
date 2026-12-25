@@ -2,11 +2,14 @@ package dev.bikram.remember.ui.nav
 
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -60,7 +63,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,11 +88,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavType
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.NavDisplay
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.EntryPointAccessors
@@ -111,6 +112,8 @@ import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.edit.EditListRoute
 import dev.bikram.remember.ui.edit.EditNoteRoute
 import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.help.HelpScreen
+import dev.bikram.remember.ui.help.HelpViewModel
 import dev.bikram.remember.ui.history.HistoryRoute
 import dev.bikram.remember.ui.history.HistorySection
 import dev.bikram.remember.ui.history.HistoryViewModel
@@ -507,6 +510,7 @@ fun SettingsTwoPaneRoute(
     onShareApp: () -> Unit,
     highlightSectionKey: String?,
     onHighlightHandled: () -> Unit,
+    helpVm: HelpViewModel = hiltViewModel(),
 ) {
     val navigator =
         rememberListDetailPaneScaffoldNavigator<String>(
@@ -599,27 +603,43 @@ fun SettingsTwoPaneRoute(
         detailPane = {
             AnimatedPane {
                 Box(Modifier.fillMaxSize()) {
-                    if (selectedSectionKey == SettingsSectionKey.DevOptions) {
-                        DevOptionsRoute(
-                            onBack = { showSection(SettingsSectionKey.About) },
-                            showNavigateBack = false,
-                        )
-                    } else {
-                        SettingsRoute(
-                            onOpenIntro = onOpenIntro,
-                            onOpenHelp = onOpenHelp,
-                            onOpenDevOptions = {
-                                showSection(SettingsSectionKey.DevOptions)
-                            },
-                            updateVm = updateVm,
-                            onUpdateCheckStarted = onUpdateCheckStarted,
-                            selectedSectionKey = selectedSectionKey,
-                            showTopActions = false,
-                            showSectionHeaders = false,
-                            showAboutHeaderTitle = false,
-                            highlightSectionKey = highlightSectionKey,
-                            onHighlightHandled = onHighlightHandled,
-                        )
+                    when (selectedSectionKey) {
+                        SettingsSectionKey.Help -> {
+                            HelpScreen(
+                                onBack = { showSection(SettingsSectionKey.About) },
+                                onOpenAppSection = { sectionKey ->
+                                    settingsSectionKeyForHighlight(sectionKey)?.let(::showSection)
+                                },
+                                helpVm = helpVm,
+                                showNavigateBack = false,
+                                suppressBlur = true,
+                            )
+                        }
+
+                        SettingsSectionKey.DevOptions -> {
+                            DevOptionsRoute(
+                                onBack = { showSection(SettingsSectionKey.About) },
+                                showNavigateBack = false,
+                            )
+                        }
+
+                        else -> {
+                            SettingsRoute(
+                                onOpenIntro = onOpenIntro,
+                                onOpenHelp = { showSection(SettingsSectionKey.Help) },
+                                onOpenDevOptions = {
+                                    showSection(SettingsSectionKey.DevOptions)
+                                },
+                                updateVm = updateVm,
+                                onUpdateCheckStarted = onUpdateCheckStarted,
+                                selectedSectionKey = selectedSectionKey,
+                                showTopActions = false,
+                                showSectionHeaders = false,
+                                showAboutHeaderTitle = false,
+                                highlightSectionKey = highlightSectionKey,
+                                onHighlightHandled = onHighlightHandled,
+                            )
+                        }
                     }
                 }
             }
@@ -942,95 +962,81 @@ private fun NoteDetailPaneHost(
     onPersistedNoteId: (Long, NoteKind) -> Unit,
     onBack: () -> Unit,
 ) {
-    val noteId = detailId.takeIf { it > 0L }
-    val route =
-        Routes.editContent(
-            id = noteId,
-            type = detailKind,
-        )
     // forceEdit joins the key so a swipe-Edit on the already-selected note reopens its
     // host in edit mode; unsaved edits are flushed by the editors' dispose autosave.
-    key(route, forceEdit) {
-        val detailNavController = rememberNavController()
-        NavHost(
-            navController = detailNavController,
-            startDestination = route,
-        ) {
-            composable(
-                route = "${Routes.EDIT_CONTENT}?${Routes.ARG_ID}={${Routes.ARG_ID}}&${Routes.ARG_TYPE}={${Routes.ARG_TYPE}}&${Routes.ARG_PREFILL}={${Routes.ARG_PREFILL}}&${Routes.ARG_FORCE_EDIT}={${Routes.ARG_FORCE_EDIT}}",
-                arguments =
-                    listOf(
-                        navArgument(Routes.ARG_ID) {
-                            type = NavType.LongType
-                            defaultValue = -1L
-                        },
-                        navArgument(Routes.ARG_TYPE) {
-                            type = NavType.StringType
-                            defaultValue = ""
-                        },
-                        navArgument(Routes.ARG_PREFILL) {
-                            type = NavType.StringType
-                            defaultValue = ""
-                        },
-                        navArgument(Routes.ARG_FORCE_EDIT) {
-                            type = NavType.BoolType
-                            defaultValue = false
-                        },
-                    ),
-            ) {
-                // Only a pending new note intercepts system back (back cancels the
-                // placeholder); existing notes leave back to the system so the app
-                // stays exitable while the editor lives permanently in this pane.
-                //
-                // The editor and the list pane's note card both register shared bounds under
-                // "note-card-<id>", and in two-pane mode both resolve to this tab's nav
-                // destination scope - two visible halves of one shared element. That made the
-                // editor render at the card's bounds over in the list pane and slide across on
-                // every tab switch. Nothing here is the target of a nav transition (the pane is
-                // part of the tab that's already arriving), so the editor opts out of the nav
-                // scope and simply appears where it is. The cards keep theirs, for the
-                // single-pane push where the editor really is a separate destination.
-                CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides null) {
-                    when (detailKind) {
-                        NoteKind.NOTE ->
-                            EditNoteRoute(
-                                appScope = appScope,
-                                noteId = noteId,
-                                forceEdit = forceEdit,
-                                showNavigateBack = false,
-                                allowInitialTitleFocus = false,
-                                interceptBack = noteId == null,
-                                onPersistedNoteIdChanged = { persistedNoteId ->
-                                    onPersistedNoteId(persistedNoteId, NoteKind.NOTE)
-                                },
-                                onConvertedToList = { convertedId ->
-                                    onPersistedNoteId(convertedId, NoteKind.LIST)
-                                },
-                                onBack = onBack,
-                                onNavigateUp = onBack,
-                            )
-                        NoteKind.LIST ->
-                            EditListRoute(
-                                appScope = appScope,
-                                noteId = noteId,
-                                forceEdit = forceEdit,
-                                showNavigateBack = false,
-                                allowInitialTitleFocus = false,
-                                interceptBack = noteId == null,
-                                onPersistedNoteIdChanged = { persistedNoteId ->
-                                    onPersistedNoteId(persistedNoteId, NoteKind.LIST)
-                                },
-                                onConvertedToNote = { convertedId ->
-                                    onPersistedNoteId(convertedId, NoteKind.NOTE)
-                                },
-                                onBack = onBack,
-                                onNavigateUp = onBack,
-                            )
+    val detailKey =
+        RememberScreen.EditContent(
+            id = detailId,
+            type = detailKind,
+            forceEdit = forceEdit,
+        )
+    NavDisplay(
+        backStack = listOf(detailKey),
+        onBack = onBack,
+        entryDecorators =
+            listOf(
+                rememberSaveableStateHolderNavEntryDecorator(),
+                rememberViewModelStoreNavEntryDecorator(),
+            ),
+        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        popTransitionSpec = { EnterTransition.None togetherWith ExitTransition.None },
+        entryProvider =
+            entryProvider {
+                entry<RememberScreen.EditContent> { key ->
+                    val entryNoteId = key.id?.takeIf { it > 0L }
+                    // Only a pending new note intercepts system back (back cancels the
+                    // placeholder); existing notes leave back to the system so the app
+                    // stays exitable while the editor lives permanently in this pane.
+                    //
+                    // The editor and the list pane's note card both register shared bounds under
+                    // "note-card-<id>", and in two-pane mode both resolve to this tab's nav
+                    // destination scope - two visible halves of one shared element. That made the
+                    // editor render at the card's bounds over in the list pane and slide across on
+                    // every tab switch. Nothing here is the target of a nav transition (the pane is
+                    // part of the tab that's already arriving), so the editor opts out of the nav
+                    // scope and simply appears where it is. The cards keep theirs, for the
+                    // single-pane push where the editor really is a separate destination.
+                    CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides null) {
+                        when (key.type ?: detailKind) {
+                            NoteKind.NOTE ->
+                                EditNoteRoute(
+                                    appScope = appScope,
+                                    noteId = entryNoteId,
+                                    forceEdit = key.forceEdit,
+                                    showNavigateBack = false,
+                                    allowInitialTitleFocus = false,
+                                    interceptBack = entryNoteId == null,
+                                    onPersistedNoteIdChanged = { persistedNoteId ->
+                                        onPersistedNoteId(persistedNoteId, NoteKind.NOTE)
+                                    },
+                                    onConvertedToList = { convertedId ->
+                                        onPersistedNoteId(convertedId, NoteKind.LIST)
+                                    },
+                                    onBack = onBack,
+                                    onNavigateUp = onBack,
+                                )
+                            NoteKind.LIST ->
+                                EditListRoute(
+                                    appScope = appScope,
+                                    noteId = entryNoteId,
+                                    forceEdit = key.forceEdit,
+                                    showNavigateBack = false,
+                                    allowInitialTitleFocus = false,
+                                    interceptBack = entryNoteId == null,
+                                    onPersistedNoteIdChanged = { persistedNoteId ->
+                                        onPersistedNoteId(persistedNoteId, NoteKind.LIST)
+                                    },
+                                    onConvertedToNote = { convertedId ->
+                                        onPersistedNoteId(convertedId, NoteKind.NOTE)
+                                    },
+                                    onBack = onBack,
+                                    onNavigateUp = onBack,
+                                )
+                        }
                     }
                 }
-            }
-        }
-    }
+            },
+    )
 }
 
 /**

@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -77,6 +78,7 @@ import dev.bikram.remember.ui.modifiers.applyToScrollableList
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.ui.theme.transparentLargeTopAppBarColors
+import dev.bikram.remember.ui.theme.transparentTopAppBarColors
 import kotlinx.coroutines.flow.first
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -86,6 +88,8 @@ fun HelpScreen(
     onOpenAppSection: (sectionKey: String) -> Unit,
     helpVm: HelpViewModel,
     initialFocusSectionId: String = "",
+    showNavigateBack: Boolean = true,
+    suppressBlur: Boolean = false,
 ) {
     val expandedKeys by helpVm.expandedKeys.collectAsStateWithLifecycle()
     val searchQuery by helpVm.searchQuery.collectAsStateWithLifecycle()
@@ -141,8 +145,12 @@ fun HelpScreen(
             topBlurProgressPower = 1.1f,
         )
     val blurMod =
-        blurStyle?.applyToScrollableList(topAlphaMultiplier = topAlphaMultiplier)
-            ?: Modifier
+        if (suppressBlur) {
+            Modifier
+        } else {
+            blurStyle?.applyToScrollableList(topAlphaMultiplier = topAlphaMultiplier)
+                ?: Modifier
+        }
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -191,59 +199,68 @@ fun HelpScreen(
     }
 
     Scaffold(
-        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        modifier = if (showNavigateBack) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         containerColor = Color.Transparent,
         topBar = {
-            LargeTopAppBar(
-                colors = transparentLargeTopAppBarColors(),
-                scrollBehavior = scrollBehavior,
-                navigationIcon = {
-                    Box(
-                        modifier =
-                            Modifier
-                                .padding(start = 4.dp)
-                                .size(40.dp)
-                                .clip(MaterialTheme.shapes.extraExtraLarge)
-                                .appClickable(onClick = onBack),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        RememberMaterialRoundedSymbol(
-                            name = "arrow_back",
-                            autoMirror = true,
-                            size = 24.dp,
-                            tint = MaterialTheme.colorScheme.onSurface,
-                            weight = FontWeight.Medium,
-                        )
-                    }
-                },
-                title = { Text(stringResource(R.string.help_title)) },
-                actions = {
-                    val expandCollapseLabel =
-                        stringResource(
-                            if (allExpanded) R.string.help_collapse_all_cd else R.string.help_expand_all_cd,
-                        )
-                    RememberFilledTonalIconButton(
-                        onClick = {
-                            if (allExpanded) {
-                                helpVm.collapseAll(allSubsectionKeys)
-                            } else {
-                                helpVm.expandAll(allSubsectionKeys)
-                            }
-                        },
-                        modifier =
-                            Modifier
-                                .size(rememberResponsiveActionButtonSize())
-                                .semantics { contentDescription = expandCollapseLabel },
-                        tooltipLabel = expandCollapseLabel,
-                    ) {
-                        RememberMaterialRoundedSymbol(
-                            name = if (allExpanded) "unfold_less" else "unfold_more",
-                            size = 22.dp,
-                            weight = FontWeight.Medium,
-                        )
-                    }
-                },
-            )
+            val expandCollapseAction: @Composable () -> Unit = {
+                val expandCollapseLabel =
+                    stringResource(
+                        if (allExpanded) R.string.help_collapse_all_cd else R.string.help_expand_all_cd,
+                    )
+                RememberFilledTonalIconButton(
+                    onClick = {
+                        if (allExpanded) {
+                            helpVm.collapseAll(allSubsectionKeys)
+                        } else {
+                            helpVm.expandAll(allSubsectionKeys)
+                        }
+                    },
+                    modifier =
+                        Modifier
+                            .size(rememberResponsiveActionButtonSize())
+                            .semantics { contentDescription = expandCollapseLabel },
+                    tooltipLabel = expandCollapseLabel,
+                ) {
+                    RememberMaterialRoundedSymbol(
+                        name = if (allExpanded) "unfold_less" else "unfold_more",
+                        size = 22.dp,
+                        weight = FontWeight.Medium,
+                    )
+                }
+            }
+            if (showNavigateBack) {
+                LargeTopAppBar(
+                    colors = transparentLargeTopAppBarColors(),
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .padding(start = 4.dp)
+                                    .size(40.dp)
+                                    .clip(MaterialTheme.shapes.extraExtraLarge)
+                                    .appClickable(onClick = onBack),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = "arrow_back",
+                                autoMirror = true,
+                                size = 24.dp,
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                weight = FontWeight.Medium,
+                            )
+                        }
+                    },
+                    title = { Text(stringResource(R.string.help_title)) },
+                    actions = { expandCollapseAction() },
+                )
+            } else {
+                TopAppBar(
+                    colors = transparentTopAppBarColors(),
+                    title = { Text(stringResource(R.string.help_title)) },
+                    actions = { expandCollapseAction() },
+                )
+            }
         },
     ) { innerPadding ->
         LazyColumn(

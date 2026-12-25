@@ -1,13 +1,11 @@
 package dev.bikram.remember.ui.edit
 
-import androidx.lifecycle.SavedStateHandle
 import dev.bikram.remember.data.NoteEntity
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.RecurrenceUnit
 import dev.bikram.remember.data.withSyncedPrimaryReminder
-import dev.bikram.remember.ui.nav.Routes
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -128,10 +126,9 @@ class EditorReminderPersistenceTest(
                 updatedAt = 1L,
                 reminders = originalReminders,
             ).withSyncedPrimaryReminder()
-        val savedStateHandle = SavedStateHandle(mapOf(Routes.ARG_ID to 1L))
         return when (kind) {
-            NoteKind.NOTE -> EditNoteViewModel(repository = store.repository(), savedStateHandle = savedStateHandle)
-            NoteKind.LIST -> EditListViewModel(repository = store.repository(), savedStateHandle = savedStateHandle)
+            NoteKind.NOTE -> EditNoteViewModel(repository = store.repository(), initialNoteId = 1L)
+            NoteKind.LIST -> EditListViewModel(repository = store.repository(), initialNoteId = 1L)
         }
     }
 
