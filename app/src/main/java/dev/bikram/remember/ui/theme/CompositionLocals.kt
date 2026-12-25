@@ -1,8 +1,12 @@
 package dev.bikram.remember.ui.theme
 
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.layout.LayoutCoordinates
+import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.bikram.remember.data.NotesUiState
 import dev.bikram.remember.data.ThemeState
 
@@ -36,6 +40,32 @@ val LocalAdaptiveNoteThemes = compositionLocalOf { true }
 val LocalNotesUiState = compositionLocalOf { NotesUiState() }
 
 val LocalBlurBars = compositionLocalOf { true }
+
+val LocalLiquidGlass = compositionLocalOf { false }
+
+/**
+ * Shared [LayerBackdrop] capturing the scrolling/background content behind floating chrome
+ * (bottom nav pill, FABs, alert bars, selection bars). Null when Liquid Glass is disabled or
+ * outside a backdrop host.
+ */
+val LocalLiquidGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+
+/**
+ * Root Activity-window backdrop captured at the top of [RememberTheme] for separate-window
+ * overlays (`DropdownMenuPopup`, etc.) that render outside the Activity's draw pass. Never attach
+ * to in-window Activity children (that would recurse); in-window chrome uses
+ * [LocalLiquidGlassBackdrop].
+ */
+data class WindowLiquidGlassBackdrop(
+    val layerBackdrop: LayerBackdrop,
+    val coordinates: State<LayoutCoordinates?>,
+    /** Ref-count of mounted cross-window glass popups so the root layer only records when needed. */
+    val activePopupCount: MutableIntState,
+    /** Incremented when the Activity window redraws while a popup is open so popups stay live. */
+    val redrawVersion: MutableIntState,
+)
+
+val LocalLiquidGlassWindowBackdrop = compositionLocalOf<WindowLiquidGlassBackdrop?> { null }
 
 val LocalUseEnhancedShading = compositionLocalOf { false }
 

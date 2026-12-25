@@ -21,7 +21,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
@@ -58,6 +57,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bikram.remember.R
 import dev.bikram.remember.data.LockPrefs
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberAlertDialog
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.rememberDialogProperties
@@ -817,7 +817,7 @@ private fun DevicePairingPortDialog(
     val text = portState.text.toString()
     val parsed = text.trim().toIntOrNull()
     val valid = parsed != null && parsed in MIN_WEB_COMPANION_PORT..MAX_WEB_COMPANION_PORT
-    AlertDialog(
+    RememberAlertDialog(
         onDismissRequest = onDismiss,
         properties = rememberDialogProperties(),
         title = { Text(text = stringResource(R.string.device_pairing_port_dialog_title)) },

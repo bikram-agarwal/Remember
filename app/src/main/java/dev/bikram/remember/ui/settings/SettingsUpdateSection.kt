@@ -65,6 +65,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -783,7 +784,7 @@ internal fun UpdateCheckScheduleDropdown(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = schedules.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = schedules.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

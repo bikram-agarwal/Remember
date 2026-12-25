@@ -121,6 +121,7 @@ import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.LocalReducedMotion
@@ -1604,7 +1605,7 @@ private fun SkipOverwriteDropdown(
                                 softWrap = false,
                             )
                         },
-                        shapes = MenuDefaults.itemShape(index = index, count = overwriteOptions.size),
+                        shapes = rememberDropdownMenuItemShapes(index = index, count = overwriteOptions.size),
                         colors = itemColors,
                         leadingIcon = { Spacer(Modifier.size(20.dp)) },
                         selectedLeadingIcon = {
@@ -2406,7 +2407,7 @@ private fun ImportModeDropdown(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         },
-                        shapes = MenuDefaults.itemShape(index = index, count = modes.size),
+                        shapes = rememberDropdownMenuItemShapes(index = index, count = modes.size),
                         colors = itemColors,
                         leadingIcon = { Spacer(Modifier.size(20.dp)) },
                         selectedLeadingIcon = {

@@ -850,7 +850,9 @@
     <string name="appearance_gradient_subtitle">Show a subtle accent gradient behind the app</string>
     <string name="appearance_black_theme_effect_disabled">Can not enable in black theme</string>
     <string name="appearance_blur_title">Progressive blur</string>
-    <string name="appearance_blur_subtitle">Frosted glass blur effect at places</string>
+    <string name="appearance_blur_subtitle">Gradual blur at top and bottom edges</string>
+    <string name="appearance_liquid_glass_title">Liquid Glass</string>
+    <string name="appearance_liquid_glass_subtitle">For floating bars, sheets, and menus</string>
     <string name="appearance_custom_font_title">Font in use</string>
     <string name="appearance_custom_font_default">Default system font</string>
     <string name="appearance_custom_font_choose">Import font</string>

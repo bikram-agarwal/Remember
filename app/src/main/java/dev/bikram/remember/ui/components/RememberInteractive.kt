@@ -7,8 +7,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ButtonElevation
@@ -35,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuGroupShapes
 import androidx.compose.material3.MenuItemColors
+import androidx.compose.material3.MenuItemShapes
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.PlainTooltip
@@ -54,12 +59,15 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextStyle
@@ -72,7 +80,13 @@ import dev.bikram.remember.ui.common.LocalAllowCompactControls
 import dev.bikram.remember.ui.common.isSmallLandscape
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassWindowBackdrop
+import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
+import dev.bikram.remember.ui.theme.liquidGlassRimBorder
+import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 
 @Composable
 fun rememberResponsiveActionButtonSize(
@@ -104,7 +118,12 @@ fun rememberResponsiveActionButtonSize(
  */
 @Composable
 fun rememberSelectionActionBarListClearance(visible: Boolean): Dp {
-    val barHeight = rememberResponsiveActionButtonSize() + 8.dp
+    val barHeight =
+        rememberResponsiveActionButtonSize(
+            defaultSize = 44.dp,
+            compactSize = 40.dp,
+            ultraCompactSize = 36.dp,
+        ) + 20.dp
     val targetClearance = if (visible) barHeight + 8.dp else 0.dp
     val animatedClearance by
         animateDpAsState(
@@ -748,6 +767,58 @@ fun RememberCheckbox(
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
+private val LocalDropdownMenuGroupShapes = compositionLocalOf<MenuGroupShapes?> { null }
+
+/**
+ * Computes concentric [MenuItemShapes] for selectable/checkable items inside
+ * [RememberDropdownMenuGroup] so the selected highlight's outer corners match the group's corner
+ * radius (`outerRadius - groupInset`) instead of Material 3's full-pill `CircleShape`, which
+ * creates jagged gaps against `8.dp` inner group edges and `16.dp` outer group corners.
+ * Kept in parity with FilePipe's `filePipeDropdownMenuItemShapes`.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun rememberDropdownMenuItemShapes(
+    index: Int,
+    count: Int,
+    groupShapes: MenuGroupShapes? = LocalDropdownMenuGroupShapes.current,
+): MenuItemShapes {
+    val base = MenuDefaults.itemShape(index = index, count = count)
+    val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
+    val groupPadding = MenuDefaults.DropdownMenuGroupContentPadding
+    val insetDp =
+        maxOf(
+            groupPadding.calculateStartPadding(layoutDirection),
+            groupPadding.calculateTopPadding(),
+        )
+    val outerCornerShape = groupShapes?.shape as? CornerBasedShape
+    val referenceSize = Size(1000f, 1000f)
+    val groupTopRadiusDp =
+        with(density) {
+            outerCornerShape?.topStart?.toPx(referenceSize, this)?.toDp() ?: 16.dp
+        }
+    val groupBottomRadiusDp =
+        with(density) {
+            outerCornerShape?.bottomStart?.toPx(referenceSize, this)?.toDp() ?: 16.dp
+        }
+    val topEdgeRadius = (groupTopRadiusDp - insetDp).coerceAtLeast(4.dp)
+    val bottomEdgeRadius = (groupBottomRadiusDp - insetDp).coerceAtLeast(4.dp)
+    val innerCornerRadius = 10.dp
+    val topCorner = if (index == 0) topEdgeRadius else innerCornerRadius
+    val bottomCorner = if (index == count - 1) bottomEdgeRadius else innerCornerRadius
+    return base.copy(
+        selectedShape =
+            RoundedCornerShape(
+                topStart = topCorner,
+                topEnd = topCorner,
+                bottomEnd = bottomCorner,
+                bottomStart = bottomCorner,
+            ),
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun RememberDropdownMenuGroup(
     shapes: MenuGroupShapes,
@@ -760,17 +831,44 @@ fun RememberDropdownMenuGroup(
     interactionSource: MutableInteractionSource? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val liquidGlass = LocalLiquidGlass.current
+    val hasWindowBackdrop = LocalLiquidGlassWindowBackdrop.current != null
+    val menuModifier =
+        if (liquidGlass && hasWindowBackdrop) {
+            modifier
+                .fillMaxWidth()
+                .rememberCrossWindowLiquidGlass(
+                    shape = shapes.shape,
+                    tintColor = defaultLiquidGlassTint(containerColor),
+                    blurRadius = 10.dp,
+                    refractionHeight = 14.dp,
+                    refractionAmount = 26.dp,
+                )
+        } else {
+            modifier.fillMaxWidth()
+        }
+    val resolvedContainerColor =
+        when {
+            liquidGlass && hasWindowBackdrop -> Color.Transparent
+            liquidGlass -> liquidGlassWindowContainerColor(containerColor)
+            else -> containerColor
+        }
+    val resolvedBorder =
+        border ?: if (liquidGlass && !hasWindowBackdrop) liquidGlassRimBorder() else null
     DropdownMenuGroup(
         shapes = shapes,
-        modifier = modifier,
-        containerColor = containerColor,
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        border = border,
+        modifier = menuModifier,
+        containerColor = resolvedContainerColor,
+        tonalElevation = if (liquidGlass) 0.dp else tonalElevation,
+        shadowElevation = if (liquidGlass && hasWindowBackdrop) 0.dp else shadowElevation,
+        border = resolvedBorder,
         contentPadding = contentPadding,
         interactionSource = interactionSource,
-        content = content,
-    )
+    ) {
+        CompositionLocalProvider(LocalDropdownMenuGroupShapes provides shapes) {
+            content()
+        }
+    }
 }
 
 @Composable

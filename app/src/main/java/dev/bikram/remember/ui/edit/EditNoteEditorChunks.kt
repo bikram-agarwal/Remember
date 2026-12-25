@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -54,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -91,6 +93,9 @@ import dev.bikram.remember.ui.components.NoteShelfState
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.ui.theme.transparentLargeTopAppBarColors
 import kotlinx.coroutines.CoroutineScope
@@ -331,8 +336,43 @@ internal fun EditNoteFormatBarContent(
     onRedo: () -> Unit,
     imeVisible: Boolean = false,
 ) {
+    val liquidGlass = LocalLiquidGlass.current
+    val surfaceColor = MaterialTheme.colorScheme.surfaceVariant
+    if (liquidGlass) {
+        val formatBarShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+        LiquidGlassBackdropHost(
+            shape = formatBarShape,
+            modifier =
+                modifier
+                    .fillMaxWidth()
+                    .imePadding(),
+            tintColor = defaultLiquidGlassTint(surfaceColor),
+            blurRadius = 10.dp,
+            refractionHeight = 12.dp,
+            refractionAmount = 22.dp,
+        ) {
+            Surface(
+                color = Color.Transparent,
+                shape = formatBarShape,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                MarkdownToolbar(
+                    state = markdownEditorState,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .then(if (imeVisible) Modifier else Modifier.navigationBarsPadding()),
+                    canUndo = markdownEditorState.canUndo,
+                    canRedo = markdownEditorState.canRedo,
+                    onUndo = onUndo,
+                    onRedo = onRedo,
+                )
+            }
+        }
+        return
+    }
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = surfaceColor,
         modifier =
             modifier
                 .fillMaxWidth()

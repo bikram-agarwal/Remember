@@ -91,6 +91,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
 import dev.bikram.remember.data.InteractionState
@@ -124,7 +126,10 @@ import dev.bikram.remember.ui.modifiers.rememberContentOverflowScrollEnabled
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
@@ -538,6 +543,19 @@ fun HomeScreen(
             Modifier
         }
 
+    val liquidGlass = LocalLiquidGlass.current
+    val backdropSurfaceColor =
+        if (LocalUseGradient.current) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.background
+        }
+    val selectionBarBackdrop =
+        rememberLayerBackdrop {
+            drawRect(backdropSurfaceColor)
+            drawContent()
+        }
+
     Scaffold(
         modifier =
             Modifier
@@ -575,24 +593,28 @@ fun HomeScreen(
         containerColor = Color.Transparent,
         bottomBar = {
             if (showSelectionActionBar) {
-                HomeSelectionActionBar(
-                    visible = state.inSelectionMode,
-                    onExportSelected = {
-                        if (selectedNotesForExport.isNotEmpty()) {
-                            pendingExportNotes = selectedNotesForExport
-                            exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
-                        }
-                    },
-                    onTagSelected = { tagSheetOpen = true },
-                    onPinSelected = onPinSelected,
-                    pinEnabled = state.canPinSelected,
-                    onStarSelected = onStarSelected,
-                    starEnabled = state.canStarSelected,
-                    onMarkDoneSelected = onMarkSelectedDone,
-                    onArchiveSelected = onArchiveSelected,
-                    onTrashSelected = onTrashSelected,
-                    bottomPadding = navBarInset + PillBottomBarHeight + PillBottomScrimExtra + 24.dp,
-                )
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides selectionBarBackdrop,
+                ) {
+                    HomeSelectionActionBar(
+                        visible = state.inSelectionMode,
+                        onExportSelected = {
+                            if (selectedNotesForExport.isNotEmpty()) {
+                                pendingExportNotes = selectedNotesForExport
+                                exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
+                            }
+                        },
+                        onTagSelected = { tagSheetOpen = true },
+                        onPinSelected = onPinSelected,
+                        pinEnabled = state.canPinSelected,
+                        onStarSelected = onStarSelected,
+                        starEnabled = state.canStarSelected,
+                        onMarkDoneSelected = onMarkSelectedDone,
+                        onArchiveSelected = onArchiveSelected,
+                        onTrashSelected = onTrashSelected,
+                        bottomPadding = navBarInset + PillBottomBarHeight + PillBottomScrimExtra + 24.dp,
+                    )
+                }
             }
         },
     ) { _ ->
@@ -729,7 +751,17 @@ fun HomeScreen(
                 placement = itemPlacementSpec,
             )
 
-        BoxWithConstraints(Modifier.fillMaxSize()) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .then(
+                    if (liquidGlass && showSelectionActionBar && state.inSelectionMode) {
+                        Modifier.layerBackdrop(selectionBarBackdrop)
+                    } else {
+                        Modifier
+                    },
+                ),
+        ) {
             // Height of the area actually visible between the list's top inset and the
             // bottom chrome padding. The empty state centers within THIS, not the raw
             // viewport — otherwise its bottom (subtitle) starts below the fold on short

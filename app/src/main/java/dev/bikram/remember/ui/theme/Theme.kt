@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.ViewTreeObserver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -22,19 +23,25 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.data.NotesUiState
 import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.effectiveDarkTheme
@@ -133,6 +140,54 @@ fun RememberTheme(
 
     val targetColorScheme = colorResolution.colorScheme
     val targetBackgroundScheme = colorResolution.backgroundScheme
+    val windowBackdropBaseColor =
+        if (effectiveUseGradient) targetBackgroundScheme.surface else targetBackgroundScheme.background
+    val windowLayerBackdrop =
+        rememberLayerBackdrop {
+            drawRect(windowBackdropBaseColor)
+            drawContent()
+        }
+    val windowBackdropCoordinates =
+        remember {
+            mutableStateOf<LayoutCoordinates?>(null, policy = neverEqualPolicy())
+        }
+    val windowBackdropActivePopupCount = remember { mutableIntStateOf(0) }
+    val windowBackdropRedrawVersion = remember { mutableIntStateOf(0) }
+    val windowLiquidGlassBackdrop =
+        remember(windowLayerBackdrop) {
+            WindowLiquidGlassBackdrop(
+                layerBackdrop = windowLayerBackdrop,
+                coordinates = windowBackdropCoordinates,
+                activePopupCount = windowBackdropActivePopupCount,
+                redrawVersion = windowBackdropRedrawVersion,
+            )
+        }
+    val captureWindowBackdrop =
+        themeState.liquidGlass && paintBackground && windowBackdropActivePopupCount.intValue > 0
+
+    // While a cross-window glass popup (e.g. Sort menu) is open, notify it whenever the Activity
+    // redraws underneath (such as after re-sorting notes) so no group retains a stale ghost frame.
+    // The Activity itself never reads windowBackdropRedrawVersion, preventing any redraw loop.
+    DisposableEffect(view, captureWindowBackdrop) {
+        if (!captureWindowBackdrop) {
+            return@DisposableEffect onDispose { }
+        }
+        val observer = view.viewTreeObserver
+        val drawListener =
+            ViewTreeObserver.OnDrawListener {
+                windowBackdropRedrawVersion.intValue += 1
+            }
+        if (observer.isAlive) {
+            observer.addOnDrawListener(drawListener)
+        }
+        // Trigger one fresh Activity frame immediately so newly-opened popups capture right away.
+        view.postInvalidateOnAnimation()
+        onDispose {
+            if (view.viewTreeObserver.isAlive) {
+                view.viewTreeObserver.removeOnDrawListener(drawListener)
+            }
+        }
+    }
 
     CompositionLocalProvider(
         LocalDensity provides responsiveDensity,
@@ -143,6 +198,8 @@ fun RememberTheme(
         LocalAdaptiveNoteThemes provides notesUiState.adaptiveNoteThemes,
         LocalNotesUiState provides notesUiState,
         LocalBlurBars provides themeState.blurBars,
+        LocalLiquidGlass provides themeState.liquidGlass,
+        LocalLiquidGlassWindowBackdrop provides windowLiquidGlassBackdrop,
         LocalUseEnhancedShading provides themeState.useEnhancedShading,
         LocalThemeState provides themeState,
         LocalReducedMotion provides reducedMotion,
@@ -158,7 +215,21 @@ fun RememberTheme(
                 LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
             ) {
                 Box(
-                    modifier = Modifier.fillMaxSize(),
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(
+                                if (captureWindowBackdrop) {
+                                    Modifier
+                                        .onGloballyPositioned { coordinates ->
+                                            if (coordinates.isAttached) {
+                                                windowBackdropCoordinates.value = coordinates
+                                            }
+                                        }.layerBackdrop(windowLayerBackdrop)
+                                } else {
+                                    Modifier
+                                },
+                            ),
                 ) {
                     // Page background uses the base scheme so card/panel surface adjustments
                     // never change the page backdrop.

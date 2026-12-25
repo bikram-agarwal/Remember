@@ -36,6 +36,7 @@ import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.domain.formatTimeOfDay
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -90,7 +91,7 @@ internal fun DefaultsSection(
                             softWrap = false,
                         )
                     },
-                    shapes = MenuDefaults.itemShape(index = index, count = visibilityOptions.size),
+                    shapes = rememberDropdownMenuItemShapes(index = index, count = visibilityOptions.size),
                     colors = itemColors,
                     leadingIcon = { Spacer(Modifier.size(20.dp)) },
                     selectedLeadingIcon = {
@@ -132,7 +133,7 @@ internal fun DefaultsSection(
                             softWrap = false,
                         )
                     },
-                    shapes = MenuDefaults.itemShape(index = index, count = importanceOptions.size),
+                    shapes = rememberDropdownMenuItemShapes(index = index, count = importanceOptions.size),
                     colors = itemColors,
                     leadingIcon = { Spacer(Modifier.size(20.dp)) },
                     selectedLeadingIcon = {
@@ -356,7 +357,7 @@ private fun DefaultsRecurrenceRow(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = presets.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = presets.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

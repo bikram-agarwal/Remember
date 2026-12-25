@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.layout
@@ -64,8 +65,11 @@ import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.LocalAllowCompactControls
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isSmallLandscape
+import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.MorphPolygonShape
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberLiquidGlass
 import kotlin.math.roundToInt
 
 /** Fallback width for bars anchored to the FAB, where the room to their right isn't known. */
@@ -143,26 +147,55 @@ fun AlertFloatingFab(
     val iconTravelPx = with(density) { (14.dp * scaleFactor).toPx() }
     val alertIconAlpha = 1f - shapeProgress
     val chevronAlpha = shapeProgress
+    val liquidGlass = LocalLiquidGlass.current
+    val isDark = LocalIsDark.current
+    val glassBaseColor = if (expanded) openContainerColor else closedContainerColor
 
     Box(
         modifier = modifier.size(fabSize),
         contentAlignment = Alignment.Center,
     ) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .rememberLiquidGlass(
+                        shape = fabShape,
+                        tintColor = glassBaseColor.copy(alpha = if (isDark) 0.48f else 0.56f),
+                        blurRadius = 6.dp,
+                        refractionHeight = 12.dp,
+                        refractionAmount = 24.dp,
+                        enabled = liquidGlass,
+                    ),
+        )
         ToggleFloatingActionButton(
             checked = expanded,
             onCheckedChange = { onClick() },
             containerColor =
-                ToggleFloatingActionButtonDefaults.containerColor(
-                    initialColor = closedContainerColor,
-                    finalColor = openContainerColor,
-                ),
+                if (liquidGlass) {
+                    ToggleFloatingActionButtonDefaults.containerColor(
+                        initialColor = Color.Transparent,
+                        finalColor = Color.Transparent,
+                    )
+                } else {
+                    ToggleFloatingActionButtonDefaults.containerColor(
+                        initialColor = closedContainerColor,
+                        finalColor = openContainerColor,
+                    )
+                },
             modifier =
                 Modifier
                     .size(fabSize)
-                    .shadow(
-                        elevation = 2.dp,
-                        shape = fabShape,
-                        clip = false,
+                    .then(
+                        if (liquidGlass) {
+                            Modifier
+                        } else {
+                            Modifier.shadow(
+                                elevation = 2.dp,
+                                shape = fabShape,
+                                clip = false,
+                            )
+                        },
                     ).clip(fabShape)
                     .semantics { contentDescription = label },
         ) {

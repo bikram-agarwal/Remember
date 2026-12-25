@@ -83,6 +83,7 @@ import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.edit.ReminderPickerSheet
 import dev.bikram.remember.ui.edit.TagEditorSheet
 import dev.bikram.remember.ui.feedback.appClickable
@@ -637,7 +638,7 @@ private fun QuickMetadataRow(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = levels.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = levels.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

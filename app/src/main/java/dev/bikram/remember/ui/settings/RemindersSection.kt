@@ -52,6 +52,7 @@ import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.SnoozeType
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -433,7 +434,7 @@ private fun SnoozeTypeRow(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = snoozeTypes.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = snoozeTypes.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {
@@ -518,7 +519,7 @@ private fun CriticalRingDurationRow(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = durations.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = durations.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

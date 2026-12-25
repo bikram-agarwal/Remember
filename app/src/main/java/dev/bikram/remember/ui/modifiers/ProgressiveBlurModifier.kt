@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.ui.theme.LocalBlurBars
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.ProgressiveBlurStyle
 
 // 1D separable Gaussian pass run horizontally then vertically via RenderEffect.createChainEffect.
@@ -232,11 +233,14 @@ fun rememberProgressiveBlurStyle(
     blurTop: Boolean = true,
 ): ProgressiveBlurStyle? {
     val enabled = LocalBlurBars.current
+    val liquidGlass = LocalLiquidGlass.current
     val density = LocalDensity.current
     val statusBarInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val navBarInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topPx = if (blurTop) with(density) { (statusBarInset + topExtra).toPx() } else 0f
-    val bottomPx = with(density) { (navBarInset + bottomExtra).toPx() }
+    // When Liquid Glass is active, drop the pre-blur/scrim band behind the floating bottom bar so
+    // scrolling cards stay crisp right into the glass pill's live optical lens refraction.
+    val bottomPx = if (liquidGlass) 0f else with(density) { (navBarInset + bottomExtra).toPx() }
     val radius = if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) blurRadius else 0f
     val finalOverlayAlpha = if (!enabled) (overlayAlpha + 0.15f).coerceAtMost(0.65f) else overlayAlpha
     val finalOverlayAlphaBottom = if (!enabled) (overlayAlphaBottom + 0.15f).coerceAtMost(0.65f) else overlayAlphaBottom

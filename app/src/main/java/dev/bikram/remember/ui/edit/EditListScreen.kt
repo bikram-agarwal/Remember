@@ -30,6 +30,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -70,6 +71,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
@@ -88,7 +91,10 @@ import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.modifiers.applyToFullBleedLayer
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -562,6 +568,18 @@ fun EditListScreen(
         )
 
     NoteAdaptiveTheme(imageResolution) {
+        val liquidGlass = LocalLiquidGlass.current
+        val backdropSurfaceColor =
+            if (LocalUseGradient.current) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+        val editorBarBackdrop =
+            rememberLayerBackdrop {
+                drawRect(backdropSurfaceColor)
+                drawContent()
+            }
         Box(Modifier.fillMaxSize()) {
             if (imageResolution != null) NotePageBackground(colorScheme = imageResolution.backgroundScheme)
             Scaffold(
@@ -621,40 +639,42 @@ fun EditListScreen(
                     )
                 },
                 bottomBar = {
-                    ListEditorBottomBarSlot(
-                        bottomBarVisible = bottomBarVisible,
-                        isEditMode = isEditMode,
-                        imeVisible = imeVisible,
-                        actionContent = {
-                            NoteActionBottomBarContent(
-                                shelfState = shelfState,
-                                existing = persistedForToolbar,
-                                isEditMode = isEditMode,
-                                starred = starred,
-                                pinned = pinned,
-                                completed = completed,
-                                onToggleEdit = {
-                                    if (!isEditMode) isEditMode = true else saveAndExitEditMode()
-                                },
-                                onToggleStar = { vm.toggleStar() },
-                                onTogglePin = {
-                                    appScope.launch { vm.togglePinned() }
-                                },
-                                onToggleCompleted = {
-                                    appScope.launch { vm.toggleCompleted() }
-                                },
-                                onArchive = editorActions.archiveAndBack,
-                                onNotification = editorActions.notifyOrRequestPermission,
-                                onPinNotification = editorActions.pinNotificationOrRequestPermission,
-                                onUnarchive = editorActions.unarchive,
-                                onTrash = editorActions.trashAndBack,
-                                onRestore = editorActions.restore,
-                                onDeleteForever = { deleteForeverConfirmOpen = true },
-                                showEditAction = false,
-                                notificationActive = notificationActive,
-                            )
-                        },
-                    )
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        ListEditorBottomBarSlot(
+                            bottomBarVisible = bottomBarVisible,
+                            isEditMode = isEditMode,
+                            imeVisible = imeVisible,
+                            actionContent = {
+                                NoteActionBottomBarContent(
+                                    shelfState = shelfState,
+                                    existing = persistedForToolbar,
+                                    isEditMode = isEditMode,
+                                    starred = starred,
+                                    pinned = pinned,
+                                    completed = completed,
+                                    onToggleEdit = {
+                                        if (!isEditMode) isEditMode = true else saveAndExitEditMode()
+                                    },
+                                    onToggleStar = { vm.toggleStar() },
+                                    onTogglePin = {
+                                        appScope.launch { vm.togglePinned() }
+                                    },
+                                    onToggleCompleted = {
+                                        appScope.launch { vm.toggleCompleted() }
+                                    },
+                                    onArchive = editorActions.archiveAndBack,
+                                    onNotification = editorActions.notifyOrRequestPermission,
+                                    onPinNotification = editorActions.pinNotificationOrRequestPermission,
+                                    onUnarchive = editorActions.unarchive,
+                                    onTrash = editorActions.trashAndBack,
+                                    onRestore = editorActions.restore,
+                                    onDeleteForever = { deleteForeverConfirmOpen = true },
+                                    showEditAction = false,
+                                    notificationActive = notificationActive,
+                                )
+                            },
+                        )
+                    }
                 },
             ) { padding ->
                 val reorderState =
@@ -669,6 +689,7 @@ fun EditListScreen(
                     modifier =
                         Modifier
                             .fillMaxSize()
+                            .then(if (liquidGlass) Modifier.layerBackdrop(editorBarBackdrop) else Modifier)
                             .then(blurMod)
                             .padding(horizontal = EditorContentBodyDefaults.HorizontalPadding)
                             .checklistDropSlot(lazyListState, drag.rowId),

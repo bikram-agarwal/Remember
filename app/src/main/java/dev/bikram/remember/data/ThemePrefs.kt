@@ -171,6 +171,7 @@ data class ThemeState(
     val shadingIntensity: Float = DEFAULT_SHADING_INTENSITY,
     val uiScale: Float = DEFAULT_UI_SCALE,
     val blurBars: Boolean = true,
+    val liquidGlass: Boolean = false,
     val customFontPath: String = "",
     val customFontName: String = "",
 ) {
@@ -204,6 +205,7 @@ class ThemePrefs(
         val SHADING_INTENSITY_FACTOR = floatPreferencesKey("shading_intensity_factor")
         val UI_SCALE = floatPreferencesKey("ui_scale")
         val BLUR_BARS = booleanPreferencesKey("blur_bars")
+        val LIQUID_GLASS = booleanPreferencesKey("liquid_glass")
         val CUSTOM_FONT_PATH = stringPreferencesKey("custom_font_path")
         val CUSTOM_FONT_NAME = stringPreferencesKey("custom_font_name")
     }
@@ -237,6 +239,7 @@ class ThemePrefs(
                         },
                 uiScale = clampUiScale(p[Keys.UI_SCALE] ?: DEFAULT_UI_SCALE),
                 blurBars = p[Keys.BLUR_BARS] ?: true,
+                liquidGlass = p[Keys.LIQUID_GLASS] ?: false,
                 customFontPath = p[Keys.CUSTOM_FONT_PATH].orEmpty(),
                 customFontName = p[Keys.CUSTOM_FONT_NAME].orEmpty(),
             )
@@ -354,6 +357,10 @@ class ThemePrefs(
         context.themePrefsDataStore.edit { it[Keys.BLUR_BARS] = value }
     }
 
+    suspend fun setLiquidGlass(value: Boolean) {
+        context.themePrefsDataStore.edit { it[Keys.LIQUID_GLASS] = value }
+    }
+
     suspend fun setCustomFont(
         path: String,
         displayName: String,
@@ -421,6 +428,7 @@ class ThemePrefs(
             put(Keys.SHADING_INTENSITY_FACTOR.name, (prefs[Keys.SHADING_INTENSITY_FACTOR] ?: DEFAULT_SHADING_INTENSITY).toDouble())
             put(Keys.UI_SCALE.name, clampUiScale(prefs[Keys.UI_SCALE] ?: DEFAULT_UI_SCALE).toDouble())
             put(Keys.BLUR_BARS.name, prefs[Keys.BLUR_BARS] ?: true)
+            put(Keys.LIQUID_GLASS.name, prefs[Keys.LIQUID_GLASS] ?: false)
             put(Keys.CUSTOM_FONT_PATH.name, prefs[Keys.CUSTOM_FONT_PATH].orEmpty())
             put(Keys.CUSTOM_FONT_NAME.name, prefs[Keys.CUSTOM_FONT_NAME].orEmpty())
         }
@@ -512,6 +520,9 @@ class ThemePrefs(
             }
             booleanOrNull(Keys.BLUR_BARS.name)?.let { value ->
                 mutable[Keys.BLUR_BARS] = value
+            }
+            booleanOrNull(Keys.LIQUID_GLASS.name)?.let { value ->
+                mutable[Keys.LIQUID_GLASS] = value
             }
 
             val restoredFontPath = stringOrNull(Keys.CUSTOM_FONT_PATH.name).orEmpty().trim()

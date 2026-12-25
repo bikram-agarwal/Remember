@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -49,6 +50,9 @@ import dev.bikram.remember.ui.common.isSmallLandscape
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
+import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 
 /**
@@ -160,13 +164,19 @@ fun NoteActionBottomBarContent(
     onPinNotification: () -> Unit = {},
 ) {
     val compact = isSmallLandscape()
+    val liquidGlass = LocalLiquidGlass.current
     val actionRow: @Composable () -> Unit = {
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .then(if (compact) Modifier.height(36.dp) else Modifier.windowInsetsPadding(WindowInsets.navigationBars))
-                    .padding(
+                    .then(
+                        when {
+                            compact -> Modifier.height(36.dp)
+                            liquidGlass -> Modifier
+                            else -> Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                        },
+                    ).padding(
                         start = if (compact) 4.dp else 8.dp,
                         top = if (compact) 0.dp else 8.dp,
                         end = if (compact) 4.dp else 8.dp,
@@ -291,9 +301,40 @@ fun NoteActionBottomBarContent(
             }
         }
     }
+    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    if (liquidGlass) {
+        val barShape = RoundedCornerShape(if (compact) 20.dp else 28.dp)
+        val outerInsets =
+            if (compact) {
+                Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)
+            } else {
+                Modifier
+                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
+            }
+        LiquidGlassBackdropHost(
+            shape = barShape,
+            modifier = modifier.fillMaxWidth().then(outerInsets),
+            tintColor = defaultLiquidGlassTint(surfaceColor),
+            blurRadius = 10.dp,
+            refractionHeight = 14.dp,
+            refractionAmount = 26.dp,
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = barShape,
+                color = Color.Transparent,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+                tonalElevation = 0.dp,
+            ) {
+                actionRow()
+            }
+        }
+        return
+    }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = surfaceColor,
         contentColor = MaterialTheme.colorScheme.onSurface,
         tonalElevation = 3.dp,
     ) {

@@ -333,6 +333,7 @@ dependencies {
     implementation(libs.androidx.glance.material3)
     implementation(libs.androidx.graphics.shapes)
     implementation(libs.material.kolor)
+    implementation(libs.backdrop)
     implementation(libs.coil.compose)
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.documentfile)

@@ -75,6 +75,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -83,6 +84,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.graphics.shapes.Morph
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.notifications.appNotificationSettingsIntent
@@ -104,8 +107,15 @@ import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.history.HistorySection
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
+import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import dev.bikram.remember.ui.theme.MorphPolygonShape
+import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberLiquidGlass
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -193,9 +203,28 @@ fun MainTabScaffold(
         if (!effectiveChromeVisible || currentTab != MainTab.Notes) fabExpanded = false
     }
     val useAdaptiveNavigationRail = useDualPaneMode
+    val liquidGlass = LocalLiquidGlass.current
+    val backdropSurfaceColor =
+        if (LocalUseGradient.current) {
+            MaterialTheme.colorScheme.surface
+        } else {
+            MaterialTheme.colorScheme.background
+        }
+    val tabBackdrop =
+        rememberLayerBackdrop {
+            drawRect(backdropSurfaceColor)
+            drawContent()
+        }
     val mainContent: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxSize()) {
-            content(closeNotesRevealRequest)
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .then(if (liquidGlass) Modifier.layerBackdrop(tabBackdrop) else Modifier),
+            ) {
+                content(closeNotesRevealRequest)
+            }
 
             AnimatedVisibility(
                 visible = effectiveChromeVisible && ((fabExpanded && currentTab == MainTab.Notes) || alertBarsExpanded),
@@ -217,127 +246,131 @@ fun MainTabScaffold(
             }
 
             if (effectiveChromeVisible) {
-                if (useAdaptiveNavigationRail) {
-                    if (alertSummary.count > 0) {
-                        BoxWithConstraints(modifier = Modifier.matchParentSize()) {
-                            val railBarsMaxWidth = maxWidth * 0.4f - 30.dp
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .align(Alignment.BottomStart)
-                                        .then(chromeOverlayModifier)
-                                        .navigationBarsPadding()
-                                        .padding(
-                                            start = 20.dp,
-                                            bottom = if (isSmallLandscape) 10.dp else 20.dp,
-                                        ),
-                            ) {
-                                AlertFloatingActionButtonMenu(
-                                    expanded = alertBarsExpanded,
-                                    onExpandedChange = { expanded ->
-                                        fabExpanded = false
-                                        onAlertBarsExpandedChange(expanded)
-                                    },
-                                    summary = alertSummary,
-                                    updateState = updateBarState,
-                                    blockedReminderCount = blockedReminderCount,
-                                    onEnableReminderNotifications = enableReminderNotifications,
-                                    onUpdateClick = onUpdateClick,
-                                    onDismissUpdateAvailable = onDismissUpdateAvailable,
-                                    onInstallUpdate = onInstallUpdate,
-                                    barsMaxWidth = railBarsMaxWidth,
-                                )
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides tabBackdrop,
+                ) {
+                    if (useAdaptiveNavigationRail) {
+                        if (alertSummary.count > 0) {
+                            BoxWithConstraints(modifier = Modifier.matchParentSize()) {
+                                val railBarsMaxWidth = maxWidth * 0.4f - 30.dp
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.BottomStart)
+                                            .then(chromeOverlayModifier)
+                                            .navigationBarsPadding()
+                                            .padding(
+                                                start = 20.dp,
+                                                bottom = if (isSmallLandscape) 10.dp else 20.dp,
+                                            ),
+                                ) {
+                                    AlertFloatingActionButtonMenu(
+                                        expanded = alertBarsExpanded,
+                                        onExpandedChange = { expanded ->
+                                            fabExpanded = false
+                                            onAlertBarsExpandedChange(expanded)
+                                        },
+                                        summary = alertSummary,
+                                        updateState = updateBarState,
+                                        blockedReminderCount = blockedReminderCount,
+                                        onEnableReminderNotifications = enableReminderNotifications,
+                                        onUpdateClick = onUpdateClick,
+                                        onDismissUpdateAvailable = onDismissUpdateAvailable,
+                                        onInstallUpdate = onInstallUpdate,
+                                        barsMaxWidth = railBarsMaxWidth,
+                                    )
+                                }
                             }
                         }
-                    }
-                } else {
-                    // Single-pane chrome keeps full-size controls even on a short landscape window:
-                    // it is one row of buttons over the content, so it can afford the height, and
-                    // shrinking them made the same FABs a different size per orientation. The rail
-                    // branch above deliberately stays compact - it shares its window with a pane of
-                    // list content.
-                    CompositionLocalProvider(LocalAllowCompactControls provides false) {
-                        CenteredPillWithSideFab(
-                            modifier =
-                                Modifier
-                                    .align(Alignment.BottomCenter)
-                                    .then(chromeOverlayModifier)
-                                    .fillMaxWidth()
-                                    .windowInsetsPadding(WindowInsets.navigationBars)
-                                    .padding(
-                                        bottom = if (isLandscape) 6.dp else 12.dp,
-                                        start = 24.dp,
-                                        end = 24.dp,
-                                    ),
-                            fabGap = 16.dp,
-                            fabCoreSize = 56.dp,
-                            // Notes is the only tab whose FAB is a FloatingActionButtonMenu; the rest
-                            // are bare FABs whose placeable is already just the button.
-                            fabWrapperInset = if (currentTab == MainTab.Notes) NotesFabMenuButtonInset else 0.dp,
-                            pill = {
-                                RememberFloatingNavPill(
-                                    currentTab = currentTab,
-                                    onTabClick = { selected ->
-                                        closeNotesRevealRequest++
-                                        onTabSelected(selected)
-                                        fabExpanded = false
-                                    },
-                                )
-                            },
-                            leadingFab =
-                                if (alertSummary.count == 0) {
-                                    null
-                                } else {
-                                    {
-                                        AlertFloatingActionButtonMenu(
-                                            expanded = alertBarsExpanded,
-                                            onExpandedChange = { expanded ->
-                                                fabExpanded = false
-                                                onAlertBarsExpandedChange(expanded)
-                                            },
-                                            summary = alertSummary,
-                                            updateState = updateBarState,
-                                            blockedReminderCount = blockedReminderCount,
-                                            onEnableReminderNotifications = enableReminderNotifications,
-                                            onUpdateClick = onUpdateClick,
-                                            onDismissUpdateAvailable = onDismissUpdateAvailable,
-                                            onInstallUpdate = onInstallUpdate,
-                                            centerBarsInWindow = true,
-                                        )
-                                    }
+                    } else {
+                        // Single-pane chrome keeps full-size controls even on a short landscape window:
+                        // it is one row of buttons over the content, so it can afford the height, and
+                        // shrinking them made the same FABs a different size per orientation. The rail
+                        // branch above deliberately stays compact - it shares its window with a pane of
+                        // list content.
+                        CompositionLocalProvider(LocalAllowCompactControls provides false) {
+                            CenteredPillWithSideFab(
+                                modifier =
+                                    Modifier
+                                        .align(Alignment.BottomCenter)
+                                        .then(chromeOverlayModifier)
+                                        .fillMaxWidth()
+                                        .windowInsetsPadding(WindowInsets.navigationBars)
+                                        .padding(
+                                            bottom = if (isLandscape) 6.dp else 12.dp,
+                                            start = 24.dp,
+                                            end = 24.dp,
+                                        ),
+                                fabGap = 16.dp,
+                                fabCoreSize = 56.dp,
+                                // Notes is the only tab whose FAB is a FloatingActionButtonMenu; the rest
+                                // are bare FABs whose placeable is already just the button.
+                                fabWrapperInset = if (currentTab == MainTab.Notes) NotesFabMenuButtonInset else 0.dp,
+                                pill = {
+                                    RememberFloatingNavPill(
+                                        currentTab = currentTab,
+                                        onTabClick = { selected ->
+                                            closeNotesRevealRequest++
+                                            onTabSelected(selected)
+                                            fabExpanded = false
+                                        },
+                                    )
                                 },
-                            fab = {
-                                MainFabSlot(
-                                    tab = currentTab,
-                                    fabExpanded = fabExpanded,
-                                    onToggleNotesFab = {
-                                        closeNotesRevealRequest++
-                                        onAlertBarsExpandedChange(false)
-                                        fabExpanded = !fabExpanded
+                                leadingFab =
+                                    if (alertSummary.count == 0) {
+                                        null
+                                    } else {
+                                        {
+                                            AlertFloatingActionButtonMenu(
+                                                expanded = alertBarsExpanded,
+                                                onExpandedChange = { expanded ->
+                                                    fabExpanded = false
+                                                    onAlertBarsExpandedChange(expanded)
+                                                },
+                                                summary = alertSummary,
+                                                updateState = updateBarState,
+                                                blockedReminderCount = blockedReminderCount,
+                                                onEnableReminderNotifications = enableReminderNotifications,
+                                                onUpdateClick = onUpdateClick,
+                                                onDismissUpdateAvailable = onDismissUpdateAvailable,
+                                                onInstallUpdate = onInstallUpdate,
+                                                centerBarsInWindow = true,
+                                            )
+                                        }
                                     },
-                                    historySection = historySection,
-                                    historyVisibleItemCount = historyVisibleItemCount,
-                                    onClearTrashRequest = { clearTrashOpen = true },
-                                    onMoveArchiveToTrashRequest = { moveArchiveToTrashOpen = true },
-                                    onShareApp = shareApp,
-                                    onPickImport = {
-                                        closeNotesRevealRequest++
-                                        fabExpanded = false
-                                        onImportGoogleTasks()
-                                    },
-                                    onPickList = {
-                                        closeNotesRevealRequest++
-                                        fabExpanded = false
-                                        onCreateList()
-                                    },
-                                    onPickNote = {
-                                        closeNotesRevealRequest++
-                                        fabExpanded = false
-                                        onCreateNote()
-                                    },
-                                )
-                            },
-                        )
+                                fab = {
+                                    MainFabSlot(
+                                        tab = currentTab,
+                                        fabExpanded = fabExpanded,
+                                        onToggleNotesFab = {
+                                            closeNotesRevealRequest++
+                                            onAlertBarsExpandedChange(false)
+                                            fabExpanded = !fabExpanded
+                                        },
+                                        historySection = historySection,
+                                        historyVisibleItemCount = historyVisibleItemCount,
+                                        onClearTrashRequest = { clearTrashOpen = true },
+                                        onMoveArchiveToTrashRequest = { moveArchiveToTrashOpen = true },
+                                        onShareApp = shareApp,
+                                        onPickImport = {
+                                            closeNotesRevealRequest++
+                                            fabExpanded = false
+                                            onImportGoogleTasks()
+                                        },
+                                        onPickList = {
+                                            closeNotesRevealRequest++
+                                            fabExpanded = false
+                                            onCreateList()
+                                        },
+                                        onPickNote = {
+                                            closeNotesRevealRequest++
+                                            fabExpanded = false
+                                            onCreateNote()
+                                        },
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -476,6 +509,14 @@ private fun RememberFloatingNavPill(
     onTabClick: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    if (LocalLiquidGlass.current) {
+        RememberLiquidGlassNavPill(
+            currentTab = currentTab,
+            onTabClick = onTabClick,
+            modifier = modifier,
+        )
+        return
+    }
     HorizontalFloatingToolbar(
         expanded = true,
         modifier = modifier,
@@ -800,27 +841,49 @@ internal fun NotesCreateFabMenu(
                 // Compact only where the host chrome is compact: this menu is used both in the
                 // single-pane strip (full size) and in the two-pane list pane (compact).
                 val useCompactControls = isSmallLandscape() && LocalAllowCompactControls.current
+                val liquidGlass = LocalLiquidGlass.current
+                val isDark = LocalIsDark.current
                 val containerColor =
                     if (expanded) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.primaryContainer
                     }
-                Box(modifier = Modifier.padding(end = shadowHorizontalMargin)) {
+                val fabElevationModifier =
+                    if (liquidGlass) {
+                        Modifier.clip(fabShape)
+                    } else {
+                        Modifier
+                            .shadow(
+                                elevation =
+                                    animateDpAsState(
+                                        targetValue = if (expanded) 2.dp else 4.dp,
+                                        animationSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec()),
+                                        label = "notes_fab_elevation",
+                                    ).value,
+                                shape = fabShape,
+                                clip = false,
+                            ).clip(fabShape)
+                    }
+                LiquidGlassBackdropHost(
+                    shape = fabShape,
+                    modifier = Modifier.padding(end = shadowHorizontalMargin),
+                    tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
+                    blurRadius = 6.dp,
+                    refractionHeight = 12.dp,
+                    refractionAmount = 24.dp,
+                ) {
                     RememberFloatingActionButton(
                         onClick = onToggle,
+                        containerColor = if (liquidGlass) Color.Transparent else containerColor,
+                        elevation =
+                            if (liquidGlass) {
+                                FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+                            } else {
+                                FloatingActionButtonDefaults.elevation()
+                            },
                         modifier =
-                            Modifier
-                                .shadow(
-                                    elevation =
-                                        animateDpAsState(
-                                            targetValue = if (expanded) 2.dp else 4.dp,
-                                            animationSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec()),
-                                            label = "notes_fab_elevation",
-                                        ).value,
-                                    shape = fabShape,
-                                    clip = false,
-                                ).clip(fabShape)
+                            fabElevationModifier
                                 .semantics { contentDescription = description },
                     ) {
                         RememberMaterialRoundedSymbol(
@@ -835,7 +898,9 @@ internal fun NotesCreateFabMenu(
             },
             horizontalAlignment = Alignment.End,
         ) {
-            val itemContainerColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val liquidGlass = LocalLiquidGlass.current
+            val itemBaseColor = MaterialTheme.colorScheme.surfaceContainerHighest
+            val itemContainerColor = if (liquidGlass) Color.Transparent else itemBaseColor
             val itemContentColor = MaterialTheme.colorScheme.onSurface
             val itemShadowElevation by animateDpAsState(
                 targetValue = if (expanded) 6.dp else 0.dp,
@@ -843,12 +908,52 @@ internal fun NotesCreateFabMenu(
                 label = "notes_fab_menu_item_elevation",
             )
             val itemShadowShape = MaterialTheme.shapes.full
+            val itemGlassTint = defaultLiquidGlassTint(itemBaseColor)
+            val menuItemShadowModifier =
+                if (liquidGlass) {
+                    Modifier
+                } else {
+                    Modifier.shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false)
+                }
+
+            // FloatingActionButtonMenuItem must remain a direct child of FloatingActionButtonMenu
+            // so MenuItemAnimationNode's parentData drives native M3E staggered open/close motion.
+            // Latching each item hidden once its close animation crosses <= 4px prevents M3's
+            // spatial width spring from flashing a glass sliver on slight rebound at the right edge.
+            var importCollapsed by remember { mutableStateOf(!expanded) }
+            var listCollapsed by remember { mutableStateOf(!expanded) }
+            var noteCollapsed by remember { mutableStateOf(!expanded) }
+            LaunchedEffect(expanded) {
+                if (expanded) {
+                    importCollapsed = false
+                    listCollapsed = false
+                    noteCollapsed = false
+                }
+            }
+
             FloatingActionButtonMenuItem(
                 onClick = onPickImport,
                 modifier =
                     Modifier
                         .padding(start = shadowHorizontalMargin, top = 8.dp, end = shadowHorizontalMargin)
-                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                        .onSizeChanged { measuredSize ->
+                            if (!expanded && measuredSize.width <= 4) {
+                                importCollapsed = true
+                            }
+                        }.then(
+                            if (liquidGlass) {
+                                Modifier.rememberLiquidGlass(
+                                    shape = itemShadowShape,
+                                    tintColor = itemGlassTint,
+                                    blurRadius = 8.dp,
+                                    refractionHeight = 10.dp,
+                                    refractionAmount = 22.dp,
+                                    enabled = !importCollapsed,
+                                )
+                            } else {
+                                menuItemShadowModifier
+                            },
+                        ),
                 containerColor = itemContainerColor,
                 contentColor = itemContentColor,
                 icon = {
@@ -872,7 +977,24 @@ internal fun NotesCreateFabMenu(
                 modifier =
                     Modifier
                         .padding(horizontal = shadowHorizontalMargin)
-                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                        .onSizeChanged { measuredSize ->
+                            if (!expanded && measuredSize.width <= 4) {
+                                listCollapsed = true
+                            }
+                        }.then(
+                            if (liquidGlass) {
+                                Modifier.rememberLiquidGlass(
+                                    shape = itemShadowShape,
+                                    tintColor = itemGlassTint,
+                                    blurRadius = 8.dp,
+                                    refractionHeight = 10.dp,
+                                    refractionAmount = 22.dp,
+                                    enabled = !listCollapsed,
+                                )
+                            } else {
+                                menuItemShadowModifier
+                            },
+                        ),
                 containerColor = itemContainerColor,
                 contentColor = itemContentColor,
                 icon = {
@@ -896,7 +1018,24 @@ internal fun NotesCreateFabMenu(
                 modifier =
                     Modifier
                         .padding(start = shadowHorizontalMargin, end = shadowHorizontalMargin, bottom = 12.dp)
-                        .shadow(elevation = itemShadowElevation, shape = itemShadowShape, clip = false),
+                        .onSizeChanged { measuredSize ->
+                            if (!expanded && measuredSize.width <= 4) {
+                                noteCollapsed = true
+                            }
+                        }.then(
+                            if (liquidGlass) {
+                                Modifier.rememberLiquidGlass(
+                                    shape = itemShadowShape,
+                                    tintColor = itemGlassTint,
+                                    blurRadius = 8.dp,
+                                    refractionHeight = 10.dp,
+                                    refractionAmount = 22.dp,
+                                    enabled = !noteCollapsed,
+                                )
+                            } else {
+                                menuItemShadowModifier
+                            },
+                        ),
                 containerColor = itemContainerColor,
                 contentColor = itemContentColor,
                 icon = {
@@ -941,21 +1080,36 @@ private fun SimpleHistoryOrSettingsFab(
             MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
         }
     val fabShape = MaterialShapes.Cookie9Sided.toShape()
-    RememberFloatingActionButton(
-        onClick = onClick,
-        enabled = enabled,
+    val liquidGlass = LocalLiquidGlass.current
+    val isDark = LocalIsDark.current
+    LiquidGlassBackdropHost(
         shape = fabShape,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp),
-        tooltipLabel = description,
+        tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
+        blurRadius = 6.dp,
+        refractionHeight = 12.dp,
+        refractionAmount = 24.dp,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = symbolName,
-            size = iconSize,
-            tint = contentColor,
-            weight = FontWeight.Medium,
-            modifier = Modifier.semantics { contentDescription = description },
-        )
+        RememberFloatingActionButton(
+            onClick = onClick,
+            enabled = enabled,
+            shape = fabShape,
+            containerColor = if (liquidGlass) Color.Transparent else containerColor,
+            contentColor = contentColor,
+            elevation =
+                if (liquidGlass) {
+                    FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp)
+                } else {
+                    FloatingActionButtonDefaults.elevation(defaultElevation = 2.dp)
+                },
+            tooltipLabel = description,
+        ) {
+            RememberMaterialRoundedSymbol(
+                name = symbolName,
+                size = iconSize,
+                tint = contentColor,
+                weight = FontWeight.Medium,
+                modifier = Modifier.semantics { contentDescription = description },
+            )
+        }
     }
 }
