@@ -149,6 +149,9 @@
     <string name="lock_title_unlock">Unlock Remember</string>
     <string name="lock_enter_pin">Enter your PIN</string>
     <string name="lock_use_device_unlock">Use your device unlock method</string>
+    <string name="lock_unlock_with_face">Unlock with face</string>
+    <string name="lock_unlock_with_fingerprint">Unlock with fingerprint</string>
+    <string name="lock_unlock_with_biometrics">Unlock with biometrics</string>
     <string name="lock_wrong_pin">Wrong PIN</string>
     <string name="pin_setup_title">Set up PIN</string>
     <string name="pin_setup_subtitle" tools:ignore="TypographyDashes">Choose a 4-6 digit PIN to unlock Remember</string>

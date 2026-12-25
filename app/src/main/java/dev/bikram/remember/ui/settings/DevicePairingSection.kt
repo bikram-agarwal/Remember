@@ -566,6 +566,7 @@ private fun DevicePairingContent(
                     scope.launch { webCompanionPrefs.setIncludeSecretNotes(true) }
                 },
                 title = stringResource(R.string.device_pairing_secret_unlock_title),
+                paintBackground = true,
             )
         }
     }

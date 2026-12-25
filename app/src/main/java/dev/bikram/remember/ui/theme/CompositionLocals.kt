@@ -5,6 +5,7 @@ import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.LayoutCoordinates
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import dev.bikram.remember.data.NotesUiState
@@ -25,6 +26,21 @@ data class ProgressiveBlurStyle(
 val LocalProgressiveBlurStyle = staticCompositionLocalOf<ProgressiveBlurStyle?> { null }
 
 val LocalUseGradient = compositionLocalOf { false }
+
+data class GradientBackgroundColors(
+    val pageBackground: Color,
+    val gradientBase: Color,
+    val gradientTop: Color,
+)
+
+val LocalGradientBackgroundColors =
+    compositionLocalOf {
+        GradientBackgroundColors(
+            pageBackground = Color.Unspecified,
+            gradientBase = Color.Unspecified,
+            gradientTop = Color.Unspecified,
+        )
+    }
 
 val LocalHeroOnCards = compositionLocalOf { false }
 

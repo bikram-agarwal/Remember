@@ -261,6 +261,7 @@ private fun ShareFileImportHost(
                 pinLength = currentLockState.pinLength,
                 onUnlocked = appLockSession::unlock,
                 verify = { pin -> lockPrefs.verify(pin) },
+                paintBackground = true,
             )
         }
     } else {

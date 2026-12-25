@@ -141,8 +141,20 @@ fun RememberTheme(
 
     val targetColorScheme = colorResolution.colorScheme
     val targetBackgroundScheme = colorResolution.backgroundScheme
+    val gradientTop =
+        if (wallpaperTint != null) {
+            blendColors(targetBackgroundScheme.primaryContainer, wallpaperTint, wallpaperWeight = 0.28f)
+        } else {
+            targetBackgroundScheme.primaryContainer
+        }
+    val gradientBackgroundColors =
+        GradientBackgroundColors(
+            pageBackground = targetBackgroundScheme.background,
+            gradientBase = targetBackgroundScheme.surface,
+            gradientTop = gradientTop,
+        )
     val windowBackdropBaseColor =
-        if (effectiveUseGradient) targetBackgroundScheme.surface else targetBackgroundScheme.background
+        if (effectiveUseGradient) gradientBackgroundColors.gradientBase else gradientBackgroundColors.pageBackground
     val windowLayerBackdrop =
         rememberLayerBackdrop {
             drawRect(windowBackdropBaseColor)
@@ -194,6 +206,7 @@ fun RememberTheme(
         LocalDensity provides responsiveDensity,
         LocalIsDark provides darkTheme,
         LocalUseGradient provides effectiveUseGradient,
+        LocalGradientBackgroundColors provides gradientBackgroundColors,
         LocalHeroOnCards provides notesUiState.heroOnCards,
         LocalShowNoteContentOnCards provides notesUiState.showNoteContentOnCards,
         LocalAdaptiveNoteThemes provides notesUiState.adaptiveNoteThemes,
@@ -237,11 +250,8 @@ fun RememberTheme(
                     // never change the page backdrop.
                     if (paintBackground) {
                         GradientBackground(
+                            colors = gradientBackgroundColors,
                             useGradient = effectiveUseGradient,
-                            pageBackground = targetBackgroundScheme.background,
-                            gradientBase = targetBackgroundScheme.surface,
-                            gradientTop = targetBackgroundScheme.primaryContainer,
-                            wallpaperTint = wallpaperTint,
                         )
                     }
                     content()
@@ -252,38 +262,29 @@ fun RememberTheme(
 }
 
 @Composable
-private fun GradientBackground(
+internal fun GradientBackground(
+    colors: GradientBackgroundColors,
     useGradient: Boolean,
-    pageBackground: Color,
-    gradientBase: Color,
-    gradientTop: Color,
-    wallpaperTint: Color?,
 ) {
     if (useGradient) {
         val gradientBrush =
-            remember(gradientBase, gradientTop, wallpaperTint) {
-                val topColor =
-                    if (wallpaperTint != null) {
-                        blendColors(gradientTop, wallpaperTint, wallpaperWeight = 0.28f)
-                    } else {
-                        gradientTop
-                    }
+            remember(colors.gradientBase, colors.gradientTop) {
                 Brush.verticalGradient(
                     colorStops =
                         arrayOf(
-                            0f to topColor.copy(alpha = 0.48f),
-                            0.55f to gradientBase.copy(alpha = 0f),
+                            0f to colors.gradientTop.copy(alpha = 0.48f),
+                            0.55f to colors.gradientBase.copy(alpha = 0f),
                         ),
                 )
             }
         Box(
             Modifier
                 .fillMaxSize()
-                .background(gradientBase)
+                .background(colors.gradientBase)
                 .background(gradientBrush),
         )
     } else {
-        Box(Modifier.fillMaxSize().background(pageBackground))
+        Box(Modifier.fillMaxSize().background(colors.pageBackground))
     }
 }
 
