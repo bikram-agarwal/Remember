@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.toColorInt
+import com.materialkolor.Contrast
 import com.materialkolor.material3.rememberDynamicColorScheme
 import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.PaletteStyleOpt
@@ -24,9 +25,14 @@ internal fun rememberResolvedColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double = Contrast.Default.value,
+    wallpaperSeedColor: Color? = null,
 ): RememberColorResolution {
     val spec = colorSourceSpecFor(themeState.colorSource)
     val materialYouAvailable = spec.source == ColorSource.MATERIAL_YOU
+    val useNativeMaterialYou =
+        materialYouAvailable &&
+            (themeState.paletteStyle == PaletteStyleOpt.TONAL_SPOT || wallpaperSeedColor == null)
     // Curated or custom triplet, chroma-scaled exactly as the swatches show it (see forAppliedScheme).
     val appliedTriplet =
         remember(spec.source, spec.triplet, themeState.activeCustomSeed) {
@@ -41,15 +47,24 @@ internal fun rememberResolvedColorScheme(
         }
     val base =
         when {
-            materialYouAvailable -> {
+            useNativeMaterialYou -> {
                 if (darkTheme) {
                     dynamicDarkColorScheme(context)
                 } else {
                     dynamicLightColorScheme(context)
                 }
             }
-            appliedTriplet != null -> rememberCuratedColorScheme(appliedTriplet, themeState, darkTheme, black)
-            else -> rememberSeededColorScheme(spec, themeState, darkTheme, black)
+            materialYouAvailable && wallpaperSeedColor != null ->
+                rememberDynamicColorScheme(
+                    seedColor = wallpaperSeedColor,
+                    isDark = darkTheme,
+                    style = themeState.paletteStyle.toLib(),
+                    isAmoled = black,
+                    contrastLevel = contrastLevel,
+                    specVersion = RememberColorSpecVersion,
+                )
+            appliedTriplet != null -> rememberCuratedColorScheme(appliedTriplet, themeState, darkTheme, black, contrastLevel)
+            else -> rememberSeededColorScheme(spec, themeState, darkTheme, black, contrastLevel)
         }
     val oledAdjusted = if (black) base.toOled() else base
     val effectiveShading = themeState.effectiveShadingIntensity(black)
@@ -60,7 +75,7 @@ internal fun rememberResolvedColorScheme(
             oledAdjusted
         }
     val themed =
-        if (materialYouAvailable) {
+        if (useNativeMaterialYou) {
             tinted.separateMaterialYouSecondaryContainerWhenNeeded(dark = darkTheme)
         } else {
             tinted
@@ -79,6 +94,7 @@ private fun rememberCuratedColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double,
 ): ColorScheme {
     val style = themeState.paletteStyle.toLib()
     val tripletOverrides =
@@ -91,6 +107,7 @@ private fun rememberCuratedColorScheme(
         tertiary = tripletOverrides?.tertiary,
         style = style,
         isAmoled = black,
+        contrastLevel = contrastLevel,
         specVersion = RememberColorSpecVersion,
     )
 }
@@ -101,6 +118,7 @@ private fun rememberSeededColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double,
 ): ColorScheme {
     val seed =
         when (spec.fallbackBehavior) {
@@ -114,6 +132,7 @@ private fun rememberSeededColorScheme(
         isDark = darkTheme,
         style = themeState.paletteStyle.toLib(),
         isAmoled = black,
+        contrastLevel = contrastLevel,
         specVersion = RememberColorSpecVersion,
     )
 }

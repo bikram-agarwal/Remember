@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import androidx.compose.animation.core.snap
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -13,14 +14,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.graphics.get
 import androidx.core.net.toUri
+import com.materialkolor.ktx.isLight
+import com.materialkolor.material3.ktx.animateColorScheme
 import com.materialkolor.material3.rememberDynamicColorScheme
+import com.materialkolor.quantize.QuantizerCelebi
+import com.materialkolor.score.Score
 import dev.bikram.remember.ui.theme.AppShapes
 import dev.bikram.remember.ui.theme.AppTypography
 import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalReducedMotion
+import dev.bikram.remember.ui.theme.LocalSystemContrastLevel
 import dev.bikram.remember.ui.theme.LocalThemeState
 import dev.bikram.remember.ui.theme.RememberColorSpecVersion
 import dev.bikram.remember.ui.theme.boostContainersForSeedThemes
@@ -31,9 +36,6 @@ import dev.bikram.remember.ui.theme.toOled
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.max
-import kotlin.math.roundToInt
-import kotlin.math.sqrt
-import android.graphics.Color as AndroidColor
 
 data class ImageDerivedColors(
     val seedColor: Color,
@@ -74,6 +76,7 @@ fun rememberImageDerivedColorScheme(imageColors: ImageDerivedColors?): ImageDeri
     val seed = imageColors?.seedColor ?: return null
     val darkTheme = LocalIsDark.current
     val themeState = LocalThemeState.current
+    val systemContrastLevel = LocalSystemContrastLevel.current
     val blackThemeActive = themeState.blackThemeActive(darkTheme)
     val generated =
         rememberDynamicColorScheme(
@@ -81,6 +84,7 @@ fun rememberImageDerivedColorScheme(imageColors: ImageDerivedColors?): ImageDeri
             isDark = darkTheme,
             style = themeState.paletteStyle.toLib(),
             isAmoled = blackThemeActive,
+            contrastLevel = systemContrastLevel,
             specVersion = RememberColorSpecVersion,
         )
     val effectiveShading = themeState.effectiveShadingIntensity(blackThemeActive)
@@ -114,9 +118,20 @@ fun NoteAdaptiveTheme(
     content: @Composable () -> Unit,
 ) {
     if (resolution != null) {
+        val motionScheme = MotionScheme.expressive()
+        val reducedMotion = LocalReducedMotion.current
+        val colorAnimationSpec =
+            remember(reducedMotion, motionScheme) {
+                if (reducedMotion) snap() else motionScheme.defaultEffectsSpec<Color>()
+            }
+        val animatedScheme =
+            animateColorScheme(
+                colorScheme = resolution.colorScheme,
+                animationSpec = { colorAnimationSpec },
+            )
         MaterialExpressiveTheme(
-            colorScheme = resolution.colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            colorScheme = animatedScheme,
+            motionScheme = motionScheme,
             shapes = AppShapes,
             typography = AppTypography,
             content = content,
@@ -161,7 +176,7 @@ private suspend fun extractAverageColor(
             val decodeOptions =
                 BitmapFactory.Options().apply {
                     inPreferredConfig = Bitmap.Config.ARGB_8888
-                    inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide = 96)
+                    inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, targetSide = 112)
                 }
             val bitmap =
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -169,7 +184,7 @@ private suspend fun extractAverageColor(
                 } ?: return@runCatching null
 
             try {
-                bitmap.averageColor()
+                bitmap.extractSeedColor()
             } finally {
                 bitmap.recycle()
             }
@@ -189,54 +204,22 @@ private fun sampleSizeFor(
     return sample
 }
 
-private fun Bitmap.averageColor(): Int? {
-    if (width <= 0 || height <= 0) return null
+private const val MAX_QUANTIZED_COLORS = 128
 
-    val stride = max(1, max(width, height) / 72)
-    var selectedRed = 0.0
-    var selectedGreen = 0.0
-    var selectedBlue = 0.0
-    var selectedCount = 0
-    var fallbackRed = 0.0
-    var fallbackGreen = 0.0
-    var fallbackBlue = 0.0
-    var fallbackCount = 0
-    val hsv = FloatArray(3)
-    var y = stride / 2
-    while (y < height) {
-        var x = stride / 2
-        while (x < width) {
-            val pixel = this[x, y]
-            if (AndroidColor.alpha(pixel) >= 160) {
-                val r = AndroidColor.red(pixel).toDouble()
-                val g = AndroidColor.green(pixel).toDouble()
-                val b = AndroidColor.blue(pixel).toDouble()
-                fallbackRed += r * r
-                fallbackGreen += g * g
-                fallbackBlue += b * b
-                fallbackCount++
-                AndroidColor.colorToHSV(pixel, hsv)
-                if (hsv[1] >= 0.08f && hsv[2] >= 0.16f && hsv[2] <= 0.94f) {
-                    selectedRed += r * r
-                    selectedGreen += g * g
-                    selectedBlue += b * b
-                    selectedCount++
-                }
-            }
-            x += stride
-        }
-        y += stride
-    }
-    val count = if (selectedCount > 0) selectedCount else fallbackCount
-    if (count == 0) return null
-    val red = if (selectedCount > 0) selectedRed else fallbackRed
-    val green = if (selectedCount > 0) selectedGreen else fallbackGreen
-    val blue = if (selectedCount > 0) selectedBlue else fallbackBlue
-    return AndroidColor.rgb(
-        sqrt(red / count).roundToInt().coerceIn(0, 255),
-        sqrt(green / count).roundToInt().coerceIn(0, 255),
-        sqrt(blue / count).roundToInt().coerceIn(0, 255),
-    )
+private fun Bitmap.extractSeedColor(): Int? {
+    if (width <= 0 || height <= 0) return null
+    val pixels = IntArray(width * height)
+    getPixels(pixels, 0, width, 0, 0, width, height)
+    val quantized = QuantizerCelebi.quantize(pixels, MAX_QUANTIZED_COLORS)
+    if (quantized.isEmpty()) return null
+    val scored = Score.score(quantized, 1, 0, true)
+    val chromaticSeed = scored.firstOrNull()?.takeIf { colorInt -> colorInt != 0 }
+    if (chromaticSeed != null) return chromaticSeed
+    return Score
+        .score(quantized, 1, 0, false)
+        .firstOrNull()
+        ?.takeIf { colorInt -> colorInt != 0 }
+        ?: quantized.maxByOrNull { entry -> entry.value }?.key
 }
 
 private fun Color.toImageDerivedColors(): ImageDerivedColors {
@@ -244,12 +227,12 @@ private fun Color.toImageDerivedColors(): ImageDerivedColors {
     return ImageDerivedColors(
         seedColor = this,
         onImageColor = onImage,
-        imageScrimColor = if (onImage.luminance() > 0.5f) Color.Black else Color.White,
+        imageScrimColor = if (onImage.isLight()) Color.Black else Color.White,
     )
 }
 
 private fun readableContentFor(background: Color): Color =
-    if (background.luminance() > 0.48f) {
+    if (background.isLight()) {
         Color(0xFF1C1B1F)
     } else {
         Color(0xFFF3EFF7)

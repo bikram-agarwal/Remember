@@ -1,13 +1,18 @@
 package dev.bikram.remember.ui.theme
 
+import android.app.UiModeManager
 import android.app.WallpaperColors
 import android.app.WallpaperManager
+import android.content.Context
 import android.database.ContentObserver
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.ViewTreeObserver
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -43,7 +48,12 @@ import androidx.compose.ui.unit.Density
 import androidx.core.view.WindowCompat
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.materialkolor.Contrast
+import com.materialkolor.ktx.blend
+import com.materialkolor.material3.ktx.animateColorScheme
+import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.NotesUiState
+import dev.bikram.remember.data.PaletteStyleOpt
 import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.effectiveDarkTheme
 import dev.bikram.remember.ui.common.responsiveTextScaleForWidth
@@ -73,6 +83,8 @@ internal fun appDisplayDensity(
 private const val MAX_APP_FONT_SCALE = 1.10f
 
 val LocalIsDark = staticCompositionLocalOf { false }
+
+val LocalSystemContrastLevel = staticCompositionLocalOf { Contrast.Default.value }
 
 /**
  * Pass [paintBackground] = false when the host activity is translucent (e.g. the snooze
@@ -120,13 +132,19 @@ fun RememberTheme(
                 fontScale = (baseDensity.fontScale * responsiveTextScale).coerceAtMost(MAX_APP_FONT_SCALE),
             )
         }
-    val wallpaperTint = rememberWallpaperTintColor(context, enabled = effectiveUseGradient)
+    val needsWallpaperSeed =
+        effectiveUseGradient ||
+            (themeState.colorSource == ColorSource.MATERIAL_YOU && themeState.paletteStyle != PaletteStyleOpt.TONAL_SPOT)
+    val wallpaperTint = rememberWallpaperTintColor(context, enabled = needsWallpaperSeed)
+    val systemContrastLevel = rememberSystemContrastLevel(context)
     val colorResolution =
         rememberResolvedColorScheme(
             context = context,
             themeState = themeState,
             darkTheme = darkTheme,
             black = blackThemeActive,
+            contrastLevel = systemContrastLevel,
+            wallpaperSeedColor = wallpaperTint,
         )
 
     val view = LocalView.current
@@ -139,19 +157,47 @@ fun RememberTheme(
         }
     }
 
-    val targetColorScheme = colorResolution.colorScheme
+    val motionScheme = MotionScheme.expressive()
+    val themeColorAnimationSpec =
+        remember(reducedMotion, motionScheme) {
+            if (reducedMotion) {
+                snap()
+            } else {
+                motionScheme.defaultEffectsSpec<Color>()
+            }
+        }
+    val animatedColorScheme =
+        animateColorScheme(
+            colorScheme = colorResolution.colorScheme,
+            animationSpec = { themeColorAnimationSpec },
+        )
     val targetBackgroundScheme = colorResolution.backgroundScheme
-    val gradientTop =
+    val targetGradientTop =
         if (wallpaperTint != null) {
-            blendColors(targetBackgroundScheme.primaryContainer, wallpaperTint, wallpaperWeight = 0.28f)
+            targetBackgroundScheme.primaryContainer.blend(wallpaperTint, amount = 0.28f)
         } else {
             targetBackgroundScheme.primaryContainer
         }
+    val animatedPageBackground by animateColorAsState(
+        targetValue = targetBackgroundScheme.background,
+        animationSpec = themeColorAnimationSpec,
+        label = "theme_page_background",
+    )
+    val animatedGradientBase by animateColorAsState(
+        targetValue = targetBackgroundScheme.surface,
+        animationSpec = themeColorAnimationSpec,
+        label = "theme_gradient_base",
+    )
+    val animatedGradientTop by animateColorAsState(
+        targetValue = targetGradientTop,
+        animationSpec = themeColorAnimationSpec,
+        label = "theme_gradient_top",
+    )
     val gradientBackgroundColors =
         GradientBackgroundColors(
-            pageBackground = targetBackgroundScheme.background,
-            gradientBase = targetBackgroundScheme.surface,
-            gradientTop = gradientTop,
+            pageBackground = animatedPageBackground,
+            gradientBase = animatedGradientBase,
+            gradientTop = animatedGradientTop,
         )
     val windowBackdropBaseColor =
         if (effectiveUseGradient) gradientBackgroundColors.gradientBase else gradientBackgroundColors.pageBackground
@@ -205,6 +251,7 @@ fun RememberTheme(
     CompositionLocalProvider(
         LocalDensity provides responsiveDensity,
         LocalIsDark provides darkTheme,
+        LocalSystemContrastLevel provides systemContrastLevel,
         LocalUseGradient provides effectiveUseGradient,
         LocalGradientBackgroundColors provides gradientBackgroundColors,
         LocalHeroOnCards provides notesUiState.heroOnCards,
@@ -220,13 +267,13 @@ fun RememberTheme(
         LocalHapticEnabled provides hapticFeedbackEnabled,
     ) {
         MaterialExpressiveTheme(
-            colorScheme = targetColorScheme,
-            motionScheme = MotionScheme.expressive(),
+            colorScheme = animatedColorScheme,
+            motionScheme = motionScheme,
             shapes = AppShapes,
             typography = typography,
         ) {
             CompositionLocalProvider(
-                LocalContentColor provides targetColorScheme.onBackground,
+                LocalContentColor provides animatedColorScheme.onBackground,
                 LocalRippleThemeConfiguration provides RippleDefaults.InsetFocusRingThemeConfiguration,
             ) {
                 Box(
@@ -361,17 +408,26 @@ private fun WallpaperColors.toComposeTint(): Color {
     return Color(color.toArgb())
 }
 
-private fun blendColors(
-    base: Color,
-    wallpaper: Color,
-    wallpaperWeight: Float,
-): Color {
-    val clampedWeight = wallpaperWeight.coerceIn(0f, 1f)
-    val baseWeight = 1f - clampedWeight
-    return Color(
-        red = base.red * baseWeight + wallpaper.red * clampedWeight,
-        green = base.green * baseWeight + wallpaper.green * clampedWeight,
-        blue = base.blue * baseWeight + wallpaper.blue * clampedWeight,
-        alpha = base.alpha,
-    )
+@Composable
+private fun rememberSystemContrastLevel(context: Context): Double {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return Contrast.Default.value
+    }
+    val appContext = context.applicationContext
+    val uiModeManager = remember(appContext) { appContext.getSystemService(UiModeManager::class.java) }
+    if (uiModeManager == null) {
+        return Contrast.Default.value
+    }
+    var contrast by remember(uiModeManager) { mutableStateOf(uiModeManager.contrast.toDouble()) }
+    DisposableEffect(uiModeManager, appContext) {
+        val listener =
+            UiModeManager.ContrastChangeListener { updatedContrast ->
+                contrast = updatedContrast.toDouble()
+            }
+        uiModeManager.addContrastChangeListener(appContext.mainExecutor, listener)
+        onDispose {
+            uiModeManager.removeContrastChangeListener(listener)
+        }
+    }
+    return contrast
 }

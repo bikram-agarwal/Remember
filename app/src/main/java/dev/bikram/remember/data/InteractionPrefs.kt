@@ -196,22 +196,28 @@ class InteractionPrefs(
                 mutable[Keys.SWIPE_END_TO_START] = json.getString(Keys.SWIPE_END_TO_START.name)
             }
             if (json.has(Keys.SWIPE_START_TO_END_REVEAL_1.name) && !json.isNull(Keys.SWIPE_START_TO_END_REVEAL_1.name)) {
-                mutable[Keys.SWIPE_START_TO_END_REVEAL_1] = json.getString(Keys.SWIPE_START_TO_END_REVEAL_1.name)
+                val value = json.getString(Keys.SWIPE_START_TO_END_REVEAL_1.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_START_TO_END_REVEAL_1] = value else mutable.remove(Keys.SWIPE_START_TO_END_REVEAL_1)
             }
             if (json.has(Keys.SWIPE_START_TO_END_REVEAL_2.name) && !json.isNull(Keys.SWIPE_START_TO_END_REVEAL_2.name)) {
-                mutable[Keys.SWIPE_START_TO_END_REVEAL_2] = json.getString(Keys.SWIPE_START_TO_END_REVEAL_2.name)
+                val value = json.getString(Keys.SWIPE_START_TO_END_REVEAL_2.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_START_TO_END_REVEAL_2] = value else mutable.remove(Keys.SWIPE_START_TO_END_REVEAL_2)
             }
             if (json.has(Keys.SWIPE_START_TO_END_REVEAL_3.name) && !json.isNull(Keys.SWIPE_START_TO_END_REVEAL_3.name)) {
-                mutable[Keys.SWIPE_START_TO_END_REVEAL_3] = json.getString(Keys.SWIPE_START_TO_END_REVEAL_3.name)
+                val value = json.getString(Keys.SWIPE_START_TO_END_REVEAL_3.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_START_TO_END_REVEAL_3] = value else mutable.remove(Keys.SWIPE_START_TO_END_REVEAL_3)
             }
             if (json.has(Keys.SWIPE_END_TO_START_REVEAL_1.name) && !json.isNull(Keys.SWIPE_END_TO_START_REVEAL_1.name)) {
-                mutable[Keys.SWIPE_END_TO_START_REVEAL_1] = json.getString(Keys.SWIPE_END_TO_START_REVEAL_1.name)
+                val value = json.getString(Keys.SWIPE_END_TO_START_REVEAL_1.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_END_TO_START_REVEAL_1] = value else mutable.remove(Keys.SWIPE_END_TO_START_REVEAL_1)
             }
             if (json.has(Keys.SWIPE_END_TO_START_REVEAL_2.name) && !json.isNull(Keys.SWIPE_END_TO_START_REVEAL_2.name)) {
-                mutable[Keys.SWIPE_END_TO_START_REVEAL_2] = json.getString(Keys.SWIPE_END_TO_START_REVEAL_2.name)
+                val value = json.getString(Keys.SWIPE_END_TO_START_REVEAL_2.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_END_TO_START_REVEAL_2] = value else mutable.remove(Keys.SWIPE_END_TO_START_REVEAL_2)
             }
             if (json.has(Keys.SWIPE_END_TO_START_REVEAL_3.name) && !json.isNull(Keys.SWIPE_END_TO_START_REVEAL_3.name)) {
-                mutable[Keys.SWIPE_END_TO_START_REVEAL_3] = json.getString(Keys.SWIPE_END_TO_START_REVEAL_3.name)
+                val value = json.getString(Keys.SWIPE_END_TO_START_REVEAL_3.name)
+                if (value.isNotBlank()) mutable[Keys.SWIPE_END_TO_START_REVEAL_3] = value else mutable.remove(Keys.SWIPE_END_TO_START_REVEAL_3)
             }
         }
     }
@@ -219,24 +225,7 @@ class InteractionPrefs(
     private fun sanitizedRevealActions(
         stored: List<String?>,
         defaults: List<NoteSwipeAction?>,
-    ): PersistentList<NoteSwipeAction?> {
-        val hasStoredValue = stored.any { value -> value != null }
-        val source =
-            if (hasStoredValue) {
-                stored
-            } else {
-                defaults.map { action -> action?.name.orEmpty() }
-            }
-        return normalizedRevealSlots(
-            source.map { value ->
-                if (value.isNullOrBlank()) {
-                    null
-                } else {
-                    noteSwipeActionFromStoredName(value)
-                }
-            },
-        ).toPersistentList()
-    }
+    ): PersistentList<NoteSwipeAction?> = sanitizeStoredRevealActions(stored, defaults)
 
     private fun noteSwipeActionFromStoredName(value: String): NoteSwipeAction? = runCatching { NoteSwipeAction.valueOf(value) }.getOrNull()
 
@@ -259,5 +248,40 @@ class InteractionPrefs(
 
     companion object {
         const val REVEAL_SLOT_COUNT = 3
+
+        /**
+         * Resolves stored reveal-slot strings into normalized actions, falling back to [defaults]
+         * when no valid action is stored (e.g. fresh install or blank strings written by an older
+         * settings backup import).
+         */
+        internal fun sanitizeStoredRevealActions(
+            stored: List<String?>,
+            defaults: List<NoteSwipeAction?>,
+        ): PersistentList<NoteSwipeAction?> {
+            val parsedStored =
+                stored.map { value ->
+                    if (value.isNullOrBlank()) {
+                        null
+                    } else {
+                        runCatching { NoteSwipeAction.valueOf(value) }.getOrNull()
+                    }
+                }
+            val resolvedSource =
+                if (parsedStored.any { action -> action != null }) {
+                    parsedStored
+                } else {
+                    defaults
+                }
+            val used = mutableSetOf<NoteSwipeAction>()
+            return List(REVEAL_SLOT_COUNT) { index ->
+                val action = resolvedSource.getOrNull(index)
+                if (action == null || action in used) {
+                    null
+                } else {
+                    used += action
+                    action
+                }
+            }.toPersistentList()
+        }
     }
 }

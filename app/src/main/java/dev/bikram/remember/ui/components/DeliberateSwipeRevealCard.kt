@@ -152,6 +152,18 @@ fun DeliberateSwipeRevealCard(
                                             }
                                         }
                                     },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            val start = offsetX
+                                            val anim = Animatable(start)
+                                            anim.animateTo(
+                                                targetValue = 0f,
+                                                animationSpec = swipeSettleSpec,
+                                            ) {
+                                                offsetX = value
+                                            }
+                                        }
+                                    },
                                 )
                             },
                     ) {
@@ -217,6 +229,8 @@ fun MultiActionSwipeRevealCard(
     var offsetX by remember { mutableFloatStateOf(0f) }
     var laidOutWidthPx by remember { mutableFloatStateOf(0f) }
     val swipeSettleSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
+    val currentOnRevealStarted by rememberUpdatedState(onRevealStarted)
+    val currentOnRevealClosed by rememberUpdatedState(onRevealClosed)
     val maxRevealWidthPx =
         with(androidx.compose.ui.platform.LocalDensity.current) {
             maxRevealWidth.toPx()
@@ -278,7 +292,7 @@ fun MultiActionSwipeRevealCard(
                             .pointerInput(startRevealPx, endRevealPx, openThresholdPx) {
                                 detectHorizontalDragGestures(
                                     onDragStart = {
-                                        onRevealStarted?.invoke()
+                                        currentOnRevealStarted?.invoke()
                                     },
                                     onHorizontalDrag = { _, dragAmount ->
                                         offsetX = (offsetX + dragAmount).coerceIn(-endRevealPx, startRevealPx)
@@ -292,13 +306,25 @@ fun MultiActionSwipeRevealCard(
                                                     else -> 0f
                                                 }
                                             if (target == 0f) {
-                                                onRevealClosed?.invoke()
+                                                currentOnRevealClosed?.invoke()
                                             } else {
-                                                onRevealStarted?.invoke()
+                                                currentOnRevealStarted?.invoke()
                                             }
                                             val anim = Animatable(offsetX)
                                             anim.animateTo(
                                                 targetValue = target,
+                                                animationSpec = swipeSettleSpec,
+                                            ) {
+                                                offsetX = value
+                                            }
+                                        }
+                                    },
+                                    onDragCancel = {
+                                        scope.launch {
+                                            currentOnRevealClosed?.invoke()
+                                            val anim = Animatable(offsetX)
+                                            anim.animateTo(
+                                                targetValue = 0f,
                                                 animationSpec = swipeSettleSpec,
                                             ) {
                                                 offsetX = value
