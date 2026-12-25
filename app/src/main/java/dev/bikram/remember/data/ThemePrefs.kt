@@ -125,6 +125,7 @@ enum class PaletteStyleOpt {
     NEUTRAL,
     VIBRANT,
     EXPRESSIVE,
+    CMF,
     RAINBOW,
     FRUIT_SALAD,
     MONOCHROME,

@@ -66,9 +66,9 @@ class LockScreenIconTest {
     }
 
     @Test
-    fun screen_lock_only_uses_password_icon_and_device_unlock_subtitle() {
+    fun screen_lock_only_uses_lock_icon_and_device_unlock_subtitle() {
         assertEquals(
-            "password",
+            "lock",
             resolveDeviceUnlockIcon(
                 biometricActive = false,
                 hasFace = true,

@@ -8,10 +8,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.core.graphics.toColorInt
+import com.materialkolor.Contrast
 import com.materialkolor.material3.rememberDynamicColorScheme
 import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.PaletteStyleOpt
 import dev.bikram.remember.data.ThemeState
+
+// SchemeCmf (SPEC_2026) already tints neutral surfaces at 0.2x seed chroma and places containers
+// at high chroma, so full-strength surface tinting and container boosting double-stack saturation.
+// Kept in parity with FilePipe (Theme.kt, CMF_SHADING_SCALE).
+internal const val CMF_SHADING_SCALE = 0.45f
+
+internal data class WallpaperSeedColors(
+    val primary: Color,
+    val secondary: Color? = null,
+)
 
 internal data class RememberColorResolution(
     val colorScheme: ColorScheme,
@@ -24,9 +35,14 @@ internal fun rememberResolvedColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double = Contrast.Default.value,
+    wallpaperSeedColors: WallpaperSeedColors? = null,
 ): RememberColorResolution {
     val spec = colorSourceSpecFor(themeState.colorSource)
     val materialYouAvailable = spec.source == ColorSource.MATERIAL_YOU
+    val useNativeMaterialYou =
+        materialYouAvailable &&
+            (themeState.paletteStyle == PaletteStyleOpt.TONAL_SPOT || wallpaperSeedColors == null)
     // Curated or custom triplet, chroma-scaled exactly as the swatches show it (see forAppliedScheme).
     val appliedTriplet =
         remember(spec.source, spec.triplet, themeState.activeCustomSeed) {
@@ -41,18 +57,29 @@ internal fun rememberResolvedColorScheme(
         }
     val base =
         when {
-            materialYouAvailable -> {
+            useNativeMaterialYou -> {
                 if (darkTheme) {
                     dynamicDarkColorScheme(context)
                 } else {
                     dynamicLightColorScheme(context)
                 }
             }
-            appliedTriplet != null -> rememberCuratedColorScheme(appliedTriplet, themeState, darkTheme, black)
-            else -> rememberSeededColorScheme(spec, themeState, darkTheme, black)
+            materialYouAvailable && wallpaperSeedColors != null ->
+                rememberDynamicColorScheme(
+                    seedColor = wallpaperSeedColors.primary,
+                    isDark = darkTheme,
+                    style = themeState.paletteStyle.toLib(tertiarySeedColor = wallpaperSeedColors.secondary),
+                    isAmoled = black,
+                    contrastLevel = contrastLevel,
+                    specVersion = RememberColorSpecVersion,
+                )
+            appliedTriplet != null -> rememberCuratedColorScheme(appliedTriplet, themeState, darkTheme, black, contrastLevel)
+            else -> rememberSeededColorScheme(spec, themeState, darkTheme, black, contrastLevel)
         }
     val oledAdjusted = if (black) base.toOled() else base
-    val effectiveShading = themeState.effectiveShadingIntensity(black)
+    val isCmf = themeState.paletteStyle == PaletteStyleOpt.CMF
+    val effectiveShading =
+        themeState.effectiveShadingIntensity(black) * if (isCmf) CMF_SHADING_SCALE else 1f
     val tinted =
         if (!black) {
             oledAdjusted.tintSurfacesTowardPrimary(darkTheme, effectiveShading)
@@ -60,16 +87,32 @@ internal fun rememberResolvedColorScheme(
             oledAdjusted
         }
     val themed =
-        if (materialYouAvailable) {
-            tinted.separateMaterialYouSecondaryContainerWhenNeeded(dark = darkTheme)
+        when {
+            useNativeMaterialYou -> {
+                tinted.separateMaterialYouSecondaryContainerWhenNeeded(dark = darkTheme)
+            }
+
+            isCmf -> {
+                tinted.boostOutlineForVisibility(darkTheme)
+            }
+
+            else -> {
+                tinted
+                    .boostOutlineForVisibility(darkTheme)
+                    .boostContainersForSeedThemes(darkTheme)
+            }
+        }
+    // CMF primaryContainer sits at mid-bright tone (~47-64) even in dark mode; use its calmer
+    // secondaryContainer for the full-page gradient wash while keeping UI containers intact.
+    val backgroundScheme =
+        if (isCmf) {
+            oledAdjusted.copy(primaryContainer = oledAdjusted.secondaryContainer)
         } else {
-            tinted
-                .boostOutlineForVisibility(darkTheme)
-                .boostContainersForSeedThemes(darkTheme)
+            oledAdjusted
         }
     return RememberColorResolution(
         colorScheme = themed,
-        backgroundScheme = oledAdjusted,
+        backgroundScheme = backgroundScheme,
     )
 }
 
@@ -79,8 +122,9 @@ private fun rememberCuratedColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double,
 ): ColorScheme {
-    val style = themeState.paletteStyle.toLib()
+    val style = themeState.paletteStyle.toLib(tertiarySeedColor = curated.tertiary)
     val tripletOverrides =
         curated.takeIf { themeState.paletteStyle == PaletteStyleOpt.TONAL_SPOT }
     return rememberDynamicColorScheme(
@@ -91,6 +135,7 @@ private fun rememberCuratedColorScheme(
         tertiary = tripletOverrides?.tertiary,
         style = style,
         isAmoled = black,
+        contrastLevel = contrastLevel,
         specVersion = RememberColorSpecVersion,
     )
 }
@@ -101,6 +146,7 @@ private fun rememberSeededColorScheme(
     themeState: ThemeState,
     darkTheme: Boolean,
     black: Boolean,
+    contrastLevel: Double,
 ): ColorScheme {
     val seed =
         when (spec.fallbackBehavior) {
@@ -114,6 +160,7 @@ private fun rememberSeededColorScheme(
         isDark = darkTheme,
         style = themeState.paletteStyle.toLib(),
         isAmoled = black,
+        contrastLevel = contrastLevel,
         specVersion = RememberColorSpecVersion,
     )
 }

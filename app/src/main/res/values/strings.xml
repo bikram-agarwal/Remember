@@ -890,6 +890,7 @@
     <string name="palette_style_neutral">Neutral</string>
     <string name="palette_style_vibrant">Vibrant</string>
     <string name="palette_style_expressive">Expressive</string>
+    <string name="palette_style_cmf">CMF</string>
     <string name="palette_style_rainbow">Rainbow</string>
     <string name="palette_style_fruit_salad">Fruit salad</string>
     <string name="palette_style_monochrome">Monochrome</string>
