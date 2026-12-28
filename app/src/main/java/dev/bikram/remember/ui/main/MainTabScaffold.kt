@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +41,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -119,7 +121,9 @@ import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.history.HistorySection
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.GradientBackground
 import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
+import dev.bikram.remember.ui.theme.LocalGradientBackgroundColors
 import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
@@ -474,12 +478,6 @@ fun MainTabScaffold(
     }
 
     if (effectiveChromeVisible && useAdaptiveNavigationRail) {
-        val railState = rememberWideNavigationRailState()
-        val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
-        val railToggleLabel =
-            stringResource(
-                if (railExpanded) R.string.main_nav_rail_collapse_cd else R.string.main_nav_rail_expand_cd,
-            )
         Row(
             modifier =
                 Modifier
@@ -489,58 +487,75 @@ fun MainTabScaffold(
                     // the theme background bleeding under the bar.
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal)),
         ) {
-            WideNavigationRail(
-                state = railState,
-                colors =
-                    WideNavigationRailDefaults.colors(
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                // Vertical only: with full systemBars the rail also absorbed the opposite edge's
-                // horizontal inset, widening itself and pushing the list pane off-centre.
-                windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical),
-                modifier = Modifier.widthIn(max = 172.dp),
-                header = {
-                    RememberIconButton(
-                        onClick = { scope.launch { railState.toggle() } },
-                        tooltipLabel = railToggleLabel,
-                        modifier =
-                            Modifier
-                                .padding(start = 24.dp)
-                                .semantics { contentDescription = railToggleLabel },
-                    ) {
-                        RememberMaterialRoundedSymbol(
-                            name = if (railExpanded) "menu_open" else "menu",
-                            weight = FontWeight.Medium,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (liquidGlass) {
+                RememberLiquidGlassNavRail(
+                    currentTab = currentTab,
+                    onTabClick = { selectedTab ->
+                        closeNotesRevealRequest++
+                        onTabSelected(selectedTab)
+                        fabExpanded = false
+                    },
+                )
+            } else {
+                val railState = rememberWideNavigationRailState()
+                val railExpanded = railState.targetValue == WideNavigationRailValue.Expanded
+                val railToggleLabel =
+                    stringResource(
+                        if (railExpanded) R.string.main_nav_rail_collapse_cd else R.string.main_nav_rail_expand_cd,
+                    )
+                WideNavigationRail(
+                    state = railState,
+                    colors =
+                        WideNavigationRailDefaults.colors(
+                            containerColor = Color.Transparent,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
+                    // Vertical only: with full systemBars the rail also absorbed the opposite edge's
+                    // horizontal inset, widening itself and pushing the list pane off-centre.
+                    windowInsets = WindowInsets.systemBars.only(WindowInsetsSides.Vertical),
+                    modifier = Modifier.widthIn(max = 172.dp),
+                    header = {
+                        RememberIconButton(
+                            onClick = { scope.launch { railState.toggle() } },
+                            tooltipLabel = railToggleLabel,
+                            modifier =
+                                Modifier
+                                    .padding(start = 24.dp)
+                                    .semantics { contentDescription = railToggleLabel },
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = if (railExpanded) "menu_open" else "menu",
+                                weight = FontWeight.Medium,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    },
+                ) {
+                    MainTab.entries.forEach { tabItem ->
+                        WideNavigationRailItem(
+                            railExpanded = railExpanded,
+                            selected = currentTab == tabItem,
+                            onClick = {
+                                closeNotesRevealRequest++
+                                onTabSelected(tabItem)
+                                fabExpanded = false
+                            },
+                            icon = {
+                                RememberMaterialRoundedSymbol(
+                                    name = tabItem.symbolName,
+                                    weight = FontWeight.Medium,
+                                    filled = currentTab == tabItem,
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(tabItem.labelRes),
+                                    style = MaterialTheme.typography.labelLargeEmphasized,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            },
                         )
                     }
-                },
-            ) {
-                MainTab.entries.forEach { tabItem ->
-                    WideNavigationRailItem(
-                        railExpanded = railExpanded,
-                        selected = currentTab == tabItem,
-                        onClick = {
-                            closeNotesRevealRequest++
-                            onTabSelected(tabItem)
-                            fabExpanded = false
-                        },
-                        icon = {
-                            RememberMaterialRoundedSymbol(
-                                name = tabItem.symbolName,
-                                weight = FontWeight.Medium,
-                                filled = currentTab == tabItem,
-                            )
-                        },
-                        label = {
-                            Text(
-                                text = stringResource(tabItem.labelRes),
-                                style = MaterialTheme.typography.labelLargeEmphasized,
-                                fontWeight = FontWeight.Bold,
-                            )
-                        },
-                    )
                 }
             }
             Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
@@ -586,6 +601,59 @@ fun MainTabScaffold(
             onDismiss = { moveArchiveToTrashOpen = false },
             destructive = true,
         )
+    }
+}
+
+@Composable
+private fun RememberLiquidGlassNavRail(
+    currentTab: MainTab,
+    onTabClick: (MainTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val useGradient = LocalUseGradient.current
+    val gradientColors = LocalGradientBackgroundColors.current
+    val backdropBaseColor =
+        if (useGradient) {
+            gradientColors.gradientBase
+        } else {
+            gradientColors.pageBackground
+        }
+    val railBackdrop =
+        rememberLayerBackdrop {
+            drawRect(backdropBaseColor)
+            drawContent()
+        }
+    Box(modifier = modifier.fillMaxHeight()) {
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .layerBackdrop(railBackdrop),
+        ) {
+            GradientBackground(
+                colors = gradientColors,
+                useGradient = useGradient,
+            )
+        }
+        CompositionLocalProvider(LocalLiquidGlassBackdrop provides railBackdrop) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxHeight()
+                        .windowInsetsPadding(
+                            WindowInsets.systemBars
+                                .only(WindowInsetsSides.Vertical)
+                                .union(WindowInsets.displayCutout.only(WindowInsetsSides.Start)),
+                        ).padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                RememberLiquidGlassNavPill(
+                    currentTab = currentTab,
+                    onTabClick = onTabClick,
+                    orientation = LiquidGlassNavOrientation.Vertical,
+                )
+            }
+        }
     }
 }
 

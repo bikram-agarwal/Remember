@@ -58,6 +58,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -758,6 +759,8 @@ internal fun EditNoteScrollableContent(
     onEnterEditModeAtOffset: (Int) -> Unit,
     onEnterEditModeSelectingRange: (Int, Int) -> Unit,
     onBodyFocusChanged: (Boolean) -> Unit,
+    onHeroHeightChanged: (Int) -> Unit = {},
+    onBodyHeightChanged: (Int) -> Unit = {},
     scrollState: ScrollState = rememberScrollState(),
     scrollEnabled: Boolean = true,
 ) {
@@ -776,31 +779,45 @@ internal fun EditNoteScrollableContent(
             editorBottomPaddingWithFloor(padding) +
                 if ((isEditMode && !readOnly) || searchHighlight != null) imeBottomPadding else 0.dp,
         heroContent = {
-            PictureHeroSection(
-                vm = vm,
-                viewerOpen = pictureViewerOpen,
-                onViewPictureFull = onViewPictureFull,
-            )
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { measuredSize -> onHeroHeightChanged(measuredSize.height) },
+            ) {
+                PictureHeroSection(
+                    vm = vm,
+                    viewerOpen = pictureViewerOpen,
+                    onViewPictureFull = onViewPictureFull,
+                )
+            }
         },
         bodyContent = {
-            EditNoteMarkdownEditorSection(
-                markdownEditorState = markdownEditorState,
-                bodyPlaceholder = bodyPlaceholder,
-                isEditMode = isEditMode && !readOnly,
-                readOnly = readOnly,
-                existing = existing,
-                autoFocusBodyOnEdit = autoFocusBodyOnEdit,
-                scrollState = scrollState,
-                displayMode = markdownDisplayMode,
-                searchHighlight = searchHighlight,
-                assignedTags = assignedTags,
-                knownTags = knownTags,
-                onMarkdownChanged = vm::setBody,
-                onAddTag = vm::addTag,
-                onBodyFocusChanged = onBodyFocusChanged,
-                onEnterEditModeAtOffset = onEnterEditModeAtOffset,
-                onEnterEditModeSelectingRange = onEnterEditModeSelectingRange,
-            )
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .onSizeChanged { measuredSize -> onBodyHeightChanged(measuredSize.height) },
+            ) {
+                EditNoteMarkdownEditorSection(
+                    markdownEditorState = markdownEditorState,
+                    bodyPlaceholder = bodyPlaceholder,
+                    isEditMode = isEditMode && !readOnly,
+                    readOnly = readOnly,
+                    existing = existing,
+                    autoFocusBodyOnEdit = autoFocusBodyOnEdit,
+                    scrollState = scrollState,
+                    displayMode = markdownDisplayMode,
+                    searchHighlight = searchHighlight,
+                    assignedTags = assignedTags,
+                    knownTags = knownTags,
+                    onMarkdownChanged = vm::setBody,
+                    onAddTag = vm::addTag,
+                    onBodyFocusChanged = onBodyFocusChanged,
+                    onEnterEditModeAtOffset = onEnterEditModeAtOffset,
+                    onEnterEditModeSelectingRange = onEnterEditModeSelectingRange,
+                )
+            }
         },
         optionsContent = {
             Spacer(Modifier.height(24.dp))

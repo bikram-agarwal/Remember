@@ -11,6 +11,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,7 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -73,15 +74,27 @@ private val LiquidNavBarHeight = 64.dp
 private val LiquidNavTrackPadding = 6.dp
 private val LiquidNavTabSlotWidth = 78.dp
 private val LiquidNavThumbHeight = LiquidNavBarHeight - LiquidNavTrackPadding * 2
+private val LiquidNavRailWidth = 72.dp
+private val LiquidNavRailTrackPadding = 5.dp
+private val LiquidNavRailThumbWidth = LiquidNavRailWidth - LiquidNavRailTrackPadding * 2
+private val LiquidNavRailThumbHeight = 62.dp
+private val LiquidNavRailMinThumbHeight = 48.dp
+private val LiquidNavRailMaxSlotGap = 12.dp
 private const val LIQUID_NAV_OVERSCROLL_FRACTION = 0.12f
+
+internal enum class LiquidGlassNavOrientation {
+    Horizontal,
+    Vertical,
+}
 
 /**
  * Liquid Glass floating navigation pill with a sliding active highlight indicator that responds
  * both to taps (gliding smoothly to the tapped tab with M3 Expressive spring motion) and to
- * horizontal drag gestures (scrubbing continuously across tabs like a slider, inflating into a
- * live refractive glass lens while dragged).
+ * drag gestures along its main axis (scrubbing continuously across tabs like a slider, inflating
+ * into a live refractive glass lens while dragged).
  *
- * Kept in parity with FilePipe's `FilePipeLiquidGlassNavPill` (see `localdocs/CROSS_APP_PARITY.md`).
+ * Supports both [LiquidGlassNavOrientation.Horizontal] (single-pane floating bottom pill) and
+ * [LiquidGlassNavOrientation.Vertical] (two-pane/landscape floating side rail pill).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -89,15 +102,86 @@ internal fun RememberLiquidGlassNavPill(
     currentTab: MainTab,
     onTabClick: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
+    orientation: LiquidGlassNavOrientation = LiquidGlassNavOrientation.Horizontal,
+) {
+    val tabCount = MainTab.entries.size
+    if (orientation == LiquidGlassNavOrientation.Horizontal) {
+        RememberLiquidGlassNavPillBody(
+            currentTab = currentTab,
+            onTabClick = onTabClick,
+            isVertical = false,
+            trackPadding = LiquidNavTrackPadding,
+            thumbWidth = LiquidNavTabSlotWidth,
+            thumbHeight = LiquidNavThumbHeight,
+            slotGap = 0.dp,
+            modifier = modifier.height(LiquidNavBarHeight),
+        )
+        return
+    }
+
+    BoxWithConstraints(
+        modifier = modifier,
+        contentAlignment = Alignment.Center,
+    ) {
+        var resolvedThumbHeight = LiquidNavRailThumbHeight
+        var resolvedSlotGap = if (tabCount > 1) LiquidNavRailMaxSlotGap else 0.dp
+        if (maxHeight != Dp.Infinity) {
+            val availableTrackHeight = (maxHeight - LiquidNavRailTrackPadding * 2).coerceAtLeast(0.dp)
+            if (tabCount > 1) {
+                val maxFittingGap =
+                    (availableTrackHeight - LiquidNavRailThumbHeight * tabCount) / (tabCount - 1)
+                if (maxFittingGap >= 0.dp) {
+                    resolvedSlotGap = maxFittingGap.coerceIn(0.dp, LiquidNavRailMaxSlotGap)
+                } else {
+                    resolvedSlotGap = 0.dp
+                    resolvedThumbHeight =
+                        (availableTrackHeight / tabCount).coerceIn(
+                            LiquidNavRailMinThumbHeight,
+                            LiquidNavRailThumbHeight,
+                        )
+                }
+            } else if (availableTrackHeight < LiquidNavRailThumbHeight) {
+                resolvedThumbHeight =
+                    availableTrackHeight.coerceIn(
+                        LiquidNavRailMinThumbHeight,
+                        LiquidNavRailThumbHeight,
+                    )
+            }
+        }
+        RememberLiquidGlassNavPillBody(
+            currentTab = currentTab,
+            onTabClick = onTabClick,
+            isVertical = true,
+            trackPadding = LiquidNavRailTrackPadding,
+            thumbWidth = LiquidNavRailThumbWidth,
+            thumbHeight = resolvedThumbHeight,
+            slotGap = resolvedSlotGap,
+            modifier = Modifier.width(LiquidNavRailWidth),
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun RememberLiquidGlassNavPillBody(
+    currentTab: MainTab,
+    onTabClick: (MainTab) -> Unit,
+    isVertical: Boolean,
+    trackPadding: Dp,
+    thumbWidth: Dp,
+    thumbHeight: Dp,
+    slotGap: Dp,
+    modifier: Modifier = Modifier,
 ) {
     val tabs = MainTab.entries
     val tabCount = tabs.size
     val maxIndex = (tabCount - 1).coerceAtLeast(0).toFloat()
     val coroutineScope = rememberCoroutineScope()
     val view = LocalView.current
+    val density = LocalDensity.current
     val hapticEnabled = LocalHapticEnabled.current
     val isDark = LocalIsDark.current
-    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val reverseLayout = !isVertical && LocalLayoutDirection.current == LayoutDirection.Rtl
 
     val slideSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
     val pressScaleSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastSpatialSpec<Float>())
@@ -106,12 +190,19 @@ internal fun RememberLiquidGlassNavPill(
     val indicatorFraction = remember { Animatable(currentTab.ordinal.toFloat()) }
     var isDragging by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
-    var trackWidthPx by remember { mutableFloatStateOf(0f) }
+
+    val thumbMainPx = with(density) { (if (isVertical) thumbHeight else thumbWidth).toPx() }
+    val slotGapPx = with(density) { slotGap.toPx() }
+    val slotStridePx = (thumbMainPx + slotGapPx).coerceAtLeast(1f)
+    val trackMainPx = thumbMainPx * tabCount + slotGapPx * (tabCount - 1).coerceAtLeast(0)
 
     val latestCurrentTab by rememberUpdatedState(currentTab)
     val latestOnTabClick by rememberUpdatedState(onTabClick)
     val latestHapticEnabled by rememberUpdatedState(hapticEnabled)
     val latestSlideSpec by rememberUpdatedState(slideSpec)
+    val latestThumbMainPx by rememberUpdatedState(thumbMainPx)
+    val latestSlotStridePx by rememberUpdatedState(slotStridePx)
+    val latestTrackMainPx by rememberUpdatedState(trackMainPx)
 
     LaunchedEffect(currentTab, isDragging) {
         if (!isDragging) {
@@ -129,11 +220,22 @@ internal fun RememberLiquidGlassNavPill(
     )
 
     val highlightedIndex = indicatorFraction.value.roundToInt().coerceIn(0, tabCount - 1)
-    val trackWidth = LiquidNavTabSlotWidth * tabCount
+    val trackWidth =
+        if (isVertical) {
+            thumbWidth
+        } else {
+            thumbWidth * tabCount + slotGap * (tabCount - 1).coerceAtLeast(0)
+        }
+    val trackHeight =
+        if (isVertical) {
+            thumbHeight * tabCount + slotGap * (tabCount - 1).coerceAtLeast(0)
+        } else {
+            thumbHeight
+        }
 
     LiquidGlassBackdropHost(
         shape = FloatingToolbarDefaults.ContainerShape,
-        modifier = modifier.height(LiquidNavBarHeight),
+        modifier = modifier,
         tintColor = defaultLiquidGlassTint(),
         blurRadius = 6.dp,
         refractionHeight = 14.dp,
@@ -142,33 +244,32 @@ internal fun RememberLiquidGlassNavPill(
         Box(
             modifier =
                 Modifier
-                    .padding(LiquidNavTrackPadding)
+                    .padding(trackPadding)
                     .width(trackWidth)
-                    .height(LiquidNavThumbHeight)
-                    .onSizeChanged { measuredSize ->
-                        trackWidthPx = measuredSize.width.toFloat()
-                    }.pointerInput(tabCount, isRtl) {
+                    .height(trackHeight)
+                    .pointerInput(tabCount, reverseLayout, isVertical) {
                         val touchSlop = viewConfiguration.touchSlop
                         awaitEachGesture {
                             val downChange = awaitFirstDown(requireUnconsumed = false)
-                            val measuredWidth = trackWidthPx
-                            if (measuredWidth <= 0f) return@awaitEachGesture
-                            val slotWidthPx = measuredWidth / tabCount
+                            val measuredTrackMain = latestTrackMainPx
+                            val measuredThumbMain = latestThumbMainPx
+                            val measuredSlotStride = latestSlotStridePx
+                            if (measuredTrackMain <= 0f || measuredSlotStride <= 0f) return@awaitEachGesture
 
-                            fun positionToFraction(pointerX: Float): Float {
-                                val directionalX = if (isRtl) measuredWidth - pointerX else pointerX
-                                return (directionalX - slotWidthPx * 0.5f) / slotWidthPx
+                            fun positionToFraction(pointerMain: Float): Float {
+                                val directionalMain =
+                                    if (reverseLayout) measuredTrackMain - pointerMain else pointerMain
+                                return (directionalMain - measuredThumbMain * 0.5f) / measuredSlotStride
                             }
 
-                            fun positionToTabIndex(pointerX: Float): Int {
-                                val directionalX = if (isRtl) measuredWidth - pointerX else pointerX
-                                return (directionalX / slotWidthPx).toInt().coerceIn(0, tabCount - 1)
-                            }
+                            fun positionToTabIndex(pointerMain: Float): Int =
+                                positionToFraction(pointerMain).roundToInt().coerceIn(0, tabCount - 1)
 
-                            val downTabIndex = positionToTabIndex(downChange.position.x)
+                            val downMain = if (isVertical) downChange.position.y else downChange.position.x
+                            val downTabIndex = positionToTabIndex(downMain)
                             isPressed = true
                             var hasDragged = false
-                            var accumulatedDragX = 0f
+                            var accumulatedDragMain = 0f
                             var lastTickedTabIndex = latestCurrentTab.ordinal
                             val pointerId = downChange.id
 
@@ -180,15 +281,18 @@ internal fun RememberLiquidGlassNavPill(
                                 if (!activeChange.pressed) {
                                     break
                                 }
-                                val deltaX = activeChange.positionChange().x
-                                accumulatedDragX += abs(deltaX)
-                                if (!hasDragged && accumulatedDragX > touchSlop) {
+                                val changeDelta = activeChange.positionChange()
+                                val deltaMain = if (isVertical) changeDelta.y else changeDelta.x
+                                accumulatedDragMain += abs(deltaMain)
+                                if (!hasDragged && accumulatedDragMain > touchSlop) {
                                     hasDragged = true
                                     isDragging = true
                                 }
                                 if (hasDragged) {
                                     activeChange.consume()
-                                    val rawFraction = positionToFraction(activeChange.position.x)
+                                    val pointerMain =
+                                        if (isVertical) activeChange.position.y else activeChange.position.x
+                                    val rawFraction = positionToFraction(pointerMain)
                                     val clampedFraction =
                                         rawFraction.coerceIn(
                                             -LIQUID_NAV_OVERSCROLL_FRACTION,
@@ -232,9 +336,8 @@ internal fun RememberLiquidGlassNavPill(
                         }
                     },
         ) {
-            val slotWidthPx = if (trackWidthPx > 0f) trackWidthPx / tabCount else 0f
-            val visualFraction = if (isRtl) maxIndex - indicatorFraction.value else indicatorFraction.value
-            val indicatorOffsetPx = (visualFraction * slotWidthPx).roundToInt()
+            val visualFraction = if (reverseLayout) maxIndex - indicatorFraction.value else indicatorFraction.value
+            val indicatorOffsetPx = (visualFraction * slotStridePx).roundToInt()
 
             val activeTintBase = MaterialTheme.colorScheme.primaryContainer
             val isSliding = abs(indicatorFraction.value - currentTab.ordinal) > 0.02f
@@ -261,9 +364,14 @@ internal fun RememberLiquidGlassNavPill(
             Box(
                 modifier =
                     Modifier
-                        .offset { IntOffset(x = indicatorOffsetPx, y = 0) }
-                        .width(LiquidNavTabSlotWidth)
-                        .height(LiquidNavThumbHeight)
+                        .offset {
+                            if (isVertical) {
+                                IntOffset(x = 0, y = indicatorOffsetPx)
+                            } else {
+                                IntOffset(x = indicatorOffsetPx, y = 0)
+                            }
+                        }.width(thumbWidth)
+                        .height(thumbHeight)
                         .graphicsLayer {
                             scaleX = thumbScale
                             scaleY = thumbScale
@@ -292,68 +400,109 @@ internal fun RememberLiquidGlassNavPill(
                                 enabled = isGlassLensActive,
                                 repositionTrigger = {
                                     // Subscribe draw phase to every frame of drag/slide movement so the
-                                    // glass re-samples live backdrop pixels at the pill's current x.
+                                    // glass re-samples live backdrop pixels at the pill's current offset.
                                     indicatorFraction.value
                                 },
                             ),
                 )
             }
 
-            Row(
-                modifier = Modifier.fillMaxSize(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                tabs.forEachIndexed { index, tabItem ->
-                    val isHighlighted = highlightedIndex == index
-                    val labelString = stringResource(tabItem.labelRes)
-                    val targetContentColor =
-                        if (isHighlighted) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.80f else 0.74f)
-                        }
-                    val contentColor by animateColorAsState(
-                        targetValue = targetContentColor,
-                        animationSpec = colorSpec,
-                        label = "liquid_nav_tab_color_$index",
-                    )
-                    Column(
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .semantics {
-                                    contentDescription = labelString
-                                    role = Role.Tab
-                                    selected = currentTab == tabItem
-                                    onClick(label = labelString) {
-                                        onTabClick(tabItem)
-                                        true
-                                    }
-                                },
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        RememberMaterialRoundedSymbol(
-                            name = tabItem.symbolName,
-                            size = 22.dp,
-                            tint = contentColor,
-                            weight = FontWeight.Medium,
-                            filled = isHighlighted,
+            if (isVertical) {
+                Column(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(slotGap),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    tabs.forEachIndexed { index, tabItem ->
+                        RememberLiquidGlassNavTabCell(
+                            tabItem = tabItem,
+                            isSelected = currentTab == tabItem,
+                            isHighlighted = highlightedIndex == index,
+                            colorSpec = colorSpec,
+                            isDark = isDark,
+                            labelHorizontalPadding = 2.dp,
+                            onTabClick = onTabClick,
+                            modifier = Modifier.width(thumbWidth).height(thumbHeight),
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = labelString,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
-                            color = contentColor,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
+                    }
+                }
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    tabs.forEachIndexed { index, tabItem ->
+                        RememberLiquidGlassNavTabCell(
+                            tabItem = tabItem,
+                            isSelected = currentTab == tabItem,
+                            isHighlighted = highlightedIndex == index,
+                            colorSpec = colorSpec,
+                            isDark = isDark,
+                            labelHorizontalPadding = 4.dp,
+                            onTabClick = onTabClick,
+                            modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun RememberLiquidGlassNavTabCell(
+    tabItem: MainTab,
+    isSelected: Boolean,
+    isHighlighted: Boolean,
+    colorSpec: androidx.compose.animation.core.FiniteAnimationSpec<Color>,
+    isDark: Boolean,
+    labelHorizontalPadding: Dp,
+    onTabClick: (MainTab) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val labelString = stringResource(tabItem.labelRes)
+    val targetContentColor =
+        if (isHighlighted) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDark) 0.80f else 0.74f)
+        }
+    val contentColor by animateColorAsState(
+        targetValue = targetContentColor,
+        animationSpec = colorSpec,
+        label = "liquid_nav_tab_color_${tabItem.name}",
+    )
+    Column(
+        modifier =
+            modifier.semantics {
+                contentDescription = labelString
+                role = Role.Tab
+                selected = isSelected
+                onClick(label = labelString) {
+                    onTabClick(tabItem)
+                    true
+                }
+            },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        RememberMaterialRoundedSymbol(
+            name = tabItem.symbolName,
+            size = 22.dp,
+            tint = contentColor,
+            weight = FontWeight.Medium,
+            filled = isHighlighted,
+        )
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = labelString,
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = labelHorizontalPadding),
+        )
     }
 }

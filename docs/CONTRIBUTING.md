@@ -2,7 +2,7 @@
 
 Thanks for your interest in **Remember**. Before opening an issue or pull request, please read the guidelines and governance expectations below so we're on the same page from the start.
 
-For user documentation and flavor details, see [Help & FAQ](HELP.md), [Backup & Restore](Backup_and_Restore.md), and [Flavor Differences](FLAVOR_DIFFERENCES.md).
+For user documentation and flavor details, see [Help & FAQ](/docs/HELP.md), [Backup & Restore](/docs/Backup_and_Restore.md), and [Flavor Differences](/docs/FLAVOR_DIFFERENCES.md).
 
 ---
 
@@ -10,7 +10,7 @@ For user documentation and flavor details, see [Help & FAQ](HELP.md), [Backup & 
 
 ### Reporting bugs
 1. Search existing issues first to make sure the problem hasn't already been reported.
-2. Confirm you are on the latest Remember release and check [Help & FAQ](HELP.md) for expected behavior.
+2. Confirm you are on the latest Remember release and check [Help & FAQ](/docs/HELP.md) for expected behavior.
 3. Open a new issue using the **Bug Report** template and fill in every required field (including device, OS, display/font size, and app version).
 4. **Attach Remember logs:** Open Remember → **Settings** → scroll to the bottom → tap the 🐞 bug icon at the top-right of the **About** section → save the file, then attach it to the issue. Bug reports without logs will be closed without further notice.
 
@@ -29,7 +29,7 @@ Remember keeps `main` plus **at most one active feature branch** at a time:
 
 General PR guidelines:
 - Fork the repository and create a focused branch for each change (avoid bundling unrelated changes into one PR).
-- Fill out the [PR template](../.github/pull_request_template.md) clearly explaining **what changed**, **why**, and **how you tested it** (including any affected flavors, layouts, or themes).
+- Fill out the [PR template](/.github/pull_request_template.md) clearly explaining **what changed**, **why**, and **how you tested it** (including any affected flavors, layouts, or themes).
 - Include screenshots or screen recordings for UI changes when helpful.
 
 ---
@@ -38,22 +38,22 @@ General PR guidelines:
 
 ### Prerequisites
 - **Java:** JDK 21 (configured via Gradle JVM toolchain)
-- **Kotlin:** 2.5.0 (managed by [`gradle/libs.versions.toml`](../gradle/libs.versions.toml))
+- **Kotlin:** 2.5.0 (managed by [`gradle/libs.versions.toml`](/gradle/libs.versions.toml))
 - **Android SDK:** `compileSdk` 37 (minor 2), `minSdk` 31, `targetSdk` 37
 - **Android Studio** (or the bundled Gradle wrapper `./gradlew` / `.\gradlew.bat`)
 
 ### Product flavors
 
-Remember ships four distribution flavors (`github`, `fdroid`, `offline`, and `playstore`) — see [Flavor Differences](FLAVOR_DIFFERENCES.md) for what each enables.
+Remember ships four distribution flavors (`github`, `fdroid`, `offline`, and `playstore`) — see [Flavor Differences](/docs/FLAVOR_DIFFERENCES.md) for what each enables.
 
 ---
 
 ## Code conventions
 
 - **Follow Material 3 Expressive (M3E):** All UI elements and transitions must follow Material 3 Expressive guidelines, using Remember's shared components (`Remember*`) and M3E motion specs (`MaterialTheme.motionScheme` + `reducedMotionAwareSpec`) rather than custom hand-rolled animations.
-- **No hardcoded UI strings:** Put all user-facing text in [`app/src/main/res/values/strings.xml`](../app/src/main/res/values/strings.xml) and reference it via `stringResource()` / `getString()`.
+- **No hardcoded UI strings:** Put all user-facing text in [`app/src/main/res/values/strings.xml`](/app/src/main/res/values/strings.xml) and reference it via `stringResource()` / `getString()`.
 - **Format & lint cleanly:** Keep diffs focused — avoid reformatting unrelated files. Run `./gradlew :app:ktlintFormat` to match project formatting.
-- **Bundled Material Symbols subset fonts:** Remember renders icons through `RememberMaterialRoundedSymbol` backed by subsetted TTF fonts in `app/src/main/res/font/`. If you introduce a new Material Symbol ligature name, rebuild the subsets with `python font_subset/build_icon_font.py` (see [`font_subset/AGENT_ADD_ICON.md`](../font_subset/AGENT_ADD_ICON.md)).
+- **Bundled Material Symbols subset fonts:** Remember renders icons through `RememberMaterialRoundedSymbol` backed by subsetted TTF fonts in `app/src/main/res/font/`. If you introduce a new Material Symbol ligature name, rebuild the subsets with `python font_subset/build_icon_font.py` (see [`font_subset/AGENT_ADD_ICON.md`](/font_subset/AGENT_ADD_ICON.md)).
 - **Keep FOSS & offline flavors clean:** Do not introduce proprietary dependencies into `main`, `fdroid`, or `offline` source sets, and ensure changes compile across all flavors.
 - **Room database changes:** If you modify Room entities or database schemas, provide a migration and keep the exported schema JSON under `app/schemas/` up to date.
 - **Web Companion parity:** If you change note/checklist data rules or limits, keep the Web Companion backend (`webcompanion/`) and frontend (`app/src/main/assets/web/`) in sync.
@@ -80,7 +80,7 @@ Run these checks locally and make sure everything passes:
 
 *(On Windows, use `.\gradlew.bat` instead of `./gradlew`.)*
 
-- Add or update unit tests in [`app/src/test/`](../app/src/test/) for bug fixes and new behavior where practical.
+- Add or update unit tests in [`app/src/test/`](/app/src/test/) for bug fixes and new behavior where practical.
 
 ---
 
@@ -104,4 +104,4 @@ By participating in this repository, including opening issues or submitting pull
 
 ## License
 
-Remember is licensed under the [GNU General Public License v3.0](../LICENSE). By contributing, you agree that your contributions will be licensed under the same license.
+Remember is licensed under the [GNU General Public License v3.0](/LICENSE). By contributing, you agree that your contributions will be licensed under the same license.

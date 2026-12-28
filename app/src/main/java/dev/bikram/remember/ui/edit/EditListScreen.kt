@@ -691,9 +691,12 @@ fun EditListScreen(
                     )
                 },
                 floatingActionButton = {
+                    val displayedChecklistRowCount =
+                        visibleActiveEntries.size + if (showChecked) visibleCompletedEntries.size else 0
                     CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
                         EditListScrollJumpFab(
                             lazyListState = lazyListState,
+                            displayedChecklistRowCount = displayedChecklistRowCount,
                             imeVisible = imeVisible,
                             uiScope = uiScope,
                         )
@@ -1619,17 +1622,81 @@ private fun buildEditListHeroContent(
         }
     }
 
+private class ChecklistScrollJumpMetrics(
+    var averageRowHeightPx: Float,
+    var topChromeHeightPx: Int = 0,
+    var optionsHeightPx: Int = 0,
+)
+
 @Composable
 private fun EditListScrollJumpFab(
     lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    displayedChecklistRowCount: Int,
     imeVisible: Boolean,
     uiScope: CoroutineScope,
 ) {
-    val showScrollJumpControls by remember(lazyListState) {
+    val density = LocalDensity.current
+    val scrollJumpThresholdPx = with(density) { 480.dp.toPx() }
+    val defaultChecklistRowHeightPx = with(density) { 52.dp.toPx() }
+    val defaultNonHeroChromeHeightPx = with(density) { 520.dp.toPx() }
+    val metrics =
+        remember(defaultChecklistRowHeightPx) {
+            ChecklistScrollJumpMetrics(averageRowHeightPx = defaultChecklistRowHeightPx)
+        }
+
+    val showScrollJumpControls by remember(
+        lazyListState,
+        displayedChecklistRowCount,
+        scrollJumpThresholdPx,
+        metrics,
+    ) {
         derivedStateOf {
+            if (displayedChecklistRowCount <= 0 ||
+                (!lazyListState.canScrollBackward && !lazyListState.canScrollForward)
+            ) {
+                return@derivedStateOf false
+            }
             val layoutInfo = lazyListState.layoutInfo
-            layoutInfo.totalItemsCount > layoutInfo.visibleItemsInfo.size + 6 &&
-                (lazyListState.canScrollBackward || lazyListState.canScrollForward)
+            val viewportHeightPx = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(0)
+            var visibleChecklistRowCount = 0
+            var visibleChecklistHeightSum = 0
+            layoutInfo.visibleItemsInfo.forEach { visibleItem ->
+                when (val itemKey = visibleItem.key) {
+                    "top_padding" -> metrics.topChromeHeightPx = visibleItem.size
+                    "options_panel" -> metrics.optionsHeightPx = visibleItem.size
+                    is Long -> {
+                        visibleChecklistRowCount++
+                        visibleChecklistHeightSum += visibleItem.size
+                    }
+                    is String -> {
+                        if (itemKey.startsWith("ghost-")) {
+                            visibleChecklistRowCount++
+                            visibleChecklistHeightSum += visibleItem.size
+                        }
+                    }
+                }
+            }
+            val averageRowHeightPx =
+                if (visibleChecklistRowCount > 0) {
+                    (visibleChecklistHeightSum.toFloat() / visibleChecklistRowCount).also { measuredAverage ->
+                        metrics.averageRowHeightPx = measuredAverage
+                    }
+                } else {
+                    metrics.averageRowHeightPx
+                }
+            val estimatedChecklistHeightPx = displayedChecklistRowCount * averageRowHeightPx
+            val nonHeroChromeHeightPx =
+                if (metrics.topChromeHeightPx > 0 && metrics.optionsHeightPx > 0) {
+                    (metrics.topChromeHeightPx + metrics.optionsHeightPx).toFloat()
+                } else {
+                    defaultNonHeroChromeHeightPx
+                }
+            // Exclude the cover image height so a small checklist with a tall hero image
+            // never triggers jump-to-top/bottom controls.
+            val estimatedNonHeroOverflowPx =
+                (nonHeroChromeHeightPx + estimatedChecklistHeightPx - viewportHeightPx).coerceAtLeast(0f)
+            estimatedChecklistHeightPx >= scrollJumpThresholdPx &&
+                estimatedNonHeroOverflowPx >= scrollJumpThresholdPx
         }
     }
     val canScrollToTop by remember(lazyListState) {

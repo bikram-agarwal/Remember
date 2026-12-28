@@ -607,9 +607,15 @@ fun EditNoteScreen(
 
     val scrollJumpThresholdPx = with(density) { 480.dp.toPx() }
     val scrollEdgeTolerancePx = with(density) { 24.dp.toPx() }
-    val showScrollJumpControls by remember(contentScrollState, scrollJumpThresholdPx) {
+    var heroHeightPx by remember { mutableIntStateOf(0) }
+    var bodyHeightPx by remember { mutableIntStateOf(0) }
+    val showScrollJumpControls by remember(contentScrollState, scrollJumpThresholdPx, pictureUri) {
         derivedStateOf {
-            contentScrollState.maxValue != Int.MAX_VALUE && contentScrollState.maxValue >= scrollJumpThresholdPx
+            val effectiveHeroHeight = if (pictureUri != null) heroHeightPx else 0
+            val nonHeroScrollRange = (contentScrollState.maxValue - effectiveHeroHeight).coerceAtLeast(0)
+            contentScrollState.maxValue != Int.MAX_VALUE &&
+                nonHeroScrollRange >= scrollJumpThresholdPx &&
+                bodyHeightPx >= scrollJumpThresholdPx
         }
     }
     val canScrollToTop by remember(contentScrollState, scrollEdgeTolerancePx) {
@@ -898,6 +904,8 @@ fun EditNoteScreen(
                         bodyFocused = focused
                         if (focused) titleFocused = false
                     },
+                    onHeroHeightChanged = { measuredHeight -> heroHeightPx = measuredHeight },
+                    onBodyHeightChanged = { measuredHeight -> bodyHeightPx = measuredHeight },
                     scrollState = contentScrollState,
                     scrollEnabled = !markdownSelectionActive,
                 )
