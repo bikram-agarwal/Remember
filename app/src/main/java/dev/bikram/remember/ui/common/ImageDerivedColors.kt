@@ -53,12 +53,13 @@ fun rememberImageDerivedColors(
     imageUri: String?,
     cacheRevision: Long = 0L,
 ): ImageDerivedColors? {
+    if (imageUri == null) return null
     val context = LocalContext.current
-    val extractedSeeds by produceState<ImageSeedColors?>(initialValue = null, imageUri, cacheRevision, context) {
-        value =
-            imageUri?.let { uri ->
-                ImageColorCache.colorsFor(context.applicationContext, uri, cacheRevision)
-            }
+    val cachedSeeds = remember(imageUri, cacheRevision) { ImageColorCache.peek(imageUri, cacheRevision) }
+    val extractedSeeds by produceState(initialValue = cachedSeeds, imageUri, cacheRevision, context) {
+        if (value == null) {
+            value = ImageColorCache.colorsFor(context.applicationContext, imageUri, cacheRevision)
+        }
     }
     return remember(extractedSeeds) {
         extractedSeeds?.toImageDerivedColors()
@@ -184,6 +185,11 @@ private data class ImageSeedColors(
 
 private object ImageColorCache {
     private val cache = LruCache<String, ImageSeedColors>(64)
+
+    fun peek(
+        imageUri: String,
+        cacheRevision: Long,
+    ): ImageSeedColors? = cache.get("$imageUri#$cacheRevision")
 
     suspend fun colorsFor(
         context: Context,

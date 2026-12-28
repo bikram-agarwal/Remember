@@ -681,40 +681,45 @@ fun HomeScreen(
         onDispose { latestOnSelectionChromeStateChange(null) }
     }
 
+    val currentRevealedNoteCardBounds by rememberUpdatedState(revealedNoteCardBounds)
+    val currentHomeScreenBounds by rememberUpdatedState(homeScreenBounds)
+
     Scaffold(
         modifier =
             Modifier
                 .onGloballyPositioned { coordinates ->
                     homeScreenBounds = coordinates.boundsInRoot()
-                }.pointerInput(revealedNoteCardId, revealedNoteCardBounds) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val downChange =
-                                event.changes.firstOrNull { change ->
-                                    change.changedToDownIgnoreConsumed()
-                                } ?: continue
-                            val activeCardBounds = revealedNoteCardBounds
-                            val screenBounds = homeScreenBounds
-                            val tapPositionInRoot =
-                                if (screenBounds != null) {
-                                    Offset(
-                                        x = screenBounds.left + downChange.position.x,
-                                        y = screenBounds.top + downChange.position.y,
-                                    )
-                                } else {
-                                    downChange.position
+                }.then(
+                    if (revealedNoteCardId != null) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val downChange =
+                                        event.changes.firstOrNull { change ->
+                                            change.changedToDownIgnoreConsumed()
+                                        } ?: continue
+                                    val activeCardBounds = currentRevealedNoteCardBounds
+                                    val screenBounds = currentHomeScreenBounds
+                                    val tapPositionInRoot =
+                                        if (screenBounds != null) {
+                                            Offset(
+                                                x = screenBounds.left + downChange.position.x,
+                                                y = screenBounds.top + downChange.position.y,
+                                            )
+                                        } else {
+                                            downChange.position
+                                        }
+                                    if (activeCardBounds != null && !activeCardBounds.contains(tapPositionInRoot)) {
+                                        revealedNoteCardId = null
+                                    }
                                 }
-                            if (
-                                revealedNoteCardId != null &&
-                                activeCardBounds != null &&
-                                !activeCardBounds.contains(tapPositionInRoot)
-                            ) {
-                                revealedNoteCardId = null
                             }
                         }
-                    }
-                },
+                    } else {
+                        Modifier
+                    },
+                ),
         containerColor = Color.Transparent,
     ) { _ ->
         // Pane mode (showSelectionActionBar = false) has no floating pill over this list,
@@ -833,9 +838,16 @@ fun HomeScreen(
         val homeListReveal =
             HomeListRevealState(
                 revealedNoteCardId = revealedNoteCardId,
-                onRevealStarted = { id, bounds ->
+                onRevealStarted = { id ->
+                    if (revealedNoteCardId != id) {
+                        revealedNoteCardBounds = null
+                    }
                     revealedNoteCardId = id
-                    revealedNoteCardBounds = bounds
+                },
+                onRevealBoundsChanged = { id, bounds ->
+                    if (revealedNoteCardId == id) {
+                        revealedNoteCardBounds = bounds
+                    }
                 },
                 onRevealClosed = { revealedNoteCardId = null },
             )
@@ -1085,7 +1097,8 @@ private class HomeListSectionState(
 
 private class HomeListRevealState(
     val revealedNoteCardId: Long?,
-    val onRevealStarted: (Long?, Rect?) -> Unit,
+    val onRevealStarted: (Long?) -> Unit,
+    val onRevealBoundsChanged: (Long, Rect) -> Unit,
     val onRevealClosed: () -> Unit,
 )
 
@@ -1143,7 +1156,7 @@ private fun HomeNoteRowItem(
     val noteId = item.card.id
     val isSelected = noteId in display.state.selectedIds
     val isActiveInDetailPane = !display.state.inSelectionMode && display.activeNoteId == noteId
-    var cardBounds by remember { mutableStateOf<Rect?>(null) }
+    val isRevealedCard = reveal.revealedNoteCardId == noteId
     SwipeableRememberNoteCard(
         note = item.note,
         model = item.card,
@@ -1157,17 +1170,18 @@ private fun HomeNoteRowItem(
         },
         onSwipeAction = actions.onSwipeAction,
         modifier =
-            modifier.onGloballyPositioned { coordinates ->
-                cardBounds = coordinates.boundsInRoot()
-                if (reveal.revealedNoteCardId == noteId) {
-                    reveal.onRevealStarted(noteId, cardBounds)
+            if (isRevealedCard) {
+                modifier.onGloballyPositioned { coordinates ->
+                    reveal.onRevealBoundsChanged(noteId, coordinates.boundsInRoot())
                 }
+            } else {
+                modifier
             },
         selected = isSelected,
         activeInDetailPane = isActiveInDetailPane,
         onLongClick = { actions.onToggleSelection(noteId) },
         activeRevealKey = reveal.revealedNoteCardId,
-        onRevealStarted = { revealedNoteId -> reveal.onRevealStarted(revealedNoteId, cardBounds) },
+        onRevealStarted = { revealedNoteId -> reveal.onRevealStarted(revealedNoteId) },
         onRevealClosed = { revealedNoteId ->
             if (reveal.revealedNoteCardId == revealedNoteId) {
                 reveal.onRevealClosed()

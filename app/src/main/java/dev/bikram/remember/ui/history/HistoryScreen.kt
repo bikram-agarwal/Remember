@@ -638,41 +638,46 @@ fun HistoryRoute(
         onDispose { latestOnSelectionChromeStateChange(null) }
     }
 
+    val currentRevealedNoteCardBounds by rememberUpdatedState(revealedNoteCardBounds)
+    val currentHistoryScreenBounds by rememberUpdatedState(historyScreenBounds)
+
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
                 .onGloballyPositioned { coordinates ->
                     historyScreenBounds = coordinates.boundsInRoot()
-                }.pointerInput(revealedNoteCardId, revealedNoteCardBounds) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Initial)
-                            val downChange =
-                                event.changes.firstOrNull { change ->
-                                    change.changedToDownIgnoreConsumed()
-                                } ?: continue
-                            val activeCardBounds = revealedNoteCardBounds
-                            val screenBounds = historyScreenBounds
-                            val tapPositionInRoot =
-                                if (screenBounds != null) {
-                                    Offset(
-                                        x = screenBounds.left + downChange.position.x,
-                                        y = screenBounds.top + downChange.position.y,
-                                    )
-                                } else {
-                                    downChange.position
+                }.then(
+                    if (revealedNoteCardId != null) {
+                        Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    val downChange =
+                                        event.changes.firstOrNull { change ->
+                                            change.changedToDownIgnoreConsumed()
+                                        } ?: continue
+                                    val activeCardBounds = currentRevealedNoteCardBounds
+                                    val screenBounds = currentHistoryScreenBounds
+                                    val tapPositionInRoot =
+                                        if (screenBounds != null) {
+                                            Offset(
+                                                x = screenBounds.left + downChange.position.x,
+                                                y = screenBounds.top + downChange.position.y,
+                                            )
+                                        } else {
+                                            downChange.position
+                                        }
+                                    if (activeCardBounds != null && !activeCardBounds.contains(tapPositionInRoot)) {
+                                        revealedNoteCardId = null
+                                    }
                                 }
-                            if (
-                                revealedNoteCardId != null &&
-                                activeCardBounds != null &&
-                                !activeCardBounds.contains(tapPositionInRoot)
-                            ) {
-                                revealedNoteCardId = null
                             }
                         }
-                    }
-                },
+                    } else {
+                        Modifier
+                    },
+                ),
     ) {
         // Blur only on the scroll layer (Home pattern). Top bar sits above so scrim/blur do not
         // paint over the toggles; list contentPadding lets rows scroll under the transparent bar.
@@ -791,7 +796,6 @@ fun HistoryRoute(
                                         val noteId = row.card.id
                                         val isSelected = noteId in selectedIds
                                         val isActiveInDetailPane = !inSelectionMode && activeNoteId == noteId
-                                        var cardBounds by remember { mutableStateOf<Rect?>(null) }
                                         HistorySwipeCard(
                                             model = row.card,
                                             section = targetSection,
@@ -817,17 +821,22 @@ fun HistoryRoute(
                                             swipeEnabled = !inSelectionMode,
                                             reminderNotificationsAllowed = notificationsAllowed,
                                             modifier =
-                                                Modifier.onGloballyPositioned { coordinates ->
-                                                    cardBounds = coordinates.boundsInRoot()
-                                                    if (revealedNoteCardId == noteId) {
-                                                        revealedNoteCardBounds = cardBounds
+                                                if (revealedNoteCardId == noteId) {
+                                                    Modifier.onGloballyPositioned { coordinates ->
+                                                        if (revealedNoteCardId == noteId) {
+                                                            revealedNoteCardBounds = coordinates.boundsInRoot()
+                                                        }
                                                     }
+                                                } else {
+                                                    Modifier
                                                 },
                                             revealKey = noteId,
                                             activeRevealKey = revealedNoteCardId,
                                             onRevealStarted = {
+                                                if (revealedNoteCardId != noteId) {
+                                                    revealedNoteCardBounds = null
+                                                }
                                                 revealedNoteCardId = noteId
-                                                revealedNoteCardBounds = cardBounds
                                             },
                                             onRevealClosed = {
                                                 if (revealedNoteCardId == noteId) {
@@ -876,7 +885,6 @@ fun HistoryRoute(
                                     val noteId = row.card.id
                                     val isSelected = noteId in selectedIds
                                     val isActiveInDetailPane = !inSelectionMode && activeNoteId == noteId
-                                    var cardBounds by remember { mutableStateOf<Rect?>(null) }
                                     HistorySwipeCard(
                                         model = row.card,
                                         section = targetSection,
@@ -902,17 +910,22 @@ fun HistoryRoute(
                                         swipeEnabled = !inSelectionMode,
                                         reminderNotificationsAllowed = notificationsAllowed,
                                         modifier =
-                                            Modifier.onGloballyPositioned { coordinates ->
-                                                cardBounds = coordinates.boundsInRoot()
-                                                if (revealedNoteCardId == noteId) {
-                                                    revealedNoteCardBounds = cardBounds
+                                            if (revealedNoteCardId == noteId) {
+                                                Modifier.onGloballyPositioned { coordinates ->
+                                                    if (revealedNoteCardId == noteId) {
+                                                        revealedNoteCardBounds = coordinates.boundsInRoot()
+                                                    }
                                                 }
+                                            } else {
+                                                Modifier
                                             },
                                         revealKey = noteId,
                                         activeRevealKey = revealedNoteCardId,
                                         onRevealStarted = {
+                                            if (revealedNoteCardId != noteId) {
+                                                revealedNoteCardBounds = null
+                                            }
                                             revealedNoteCardId = noteId
-                                            revealedNoteCardBounds = cardBounds
                                         },
                                         onRevealClosed = {
                                             if (revealedNoteCardId == noteId) {

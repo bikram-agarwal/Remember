@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -125,9 +126,36 @@ internal fun MarkdownText(
     val includeLinkAnnotations = onLinkClick == null && onLinkLongPress == null
     if (maxLines != Int.MAX_VALUE) {
         val preview =
-            remember(markdown, styler, includeLinkAnnotations, maxLines) {
-                markdownCardPreview(markdown, styler, includeLinkAnnotations, maxLines)
+            remember(
+                markdown,
+                styler.linkColor,
+                styler.codeBackground,
+                styler.quoteColor,
+                styler.dateContentColor,
+                styler.bodyFontSizeValue,
+                includeLinkAnnotations,
+                maxLines,
+            ) {
+                cachedMarkdownCardPreview(markdown, styler, includeLinkAnnotations, maxLines)
             }
+        val hasInteraction =
+            onTextTap != null ||
+                onTextLongPress != null ||
+                onLinkClick != null ||
+                onLinkLongPress != null ||
+                onDateClick != null ||
+                onDateLongPress != null
+        if (!hasInteraction && searchHighlight == null && LocalMarkdownSearchHighlight.current == null) {
+            MarkdownCardPreviewText(
+                styler = styler,
+                rendered = preview,
+                style = style,
+                maxLines = maxLines,
+                overflow = overflow,
+                modifier = modifier,
+            )
+            return
+        }
         MarkdownInlineText(
             styler = styler,
             rendered = preview,
@@ -547,6 +575,38 @@ private fun MarkdownHorizontalRule(
     }
 }
 
+/**
+ * Lightweight preview renderer for note cards: avoids allocating a [BringIntoViewRequester],
+ * registering `onTextLayout` state writes, or launching a `LaunchedEffect` per card.
+ */
+@Composable
+private fun MarkdownCardPreviewText(
+    styler: MarkdownStyler,
+    rendered: MarkdownRenderedContent,
+    style: TextStyle,
+    maxLines: Int,
+    overflow: TextOverflow,
+    modifier: Modifier = Modifier,
+) {
+    val displayContent =
+        rememberMarkdownDateDisplayContent(
+            baseText = rendered.text,
+            dates = rendered.interactions.dates,
+            styler = styler,
+            style = style,
+            onDateClick = null,
+            onDateLongPress = null,
+        )
+    Text(
+        text = displayContent.text,
+        style = style,
+        inlineContent = displayContent.inlineContent,
+        maxLines = maxLines,
+        overflow = overflow,
+        modifier = modifier,
+    )
+}
+
 @Composable
 private fun MarkdownInlineText(
     styler: MarkdownStyler,
@@ -689,20 +749,22 @@ private fun MarkdownInlineText(
     val topClearancePx = with(density) { 136.dp.toPx() }
     val imeBottomPx = if (activeRange != null) WindowInsets.ime.getBottom(density).toFloat() else 0f
     val bottomClearancePx = maxOf(with(density) { 148.dp.toPx() }, imeBottomPx + with(density) { 48.dp.toPx() })
-    LaunchedEffect(activeRange, textLayoutResult) {
-        val range = activeRange ?: return@LaunchedEffect
-        val layout = textLayoutResult ?: return@LaunchedEffect
-        val boundedStart = range.start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
-        val rect =
-            runCatching { layout.getBoundingBox(boundedStart) }.getOrNull()?.let { box ->
-                androidx.compose.ui.geometry.Rect(
-                    left = box.left,
-                    top = box.top - topClearancePx,
-                    right = box.right,
-                    bottom = box.bottom + bottomClearancePx,
-                )
-            }
-        bringIntoViewRequester.bringIntoView(rect)
+    val needsLayoutCallback = hasTapHandler || hasLongPressHandler || activeRange != null
+    if (activeRange != null) {
+        LaunchedEffect(activeRange, textLayoutResult) {
+            val layout = textLayoutResult ?: return@LaunchedEffect
+            val boundedStart = activeRange.start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+            val rect =
+                runCatching { layout.getBoundingBox(boundedStart) }.getOrNull()?.let { box ->
+                    androidx.compose.ui.geometry.Rect(
+                        left = box.left,
+                        top = box.top - topClearancePx,
+                        right = box.right,
+                        bottom = box.bottom + bottomClearancePx,
+                    )
+                }
+            bringIntoViewRequester.bringIntoView(rect)
+        }
     }
     Text(
         text = finalText,
@@ -710,10 +772,15 @@ private fun MarkdownInlineText(
         inlineContent = displayContent.inlineContent,
         maxLines = maxLines,
         overflow = overflow,
-        onTextLayout = { textLayoutResult = it },
+        onTextLayout =
+            if (needsLayoutCallback) {
+                { textLayoutResult = it }
+            } else {
+                {}
+            },
         modifier =
             modifier
-                .bringIntoViewRequester(bringIntoViewRequester)
+                .then(if (activeRange != null) Modifier.bringIntoViewRequester(bringIntoViewRequester) else Modifier)
                 .then(interactionModifier),
     )
 }
@@ -1199,10 +1266,73 @@ internal fun markdownChecklistCheckboxSize(
     return if (textSize > 0.dp) textSize * CHECKLIST_CHECKBOX_TO_TEXT_RATIO else fallbackSize
 }
 
+@Immutable
 internal data class MarkdownRenderedContent(
     val text: AnnotatedString,
     val interactions: MarkdownInlineInteractionMap,
 )
+
+private const val MARKDOWN_CARD_PREVIEW_CACHE_MAX_ENTRIES = 128
+
+private data class MarkdownCardPreviewCacheKey(
+    val markdown: String,
+    val linkColor: Long,
+    val codeBackground: Long,
+    val quoteColor: Long,
+    val dateContentColor: Long,
+    val bodyFontSizeValue: Float,
+    val includeLinkAnnotations: Boolean,
+    val maxLines: Int,
+)
+
+private object MarkdownCardPreviewCache {
+    private val cache =
+        object : LinkedHashMap<MarkdownCardPreviewCacheKey, MarkdownRenderedContent>(
+            MARKDOWN_CARD_PREVIEW_CACHE_MAX_ENTRIES,
+            0.75f,
+            true,
+        ) {
+            override fun removeEldestEntry(
+                eldest: MutableMap.MutableEntry<MarkdownCardPreviewCacheKey, MarkdownRenderedContent>?,
+            ): Boolean = size > MARKDOWN_CARD_PREVIEW_CACHE_MAX_ENTRIES
+        }
+
+    fun getOrPut(
+        key: MarkdownCardPreviewCacheKey,
+        compute: () -> MarkdownRenderedContent,
+    ): MarkdownRenderedContent {
+        synchronized(cache) {
+            cache[key]?.let { return it }
+        }
+        val computed = compute()
+        synchronized(cache) {
+            cache[key] = computed
+        }
+        return computed
+    }
+}
+
+private fun cachedMarkdownCardPreview(
+    markdown: String,
+    styler: MarkdownStyler,
+    includeLinkAnnotations: Boolean,
+    maxLines: Int,
+): MarkdownRenderedContent {
+    val key =
+        MarkdownCardPreviewCacheKey(
+            markdown = markdown,
+            linkColor = styler.linkColor.value.toLong(),
+            codeBackground = styler.codeBackground.value.toLong(),
+            quoteColor = styler.quoteColor.value.toLong(),
+            dateContentColor = styler.dateContentColor.value.toLong(),
+            bodyFontSizeValue = styler.bodyFontSizeValue,
+            includeLinkAnnotations = includeLinkAnnotations,
+            maxLines = maxLines,
+        )
+    return MarkdownCardPreviewCache.getOrPut(key) {
+        markdownCardPreview(markdown, styler, includeLinkAnnotations, maxLines)
+    }
+}
 
 /** Card layout changes only presentation; inline meaning and source positions come from syntax. */
 internal fun markdownCardPreview(

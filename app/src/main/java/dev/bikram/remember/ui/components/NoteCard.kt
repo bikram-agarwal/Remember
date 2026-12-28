@@ -25,7 +25,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -199,30 +202,44 @@ fun NoteCard(
 
     val sharedModifier = Modifier.noteMorphContainer(model.id)
 
-    // Selection and Completed progresses are both Animatables (initialized at 0 +
-    // LaunchedEffect that animates to the current target) instead of
-    // animateFloatAsState. animateFloatAsState's initial value equals its first
-    // targetValue, which would skip the bloom whenever a card mounts already-selected
-    // or already-completed -- typical when LazyColumn briefly evicts a row at the
-    // visible boundary as the bottom selection action bar slides in or the Done
-    // section header reflows the list. The pattern below tweens from 0 in those
-    // remount cases and survives same-key recomposition normally.
+    // Selection blooms from 0 when a card mounts already-selected (e.g. if LazyColumn
+    // briefly evicts a row at the visible boundary as selection chrome slides in), while
+    // skipping the LaunchedEffect altogether for unselected cards during normal scrolling.
+    // Completed cards mount directly at their settled visual state so scrolling through an
+    // expanded Done section doesn't re-animate or allocate per-frame RenderEffects, while
+    // live Mark-done / Mark-not-done toggles on a mounted card still animate smoothly.
     val animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
     val selectionAnimatable = remember { Animatable(0f) }
-    LaunchedEffect(selected) {
-        selectionAnimatable.animateTo(
-            targetValue = if (selected) 1f else 0f,
-            animationSpec = animationSpec,
-        )
+    var animateSelection by remember { mutableStateOf(selected) }
+    if (selected) {
+        animateSelection = true
+    }
+    if (animateSelection) {
+        LaunchedEffect(selected) {
+            selectionAnimatable.animateTo(
+                targetValue = if (selected) 1f else 0f,
+                animationSpec = animationSpec,
+            )
+            if (!selected) {
+                animateSelection = false
+            }
+        }
     }
     val selectionProgress = selectionAnimatable.value
 
-    val completedAnimatable = remember { Animatable(0f) }
-    LaunchedEffect(model.completed) {
-        completedAnimatable.animateTo(
-            targetValue = if (model.completed) 1f else 0f,
-            animationSpec = animationSpec,
-        )
+    val initialCompleted = remember { model.completed }
+    val completedAnimatable = remember { Animatable(if (initialCompleted) 1f else 0f) }
+    var hasCompletedTransition by remember { mutableStateOf(false) }
+    if (model.completed != initialCompleted) {
+        hasCompletedTransition = true
+    }
+    if (hasCompletedTransition) {
+        LaunchedEffect(model.completed) {
+            completedAnimatable.animateTo(
+                targetValue = if (model.completed) 1f else 0f,
+                animationSpec = animationSpec,
+            )
+        }
     }
     val completedProgress = completedAnimatable.value
     // 1.0 when active -> 0.65 when fully completed; tweens with completedProgress.
@@ -244,14 +261,10 @@ fun NoteCard(
     // swipe action backgrounds cannot bleed through completed cards while dragging.
     val completedRenderEffect =
         remember(completedSaturation) {
-            if (completedSaturation >= 0.999f) {
-                null
-            } else {
-                val matrix = ColorMatrix().apply { setToSaturation(completedSaturation) }
-                val androidFilter = ColorFilter.colorMatrix(matrix).asAndroidColorFilter()
-                android.graphics.RenderEffect
-                    .createColorFilterEffect(androidFilter)
-                    .asComposeRenderEffect()
+            when {
+                completedSaturation >= 0.999f -> null
+                completedSaturation <= 0.701f -> CompletedSteadyRenderEffect
+                else -> createSaturationRenderEffect(completedSaturation)
             }
         }
 
@@ -282,13 +295,28 @@ fun NoteCard(
         cardColors.containerColor
             .copy(alpha = completedCardAlpha)
             .compositeOver(MaterialTheme.colorScheme.background)
+    val completedLayerModifier =
+        if (completedRenderEffect != null) {
+            Modifier.graphicsLayer {
+                renderEffect = completedRenderEffect
+            }
+        } else {
+            Modifier
+        }
+    val completedContentAlphaModifier =
+        if (completedCardAlpha < 0.999f) {
+            Modifier.graphicsLayer {
+                alpha = completedCardAlpha
+            }
+        } else {
+            Modifier
+        }
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    renderEffect = completedRenderEffect
-                }.then(sharedModifier)
+                .then(completedLayerModifier)
+                .then(sharedModifier)
                 .clip(cardShape)
                 .then(activePaneBorder)
                 .then(selectionBorder)
@@ -306,9 +334,7 @@ fun NoteCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = completedCardAlpha
-                    },
+                    .then(completedContentAlphaModifier),
         ) {
             if (model.starred && !showHero) {
                 RadiantWash(color = StarAmber, modifier = Modifier.matchParentSize())
@@ -375,161 +401,162 @@ fun NoteCard(
                             },
                 )
             }
-            Row(
-                modifier =
-                    if (hasTagStrip && !showHero) {
-                        Modifier.height(intrinsicSize = androidx.compose.foundation.layout.IntrinsicSize.Min)
-                    } else {
-                        Modifier
-                    },
-            ) {
-                if (hasTagStrip && !showHero) {
-                    TagAccentCardStrip(tags = visibleTags)
-                }
-                Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        when (val headerIcon = model.icon) {
-                            is NoteIcon.Symbol ->
-                                RememberMaterialRoundedSymbol(
-                                    name = headerIcon.name,
-                                    size = 18.dp,
-                                    tint = cardContentColor,
-                                    weight = FontWeight.Medium,
-                                    filled = headerIcon.filled,
-                                    modifier = Modifier.alpha(0.75f),
-                                )
-                            is NoteIcon.Drawable ->
-                                Icon(
-                                    painterResource(headerIcon.resId),
-                                    contentDescription = null,
-                                    tint = cardContentColor,
-                                    modifier =
-                                        Modifier
-                                            .size(18.dp)
-                                            .alpha(0.75f),
-                                )
-                            is NoteIcon.Emoji ->
-                                Text(
-                                    text = headerIcon.text,
-                                    style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
-                                    modifier = Modifier.alpha(0.85f),
-                                )
-                            NoteIcon.ListPlaceholder ->
-                                RememberMaterialRoundedSymbol(
-                                    name = DEFAULT_LIST_HEADER_SYMBOL,
-                                    size = 18.dp,
-                                    tint = cardContentColor,
-                                    weight = FontWeight.Medium,
-                                    modifier = Modifier.alpha(0.65f),
-                                )
-                            NoteIcon.NotePlaceholder ->
-                                RememberMaterialRoundedSymbol(
-                                    name = DEFAULT_NOTE_HEADER_SYMBOL,
-                                    size = 18.dp,
-                                    tint = cardContentColor,
-                                    weight = FontWeight.Medium,
-                                    modifier = Modifier.alpha(0.65f),
-                                )
-                        }
-                        Spacer(Modifier.width(8.dp))
-                        Box(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text =
-                                    model.title.ifBlank {
-                                        if (model.kind == NoteKind.NOTE) {
-                                            stringResource(R.string.edit_note_title_new)
-                                        } else {
-                                            stringResource(R.string.edit_list_title_new)
-                                        }
-                                    },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                textDecoration =
-                                    if (model.completed) TextDecoration.LineThrough else TextDecoration.None,
-                                modifier = Modifier.fillMaxWidth(),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        if (doneBadgeProgress > 0f) {
-                            Spacer(Modifier.width(6.dp))
-                            // Cookie4Sided -> Sunny morph mirrors the selection badge's
-                            // visual language (small polygon + check) but uses a distinct
-                            // shape pair and the tertiary color so the two states read
-                            // as different. Driven by [doneBadgeProgress] -- not raw
-                            // [completedProgress] -- so the badge fades out when the
-                            // card is selected, ceding the corner to the selection check.
-                            val completedMorph =
-                                remember { Morph(MaterialShapes.Cookie4Sided, MaterialShapes.Clover4Leaf) }
-                            val completedBadgeShape = MorphPolygonShape(completedMorph, doneBadgeProgress)
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(20.dp)
-                                        .graphicsLayer {
-                                            val s = 0.5f + 0.5f * doneBadgeProgress
-                                            scaleX = s
-                                            scaleY = s
-                                            alpha = doneBadgeProgress
-                                        }.clip(completedBadgeShape)
-                                        .background(MaterialTheme.colorScheme.tertiary),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 12.dp,
-                                    tint = MaterialTheme.colorScheme.onTertiary,
-                                    weight = FontWeight.Medium,
-                                )
-                            }
-                        }
-                        // Starred was previously a small inline star at the title's
-                        // trailing edge. It overlapped with the top-end selection
-                        // check and trash days-left chip. The starred cue now lives
-                        // as a low-alpha tilted watermark in the card's top-right
-                        // corner (rendered on the outer Box below) plus a subtle
-                        // yellow tint on the card surface; the announcement still
-                        // includes "Starred" via the parent contentDescription.
-                    }
-                    if (showNoteContent) {
-                        Spacer(Modifier.height(6.dp))
-                        when (model.kind) {
-                            NoteKind.NOTE -> {
-                                if (model.body.isNotBlank()) {
-                                    MarkdownText(
-                                        markdown = model.body,
-                                        style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor),
-                                        maxLines = 3,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.alpha(0.82f),
-                                    )
-                                } else {
-                                    Text(
-                                        text = stringResource(R.string.common_empty_note),
-                                        style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor),
-                                        modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
-                                    )
-                                }
-                            }
-                            NoteKind.LIST ->
-                                ChecklistPreview(
-                                    items = model.checklistPreviewItems,
-                                    hiddenCount = model.checklistHiddenItemCount,
-                                    contentColor = cardContentColor,
-                                )
-                        }
-                    }
-                    MetadataRow(
-                        model = model,
-                        visibleTags = visibleTags,
-                        reminderNotificationsAllowed = reminderNotificationsAllowed,
-                        contentColor = cardContentColor,
-                        showPictureIndicator = !showHero,
+            if (hasTagStrip && !showHero) {
+                // Match card height via matchParentSize() rather than Row(IntrinsicSize.Min)
+                // so tagged cards don't trigger a double measure pass over MarkdownText.
+                Box(modifier = Modifier.matchParentSize()) {
+                    TagAccentCardStrip(
+                        tags = visibleTags,
+                        modifier = Modifier.align(Alignment.CenterStart),
                     )
                 }
+            }
+            Column(
+                modifier =
+                    Modifier.padding(
+                        start = if (hasTagStrip && !showHero) 25.dp else 20.dp,
+                        end = 20.dp,
+                        top = 18.dp,
+                        bottom = 18.dp,
+                    ),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    when (val headerIcon = model.icon) {
+                        is NoteIcon.Symbol ->
+                            RememberMaterialRoundedSymbol(
+                                name = headerIcon.name,
+                                size = 18.dp,
+                                tint = cardContentColor.copy(alpha = 0.75f),
+                                weight = FontWeight.Medium,
+                                filled = headerIcon.filled,
+                            )
+                        is NoteIcon.Drawable ->
+                            Icon(
+                                painterResource(headerIcon.resId),
+                                contentDescription = null,
+                                tint = cardContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                        is NoteIcon.Emoji ->
+                            Text(
+                                text = headerIcon.text,
+                                style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp),
+                                modifier = Modifier.alpha(0.85f),
+                            )
+                        NoteIcon.ListPlaceholder ->
+                            RememberMaterialRoundedSymbol(
+                                name = DEFAULT_LIST_HEADER_SYMBOL,
+                                size = 18.dp,
+                                tint = cardContentColor.copy(alpha = 0.65f),
+                                weight = FontWeight.Medium,
+                            )
+                        NoteIcon.NotePlaceholder ->
+                            RememberMaterialRoundedSymbol(
+                                name = DEFAULT_NOTE_HEADER_SYMBOL,
+                                size = 18.dp,
+                                tint = cardContentColor.copy(alpha = 0.65f),
+                                weight = FontWeight.Medium,
+                            )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Box(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text =
+                                model.title.ifBlank {
+                                    if (model.kind == NoteKind.NOTE) {
+                                        stringResource(R.string.edit_note_title_new)
+                                    } else {
+                                        stringResource(R.string.edit_list_title_new)
+                                    }
+                                },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            textDecoration =
+                                if (model.completed) TextDecoration.LineThrough else TextDecoration.None,
+                            modifier = Modifier.fillMaxWidth(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (doneBadgeProgress > 0f) {
+                        Spacer(Modifier.width(6.dp))
+                        // Cookie4Sided -> Sunny morph mirrors the selection badge's
+                        // visual language (small polygon + check) but uses a distinct
+                        // shape pair and the tertiary color so the two states read
+                        // as different. Driven by [doneBadgeProgress] -- not raw
+                        // [completedProgress] -- so the badge fades out when the
+                        // card is selected, ceding the corner to the selection check.
+                        val completedMorph =
+                            remember { Morph(MaterialShapes.Cookie4Sided, MaterialShapes.Clover4Leaf) }
+                        val completedBadgeShape = MorphPolygonShape(completedMorph, doneBadgeProgress)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(20.dp)
+                                    .graphicsLayer {
+                                        val s = 0.5f + 0.5f * doneBadgeProgress
+                                        scaleX = s
+                                        scaleY = s
+                                        alpha = doneBadgeProgress
+                                    }.clip(completedBadgeShape)
+                                    .background(MaterialTheme.colorScheme.tertiary),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = 12.dp,
+                                tint = MaterialTheme.colorScheme.onTertiary,
+                                weight = FontWeight.Medium,
+                            )
+                        }
+                    }
+                    // Starred was previously a small inline star at the title's
+                    // trailing edge. It overlapped with the top-end selection
+                    // check and trash days-left chip. The starred cue now lives
+                    // as a low-alpha tilted watermark in the card's top-right
+                    // corner (rendered on the outer Box below) plus a subtle
+                    // yellow tint on the card surface; the announcement still
+                    // includes "Starred" via the parent contentDescription.
+                }
+                if (showNoteContent) {
+                    Spacer(Modifier.height(6.dp))
+                    when (model.kind) {
+                        NoteKind.NOTE -> {
+                            if (model.body.isNotBlank()) {
+                                MarkdownText(
+                                    markdown = model.body,
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor.copy(alpha = 0.82f)),
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.common_empty_note),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            color = cardContentColor.copy(alpha = EMPTY_CARD_TEXT_ALPHA),
+                                        ),
+                                )
+                            }
+                        }
+                        NoteKind.LIST ->
+                            ChecklistPreview(
+                                items = model.checklistPreviewItems,
+                                hiddenCount = model.checklistHiddenItemCount,
+                                contentColor = cardContentColor,
+                            )
+                    }
+                }
+                MetadataRow(
+                    model = model,
+                    visibleTags = visibleTags,
+                    reminderNotificationsAllowed = reminderNotificationsAllowed,
+                    contentColor = cardContentColor,
+                    showPictureIndicator = !showHero,
+                )
             }
             // Selection badge: shape morph + bloom. [selectionProgress] is hoisted to
             // the top of NoteCard (alongside [completedProgress]) so the same value
@@ -681,8 +708,7 @@ private fun MetadataRow(
                 Text(
                     text = stringResource(R.string.notecard_extra_tags, extraTags),
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor,
-                    modifier = Modifier.alpha(0.7f),
+                    color = contentColor.copy(alpha = 0.7f),
                 )
             }
         }
@@ -695,12 +721,9 @@ private fun MetadataRow(
                 RememberMaterialRoundedSymbol(
                     name = "image",
                     size = 14.dp,
-                    tint = contentColor,
+                    tint = contentColor.copy(alpha = 0.6f),
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdPicture }
-                            .alpha(0.6f),
+                    modifier = Modifier.semantics { contentDescription = cdPicture },
                 )
             }
             if (hasAttachment) {
@@ -708,12 +731,9 @@ private fun MetadataRow(
                 RememberMaterialRoundedSymbol(
                     name = "attach_file",
                     size = 14.dp,
-                    tint = contentColor,
+                    tint = contentColor.copy(alpha = 0.6f),
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdAttachment }
-                            .alpha(0.6f),
+                    modifier = Modifier.semantics { contentDescription = cdAttachment },
                 )
             }
             // Reminder slot - last in the row (rightmost): [repeat] [bell] date. The bell and
@@ -727,12 +747,9 @@ private fun MetadataRow(
                     RememberMaterialRoundedSymbol(
                         name = "repeat",
                         size = 14.dp,
-                        tint = contentColor,
+                        tint = contentColor.copy(alpha = 0.68f),
                         weight = FontWeight.Medium,
-                        modifier =
-                            Modifier
-                                .semantics { contentDescription = cdRecurring }
-                                .alpha(0.68f),
+                        modifier = Modifier.semantics { contentDescription = cdRecurring },
                     )
                 }
                 val reminderPermissionMissing = !reminderNotificationsAllowed
@@ -756,31 +773,64 @@ private fun MetadataRow(
                         if (reminderAlerting) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            contentColor
+                            contentColor.copy(alpha = 0.68f)
                         },
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdReminder }
-                            .alpha(if (reminderAlerting) 1f else 0.68f),
+                    modifier = Modifier.semantics { contentDescription = cdReminder },
                 )
+                val reminderDateLabel = remember(reminderAt) { formatShortReminderDate(reminderAt) }
                 Text(
-                    text = formatShortReminderDate(reminderAt),
+                    text = reminderDateLabel,
                     style = MaterialTheme.typography.labelSmall,
                     color =
                         if (reminderAlerting) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            contentColor
+                            contentColor.copy(alpha = 0.85f)
                         },
                     fontWeight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .alpha(if (reminderAlerting) 1f else 0.85f),
                 )
             }
         }
     }
+}
+
+private const val COMPLETED_STEADY_SATURATION = 0.70f
+
+private val CompletedSteadyRenderEffect: androidx.compose.ui.graphics.RenderEffect by lazy {
+    createSaturationRenderEffect(COMPLETED_STEADY_SATURATION)
+}
+
+private fun createSaturationRenderEffect(saturation: Float): androidx.compose.ui.graphics.RenderEffect {
+    val matrix = ColorMatrix().apply { setToSaturation(saturation) }
+    val androidFilter = ColorFilter.colorMatrix(matrix).asAndroidColorFilter()
+    return android.graphics.RenderEffect
+        .createColorFilterEffect(androidFilter)
+        .asComposeRenderEffect()
+}
+
+private data class ShortReminderFormatters(
+    val locale: Locale,
+    val sameYear: DateTimeFormatter,
+    val otherYear: DateTimeFormatter,
+)
+
+@Volatile
+private var cachedShortReminderFormatters: ShortReminderFormatters? = null
+
+private fun shortReminderFormattersFor(locale: Locale): ShortReminderFormatters {
+    val existing = cachedShortReminderFormatters
+    if (existing != null && existing.locale == locale) {
+        return existing
+    }
+    val created =
+        ShortReminderFormatters(
+            locale = locale,
+            sameYear = DateTimeFormatter.ofPattern("MMM d", locale),
+            otherYear = DateTimeFormatter.ofPattern("MMM d, yyyy", locale),
+        )
+    cachedShortReminderFormatters = created
+    return created
 }
 
 /**
@@ -792,8 +842,8 @@ private fun formatShortReminderDate(epochMillis: Long): String {
     val zone = ZoneId.systemDefault()
     val reminderDate = Instant.ofEpochMilli(epochMillis).atZone(zone)
     val currentYear = Instant.now().atZone(zone).year
-    val pattern = if (reminderDate.year == currentYear) "MMM d" else "MMM d, yyyy"
-    val formatter = DateTimeFormatter.ofPattern(pattern, Locale.getDefault())
+    val formatters = shortReminderFormattersFor(Locale.getDefault())
+    val formatter = if (reminderDate.year == currentYear) formatters.sameYear else formatters.otherYear
     return reminderDate.format(formatter)
 }
 
@@ -811,8 +861,7 @@ private fun ChecklistPreview(
     if (items.isEmpty()) {
         Text(
             text = stringResource(R.string.common_empty_list),
-            style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
-            modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
+            style = MaterialTheme.typography.bodyMedium.copy(color = contentColor.copy(alpha = EMPTY_CARD_TEXT_ALPHA)),
         )
         return
     }
@@ -825,18 +874,19 @@ private fun ChecklistPreview(
                     RememberMaterialRoundedSymbol(
                         name = if (item.checked) "check_box" else "check_box_outline_blank",
                         size = 16.dp,
-                        tint = contentColor,
+                        tint = contentColor.copy(alpha = if (item.checked) 0.6f else 0.85f),
                         weight = FontWeight.Medium,
-                        modifier = Modifier.alpha(if (item.checked) 0.6f else 0.85f),
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = item.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
+                        style =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                color = contentColor.copy(alpha = if (item.checked) 0.55f else 0.92f),
+                            ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                        modifier = Modifier.alpha(if (item.checked) 0.55f else 0.92f),
                     )
                 }
                 val detailPreview =
@@ -851,10 +901,12 @@ private fun ChecklistPreview(
                         Spacer(Modifier.width(26.dp))
                         Text(
                             text = detailPreview,
-                            style = MaterialTheme.typography.bodySmall.copy(color = contentColor),
+                            style =
+                                MaterialTheme.typography.bodySmall.copy(
+                                    color = contentColor.copy(alpha = if (item.checked) 0.42f else 0.62f),
+                                ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alpha(if (item.checked) 0.42f else 0.62f),
                         )
                     }
                 }
@@ -864,8 +916,7 @@ private fun ChecklistPreview(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = pluralStringResource(R.plurals.notecard_extra_items, hiddenCount, hiddenCount),
-                style = MaterialTheme.typography.labelMedium.copy(color = contentColor),
-                modifier = Modifier.alpha(0.6f),
+                style = MaterialTheme.typography.labelMedium.copy(color = contentColor.copy(alpha = 0.6f)),
             )
         }
     }
