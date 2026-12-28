@@ -293,6 +293,14 @@ fun AppearanceSection(
                 leadingMaterialSymbolName = "blur_on",
                 onCheckedChange = { scope.launch { prefs.setBlurBars(it) } },
             )
+            AppearanceSettingsToggleItem(
+                position = GroupPosition.MIDDLE,
+                title = stringResource(R.string.appearance_liquid_glass_title),
+                subtitle = stringResource(R.string.appearance_liquid_glass_subtitle),
+                checked = state.liquidGlass,
+                leadingMaterialSymbolName = "water_drop",
+                onCheckedChange = { scope.launch { prefs.setLiquidGlass(it) } },
+            )
             CustomFontSettingsRow(
                 position = GroupPosition.LAST,
                 prefs = prefs,

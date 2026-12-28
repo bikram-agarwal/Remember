@@ -65,7 +65,7 @@ fun parseHelpContent(markdown: String): List<HelpSection> {
     return sections
 }
 
-/** Focus ids other screens pass to open Help at one subsection; see `Routes.help`. */
+/** Focus ids other screens pass to open Help at one subsection; see `RememberScreen.Help`. */
 const val HELP_FOCUS_VISIBILITY = "visibility"
 const val HELP_FOCUS_IMPORTANCE = "importance"
 const val HELP_FOCUS_DEVICE_PAIRING_CERTIFICATES = "device_pairing_certificates"

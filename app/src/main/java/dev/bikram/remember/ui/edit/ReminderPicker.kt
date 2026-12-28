@@ -172,11 +172,17 @@ import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.components.RememberUnsavedChangesDialog
 import dev.bikram.remember.ui.components.rememberDialogProperties
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.settings.SettingsInfoDropdown
 import dev.bikram.remember.ui.settings.SettingsRowSwitch
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassWindowBackdrop
+import dev.bikram.remember.ui.theme.liquidGlassSheetTint
+import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.text.DateFormatSymbols
@@ -1440,7 +1446,30 @@ internal fun CalendarPickerDialog(
     val state = rememberDatePickerState(initialSelectedDateMillis = initial)
     // Slightly darker card (surfaceContainer) so the selected-day marker and grid read clearly,
     // matching the time picker's darker container.
-    val datePickerContainerColor = MaterialTheme.colorScheme.surfaceContainer
+    val liquidGlass = LocalLiquidGlass.current
+    val windowBackdrop = LocalLiquidGlassWindowBackdrop.current
+    val useRealLiquidGlass = liquidGlass && windowBackdrop != null
+    val baseCalendarContainerColor = MaterialTheme.colorScheme.surfaceContainer
+    val datePickerContainerColor =
+        when {
+            useRealLiquidGlass -> Color.Transparent
+            liquidGlass -> liquidGlassWindowContainerColor(baseCalendarContainerColor)
+            else -> baseCalendarContainerColor
+        }
+    val calendarDialogShape = MaterialTheme.shapes.extraLarge
+    val calendarGlassModifier =
+        if (useRealLiquidGlass) {
+            Modifier.rememberCrossWindowLiquidGlass(
+                shape = calendarDialogShape,
+                tintColor = liquidGlassSheetTint(baseCalendarContainerColor),
+                blurRadius = 16.dp,
+                refractionHeight = 16.dp,
+                refractionAmount = 26.dp,
+                windowBackdrop = windowBackdrop,
+            )
+        } else {
+            Modifier
+        }
     LaunchedEffect(state.displayedMonthMillis) {
         val carriedSelection =
             selectedDateMillisInDisplayedMonth(
@@ -1539,8 +1568,9 @@ internal fun CalendarPickerDialog(
                         )
                     }
                 Surface(
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = calendarDialogShape,
                     color = datePickerContainerColor,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
                     tonalElevation = 0.dp,
                     modifier =
                         Modifier
@@ -1550,7 +1580,8 @@ internal fun CalendarPickerDialog(
                             .heightIn(max = dialogMaxHeight)
                             .animateContentSize(
                                 animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec()),
-                            ).clickable(
+                            ).then(calendarGlassModifier)
+                            .clickable(
                                 // Catch clicks on the surface so they don't leak to the dismiss background
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null,
@@ -1719,6 +1750,24 @@ internal fun ReminderTimePickerDialog(
         cachedTimePickerMode = persisted
         displayMode = persisted
     }
+    val liquidGlass = LocalLiquidGlass.current
+    val windowBackdrop = LocalLiquidGlassWindowBackdrop.current
+    val useRealLiquidGlass = liquidGlass && windowBackdrop != null
+    val timePickerShape = MaterialTheme.shapes.extraLarge
+    val baseTimeContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val timeDialogGlassModifier =
+        if (useRealLiquidGlass) {
+            Modifier.rememberCrossWindowLiquidGlass(
+                shape = timePickerShape,
+                tintColor = liquidGlassSheetTint(baseTimeContainerColor),
+                blurRadius = 16.dp,
+                refractionHeight = 16.dp,
+                refractionAmount = 26.dp,
+                windowBackdrop = windowBackdrop,
+            )
+        } else {
+            Modifier
+        }
     key(initialHour, initialMinute) {
         val timePickerState =
             rememberTimePickerState(
@@ -1728,6 +1777,14 @@ internal fun ReminderTimePickerDialog(
             )
         VibrantTimePickerDialog(
             onDismissRequest = onDismiss,
+            modifier = timeDialogGlassModifier,
+            shape = timePickerShape,
+            containerColor =
+                when {
+                    useRealLiquidGlass -> Color.Transparent
+                    liquidGlass -> liquidGlassWindowContainerColor(baseTimeContainerColor)
+                    else -> baseTimeContainerColor
+                },
             properties = rememberDialogProperties(usePlatformDefaultWidth = false),
             confirmButton = {
                 CompositionLocalProvider(LocalDensity provides baseDensity) {
@@ -1746,7 +1803,10 @@ internal fun ReminderTimePickerDialog(
                 }
             },
             modeToggleButton = {
-                CompositionLocalProvider(LocalDensity provides baseDensity) {
+                CompositionLocalProvider(
+                    LocalDensity provides baseDensity,
+                    androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                ) {
                     val nextMode =
                         when (displayMode) {
                             TimePickerInputMode.DIAL -> TimePickerInputMode.SCROLL
@@ -1782,6 +1842,7 @@ internal fun ReminderTimePickerDialog(
                         ) {
                             RememberMaterialRoundedSymbol(
                                 name = nextModeIcon,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 weight = FontWeight.Medium,
                                 modifier = Modifier.semantics { contentDescription = nextModeLabel },
                             )
@@ -1790,7 +1851,10 @@ internal fun ReminderTimePickerDialog(
                 }
             },
         ) {
-            CompositionLocalProvider(LocalDensity provides baseDensity) {
+            CompositionLocalProvider(
+                LocalDensity provides baseDensity,
+                androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            ) {
                 val pickerShapes = TimePickerDefaults.shapes()
                 val dialColors = TimePickerDefaults.vibrantColors()
                 val inputColors = TimeInputDefaults.vibrantColors()
@@ -2285,7 +2349,7 @@ private fun RepeatConfig(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = units.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = units.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {
@@ -2350,7 +2414,7 @@ private fun RepeatConfig(
                                             softWrap = false,
                                         )
                                     },
-                                    shapes = MenuDefaults.itemShape(index = dayOfMonthOption - 1, count = 31),
+                                    shapes = rememberDropdownMenuItemShapes(index = dayOfMonthOption - 1, count = 31),
                                     colors = itemColors,
                                     leadingIcon = { Spacer(Modifier.size(20.dp)) },
                                     selectedLeadingIcon = {
@@ -2404,7 +2468,7 @@ private fun RepeatConfig(
                                                 softWrap = false,
                                             )
                                         },
-                                        shapes = MenuDefaults.itemShape(index = index, count = ordinals.size),
+                                        shapes = rememberDropdownMenuItemShapes(index = index, count = ordinals.size),
                                         colors = itemColors,
                                         leadingIcon = { Spacer(Modifier.size(20.dp)) },
                                         selectedLeadingIcon = {
@@ -2465,7 +2529,7 @@ private fun RepeatConfig(
                                                 softWrap = false,
                                             )
                                         },
-                                        shapes = MenuDefaults.itemShape(index = index, count = weekdays.size),
+                                        shapes = rememberDropdownMenuItemShapes(index = index, count = weekdays.size),
                                         colors = itemColors,
                                         leadingIcon = { Spacer(Modifier.size(20.dp)) },
                                         selectedLeadingIcon = {

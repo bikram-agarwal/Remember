@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -45,6 +46,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
@@ -63,6 +66,9 @@ import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.modifiers.applyToFullBleedLayer
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -71,6 +77,7 @@ import java.io.File
 fun EditNoteRoute(
     appScope: CoroutineScope,
     noteId: Long?,
+    prefillBody: String = "",
     forceEdit: Boolean = false,
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
@@ -81,7 +88,12 @@ fun EditNoteRoute(
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
 ) {
-    val vm: EditNoteViewModel = hiltViewModel()
+    val vm: EditNoteViewModel =
+        hiltViewModel(
+            creationCallback = { factory: EditNoteViewModel.Factory ->
+                factory.create(initialNoteId = noteId, prefillBody = prefillBody)
+            },
+        )
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val missingNote by vm.missingNote.collectAsStateWithLifecycle()
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()
@@ -586,6 +598,18 @@ fun EditNoteScreen(
         )
     val imageResolution = rememberImageDerivedColorScheme(imageDerivedColors)
     NoteAdaptiveTheme(imageResolution) {
+        val liquidGlass = LocalLiquidGlass.current
+        val backdropSurfaceColor =
+            if (LocalUseGradient.current) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+        val editorBarBackdrop =
+            rememberLayerBackdrop {
+                drawRect(backdropSurfaceColor)
+                drawContent()
+            }
         Box(Modifier.fillMaxSize()) {
             if (imageResolution != null) NotePageBackground(colorScheme = imageResolution.backgroundScheme)
             Scaffold(
@@ -721,57 +745,62 @@ fun EditNoteScreen(
                                 Unit
                             }
                         }
-                    EditorBottomBarSlot(
-                        isEditMode = bodyEditorFocused,
-                        actionBarVisible = actionBarVisible,
-                        formatContent = {
-                            EditNoteFormatBarContent(
-                                markdownEditorState = markdownEditorState,
-                                onUndo = onUndo,
-                                onRedo = onRedo,
-                                imeVisible = imeVisible,
-                            )
-                        },
-                        actionContent = {
-                            NoteActionBottomBarContent(
-                                shelfState = shelfState,
-                                existing = persistedForToolbar,
-                                isEditMode = isEditMode,
-                                starred = starred,
-                                pinned = pinned,
-                                completed = completed,
-                                onToggleEdit = {
-                                    // Outside edit mode this turns edit mode ON. The SAVE path is
-                                    // owned by the top-bar Save icon (edit mode) or by
-                                    // back/lifecycle (view mode flush), so there's no save
-                                    // side-effect to run here.
-                                    if (!isEditMode) isEditMode = true else saveAndExitEditMode()
-                                },
-                                onToggleStar = { vm.toggleStar() },
-                                onTogglePin = {
-                                    appScope.launch { vm.togglePinned() }
-                                },
-                                onToggleCompleted = {
-                                    appScope.launch { vm.toggleCompleted() }
-                                },
-                                onArchive = editorActions.archiveAndBack,
-                                onNotification = editorActions.notifyOrRequestPermission,
-                                onPinNotification = editorActions.pinNotificationOrRequestPermission,
-                                onUnarchive = editorActions.unarchive,
-                                onTrash = editorActions.trashAndBack,
-                                onRestore = editorActions.restore,
-                                onDeleteForever = { deleteForeverConfirmOpen = true },
-                                showEditAction = false,
-                                notificationActive = notificationActive,
-                            )
-                        },
-                    )
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditorBottomBarSlot(
+                            isEditMode = bodyEditorFocused,
+                            actionBarVisible = actionBarVisible,
+                            formatContent = {
+                                EditNoteFormatBarContent(
+                                    markdownEditorState = markdownEditorState,
+                                    onUndo = onUndo,
+                                    onRedo = onRedo,
+                                    imeVisible = imeVisible,
+                                )
+                            },
+                            actionContent = {
+                                NoteActionBottomBarContent(
+                                    shelfState = shelfState,
+                                    existing = persistedForToolbar,
+                                    isEditMode = isEditMode,
+                                    starred = starred,
+                                    pinned = pinned,
+                                    completed = completed,
+                                    onToggleEdit = {
+                                        // Outside edit mode this turns edit mode ON. The SAVE path is
+                                        // owned by the top-bar Save icon (edit mode) or by
+                                        // back/lifecycle (view mode flush), so there's no save
+                                        // side-effect to run here.
+                                        if (!isEditMode) isEditMode = true else saveAndExitEditMode()
+                                    },
+                                    onToggleStar = { vm.toggleStar() },
+                                    onTogglePin = {
+                                        appScope.launch { vm.togglePinned() }
+                                    },
+                                    onToggleCompleted = {
+                                        appScope.launch { vm.toggleCompleted() }
+                                    },
+                                    onArchive = editorActions.archiveAndBack,
+                                    onNotification = editorActions.notifyOrRequestPermission,
+                                    onPinNotification = editorActions.pinNotificationOrRequestPermission,
+                                    onUnarchive = editorActions.unarchive,
+                                    onTrash = editorActions.trashAndBack,
+                                    onRestore = editorActions.restore,
+                                    onDeleteForever = { deleteForeverConfirmOpen = true },
+                                    showEditAction = false,
+                                    notificationActive = notificationActive,
+                                )
+                            },
+                        )
+                    }
                 },
             ) { padding ->
 
                 EditNoteScrollableContent(
                     vm = vm,
-                    modifier = blurMod,
+                    modifier =
+                        blurMod.then(
+                            if (liquidGlass) Modifier.layerBackdrop(editorBarBackdrop) else Modifier,
+                        ),
                     horizontalPadding = EditorContentBodyDefaults.HorizontalPadding,
                     padding = padding,
                     markdownEditorState = markdownEditorState,

@@ -66,6 +66,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
@@ -724,7 +725,7 @@ private fun SwipeActionDropdownMenu(
                             softWrap = false,
                         )
                     },
-                    shapes = MenuDefaults.itemShape(index = index, count = availableActions.size),
+                    shapes = rememberDropdownMenuItemShapes(index = index, count = availableActions.size),
                     colors = itemColors,
                     leadingIcon = { SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp) },
                     selectedLeadingIcon = {

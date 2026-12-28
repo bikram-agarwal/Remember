@@ -1,7 +1,6 @@
 package dev.bikram.remember.ui.edit
 
 import android.net.Uri
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.EntryPointAccessors
@@ -24,7 +23,6 @@ import dev.bikram.remember.data.tagNamesUsingStoredSpellings
 import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.di.SettingsDependenciesEntryPoint
 import dev.bikram.remember.ui.common.HeroFraming
-import dev.bikram.remember.ui.nav.Routes
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -49,17 +47,13 @@ import dev.bikram.remember.data.Visibility as NoteVisibility
 abstract class BaseEditorViewModel(
     protected val repository: NoteRepository,
     protected val appMediaStorage: AppMediaStorage?,
-    savedStateHandle: SavedStateHandle,
+    initialNoteId: Long? = null,
+    /** Only the Edit Note screen passes a prefill; lists leave this blank. */
+    protected val prefillBody: String = "",
     private val defaultNotePrefs: DefaultNotePrefs? = null,
     private val pendingTagDeletion: PendingTagDeletion? = null,
 ) : ViewModel() {
-    protected val noteId: Long? =
-        savedStateHandle
-            .get<Long>(Routes.ARG_ID)
-            ?.takeIf { it > 0L }
-
-    /** Only the Edit Note screen passes a prefill; lists leave this blank. */
-    protected val prefillBody: String = savedStateHandle[Routes.ARG_PREFILL] ?: ""
+    protected val noteId: Long? = initialNoteId?.takeIf { it > 0L }
 
     private val _title = MutableStateFlow("")
     val title: StateFlow<String> = _title.asStateFlow()

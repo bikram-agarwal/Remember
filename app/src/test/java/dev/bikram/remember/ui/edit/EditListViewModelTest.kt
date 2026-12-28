@@ -1,6 +1,5 @@
 package dev.bikram.remember.ui.edit
 
-import androidx.lifecycle.SavedStateHandle
 import dev.bikram.remember.data.AttachmentDao
 import dev.bikram.remember.data.ChecklistItemDao
 import dev.bikram.remember.data.ChecklistItemEntity
@@ -19,7 +18,6 @@ import dev.bikram.remember.data.PersistableChecklistItem
 import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.RecurrenceUnit
 import dev.bikram.remember.data.Visibility
-import dev.bikram.remember.ui.nav.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -477,18 +475,11 @@ class EditListViewModelTest {
     private fun editListViewModel(
         store: FakeRepositoryStore,
         noteId: Long? = null,
-    ): EditListViewModel {
-        val savedStateHandle =
-            if (noteId == null) {
-                SavedStateHandle()
-            } else {
-                SavedStateHandle(mapOf(Routes.ARG_ID to noteId))
-            }
-        return EditListViewModel(
+    ): EditListViewModel =
+        EditListViewModel(
             repository = store.repository(),
-            savedStateHandle = savedStateHandle,
+            initialNoteId = noteId,
         )
-    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

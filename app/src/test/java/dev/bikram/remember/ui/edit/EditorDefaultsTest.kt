@@ -4,12 +4,10 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
-import androidx.lifecycle.SavedStateHandle
 import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.Importance
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.Visibility
-import dev.bikram.remember.ui.nav.Routes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -122,12 +120,11 @@ class EditorDefaultsTest {
         dataStore: DelayedDefaultsDataStore,
         noteId: Long? = null,
     ): BaseEditorViewModel {
-        val savedState = SavedStateHandle(mapOf(Routes.ARG_ID to noteId))
         val prefs = DefaultNotePrefs(dataStore)
         return if (isList) {
-            EditListViewModel(store.repository(), savedStateHandle = savedState, defaultNotePrefs = prefs)
+            EditListViewModel(store.repository(), initialNoteId = noteId, defaultNotePrefs = prefs)
         } else {
-            EditNoteViewModel(store.repository(), savedStateHandle = savedState, defaultNotePrefs = prefs)
+            EditNoteViewModel(store.repository(), initialNoteId = noteId, defaultNotePrefs = prefs)
         }
     }
 }

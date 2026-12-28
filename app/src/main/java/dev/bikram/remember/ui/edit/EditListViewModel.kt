@@ -1,7 +1,9 @@
 package dev.bikram.remember.ui.edit
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.ChecklistItemEntity
@@ -17,23 +19,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Owns the checklist hierarchy for the Edit List screen on top of every persisted field shared
  * with notes in [BaseEditorViewModel]. Only the item list, its editing/reorder operations, and the
  * create/update/diff calls that depend on it live here; everything else is inherited.
  */
-@HiltViewModel
+@HiltViewModel(assistedFactory = EditListViewModel.Factory::class)
 class EditListViewModel
-    @Inject
+    @AssistedInject
     constructor(
         repository: NoteRepository,
         appMediaStorage: AppMediaStorage? = null,
-        savedStateHandle: SavedStateHandle,
+        @Assisted initialNoteId: Long? = null,
         defaultNotePrefs: DefaultNotePrefs? = null,
         pendingTagDeletion: PendingTagDeletion? = null,
-    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs, pendingTagDeletion) {
+    ) : BaseEditorViewModel(repository, appMediaStorage, initialNoteId, "", defaultNotePrefs, pendingTagDeletion) {
+        @AssistedFactory
+        interface Factory {
+            fun create(initialNoteId: Long? = null): EditListViewModel
+        }
+
         private val _items = MutableStateFlow<List<EditableItem>>(emptyList())
         val items: StateFlow<List<EditableItem>> = _items.asStateFlow()
 

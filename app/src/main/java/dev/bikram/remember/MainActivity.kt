@@ -688,8 +688,8 @@ private fun AppRootDragAndDropOverlay(
             Surface(
                 modifier =
                     Modifier
-                        .fillMaxWidth()
                         .widthIn(max = 420.dp)
+                        .fillMaxWidth()
                         .drawBehind {
                             val strokeWidthPx = 2.dp.toPx()
                             val cornerRadiusPx = 24.dp.toPx()

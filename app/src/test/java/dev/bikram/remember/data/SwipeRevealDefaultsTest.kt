@@ -94,6 +94,35 @@ class SwipeRevealDefaultsTest {
         assertEquals(defaultSlots.take(3), state.swipeStartToEndRevealActions.filterNotNull())
     }
 
+    @Test
+    fun blank_stored_reveal_slots_fall_back_to_defaults() {
+        // Reproduces settings backup import of uncustomized reveal prefs, which stored "".
+        val resolvedStart =
+            InteractionPrefs.sanitizeStoredRevealActions(
+                stored = listOf("", "", ""),
+                defaults = DEFAULT_SWIPE_START_TO_END_REVEAL_ACTIONS,
+            )
+        val resolvedEnd =
+            InteractionPrefs.sanitizeStoredRevealActions(
+                stored = listOf("", "", ""),
+                defaults = DEFAULT_SWIPE_END_TO_START_REVEAL_ACTIONS,
+            )
+
+        assertEquals(DEFAULT_SWIPE_START_TO_END_REVEAL_ACTIONS, resolvedStart)
+        assertEquals(DEFAULT_SWIPE_END_TO_START_REVEAL_ACTIONS, resolvedEnd)
+    }
+
+    @Test
+    fun custom_stored_reveal_slots_are_preserved_without_duplicates() {
+        val resolved =
+            InteractionPrefs.sanitizeStoredRevealActions(
+                stored = listOf(NoteSwipeAction.EDIT.name, NoteSwipeAction.TRASH.name, NoteSwipeAction.EDIT.name),
+                defaults = DEFAULT_SWIPE_START_TO_END_REVEAL_ACTIONS,
+            )
+
+        assertEquals(listOf(NoteSwipeAction.EDIT, NoteSwipeAction.TRASH, null), resolved)
+    }
+
     private companion object {
         /** Three slots per direction, matching the reveal editor. */
         const val SLOT_COUNT = 6

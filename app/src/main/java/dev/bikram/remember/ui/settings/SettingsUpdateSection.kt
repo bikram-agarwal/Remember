@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -65,6 +64,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -100,7 +100,6 @@ internal fun UpdateCheckBottomSheetContent(
     val outerModifier =
         Modifier
             .fillMaxWidth()
-            .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 8.dp)
             .let { modifier ->
                 if (isLandscape && isChangelogReady) {
@@ -783,7 +782,7 @@ internal fun UpdateCheckScheduleDropdown(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = schedules.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = schedules.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

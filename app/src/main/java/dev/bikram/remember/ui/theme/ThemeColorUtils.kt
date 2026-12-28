@@ -1,14 +1,14 @@
 package dev.bikram.remember.ui.theme
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
+import com.materialkolor.ktx.isLight
 
 /**
- * Pick black or white text for a small label sitting on top of [bg]. Matches WCAG-style
- * decisions without spinning up a full contrast solver - sufficient for tiny labels.
+ * Pick dark or light text for a small label sitting on top of [bg], using MaterialKolor's
+ * HCT-based luminance check.
  */
 fun contrastingTextColor(bg: Color): Color =
-    if (bg.luminance() > 0.45f) {
+    if (bg.isLight()) {
         Color.Black.copy(alpha = 0.78f)
     } else {
         Color.White.copy(alpha = 0.86f)

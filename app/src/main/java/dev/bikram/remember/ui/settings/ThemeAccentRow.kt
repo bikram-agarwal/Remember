@@ -363,6 +363,7 @@ private fun paletteStyleLabel(
             PaletteStyleOpt.NEUTRAL -> "Neutral"
             PaletteStyleOpt.VIBRANT -> "Vibrant"
             PaletteStyleOpt.EXPRESSIVE -> "Express"
+            PaletteStyleOpt.CMF -> stringResource(R.string.palette_style_cmf)
             PaletteStyleOpt.RAINBOW -> "Rainbow"
             PaletteStyleOpt.FRUIT_SALAD -> "Fruit"
             PaletteStyleOpt.MONOCHROME -> "Mono"
@@ -376,6 +377,7 @@ private fun paletteStyleLabel(
             PaletteStyleOpt.NEUTRAL -> R.string.palette_style_neutral
             PaletteStyleOpt.VIBRANT -> R.string.palette_style_vibrant
             PaletteStyleOpt.EXPRESSIVE -> R.string.palette_style_expressive
+            PaletteStyleOpt.CMF -> R.string.palette_style_cmf
             PaletteStyleOpt.RAINBOW -> R.string.palette_style_rainbow
             PaletteStyleOpt.FRUIT_SALAD -> R.string.palette_style_fruit_salad
             PaletteStyleOpt.MONOCHROME -> R.string.palette_style_monochrome

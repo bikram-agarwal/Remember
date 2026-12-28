@@ -43,12 +43,9 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
@@ -106,9 +103,10 @@ import dev.bikram.remember.data.UpdatePreferencesState
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.di.SettingsDependenciesEntryPoint
 import dev.bikram.remember.diagnostics.DiagnosticLog
-import dev.bikram.remember.ui.common.AppBottomSheetDragHandle
+import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
+import dev.bikram.remember.ui.components.RememberAlertDialog
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.rememberDialogProperties
@@ -206,6 +204,7 @@ enum class SettingsSectionKey(
     ),
     Backup("backup", "save", R.string.settings_backup_section),
     Updates("updates", "system_update", R.string.settings_updates_section),
+    Help("help", "help", R.string.help_title),
     About("about", "info", R.string.settings_section_about),
     DevOptions("dev_options", "developer_board", R.string.dev_options_title),
 }
@@ -246,7 +245,8 @@ private fun aboutSectionTopPadding(
 private fun expandableSettingsSectionKeys(singleList: Boolean): Set<String> =
     settingsPaneSections
         .filter { sectionKey ->
-            sectionKey != SettingsSectionKey.About &&
+            sectionKey != SettingsSectionKey.Help &&
+                sectionKey != SettingsSectionKey.About &&
                 (sectionKey != SettingsSectionKey.Updates || showsUpdatesSection(singleList))
         }.map { sectionKey -> sectionKey.routeKey }
         .toSet()
@@ -691,18 +691,13 @@ fun SettingsRoute(
         LaunchedEffect(currentOrientation) {
             updateSheetState.expand()
         }
-        // Deliberately a raw ModalBottomSheet rather than the shared AppBottomSheet wrapper:
-        // 1. AppBottomSheet always wraps its body in its own verticalScroll. The changelog needs
-        //    orientation-specific scrolling - a single outer scroll in landscape (so a downward
-        //    drag still bubbles up to dismiss the sheet) vs. an inner-scrolled changelog box in
-        //    portrait. A nested inner scroll under AppBottomSheet's outer scroll swallows the
-        //    drag-to-dismiss delta in landscape, which is exactly the "won't drag down" bug.
-        // 2. It needs a height cap (maxUpdateSheetHeight) and to re-expand on rotation below.
-        // The shared AppBottomSheetDragHandle is still reused so the handle stays consistent.
-        ModalBottomSheet(
-            onDismissRequest = { updateVm.dismissSheet() },
+        AppBottomSheet(
+            title = "",
+            onDismiss = { updateVm.dismissSheet() },
             sheetState = updateSheetState,
-            dragHandle = { AppBottomSheetDragHandle() },
+            showTitleBar = false,
+            scrollable = false,
+            contentPadding = PaddingValues(0.dp),
         ) {
             UpdateCheckBottomSheetContent(
                 maxSheetHeight = maxUpdateSheetHeight,
@@ -1262,7 +1257,7 @@ fun SettingsRoute(
                 }
             }
         }
-        AlertDialog(
+        RememberAlertDialog(
             onDismissRequest = {
                 restore.tempFileToDelete?.delete()
                 pendingRestore = null
@@ -1450,7 +1445,12 @@ private fun settingsSectionScrollIndex(
     val target =
         SettingsSectionKey.entries.firstOrNull { section -> section.routeKey == canonicalRouteKey }
             ?: return null
-    if (target == SettingsSectionKey.About || target == SettingsSectionKey.DevOptions) return null
+    if (target == SettingsSectionKey.Help ||
+        target == SettingsSectionKey.About ||
+        target == SettingsSectionKey.DevOptions
+    ) {
+        return null
+    }
     if (!isIncluded(target)) return null
     return SettingsSectionKey.entries
         .takeWhile { section -> section != target }

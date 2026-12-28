@@ -67,6 +67,7 @@ import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.edit.CalendarPickerDialog
 import dev.bikram.remember.ui.edit.ReminderTimePickerDialog
 import dev.bikram.remember.ui.feedback.appClickable
@@ -409,7 +410,7 @@ private fun SnoozeDurationChooser(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = durationOption - 1, count = maxOption),
+                            shapes = rememberDropdownMenuItemShapes(index = durationOption - 1, count = maxOption),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {
@@ -454,7 +455,7 @@ private fun SnoozeDurationChooser(
                                     softWrap = false,
                                 )
                             },
-                            shapes = MenuDefaults.itemShape(index = index, count = units.size),
+                            shapes = rememberDropdownMenuItemShapes(index = index, count = units.size),
                             colors = itemColors,
                             leadingIcon = { Spacer(Modifier.size(20.dp)) },
                             selectedLeadingIcon = {

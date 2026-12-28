@@ -149,6 +149,9 @@
     <string name="lock_title_unlock">Unlock Remember</string>
     <string name="lock_enter_pin">Enter your PIN</string>
     <string name="lock_use_device_unlock">Use your device unlock method</string>
+    <string name="lock_unlock_with_face">Unlock with face</string>
+    <string name="lock_unlock_with_fingerprint">Unlock with fingerprint</string>
+    <string name="lock_unlock_with_biometrics">Unlock with biometrics</string>
     <string name="lock_wrong_pin">Wrong PIN</string>
     <string name="pin_setup_title">Set up PIN</string>
     <string name="pin_setup_subtitle" tools:ignore="TypographyDashes">Choose a 4-6 digit PIN to unlock Remember</string>
@@ -165,6 +168,7 @@
     <string name="main_nav_rail_collapse_cd">Collapse navigation rail</string>
     <string name="main_fab_close">Close</string>
     <string name="main_fab_create">Create</string>
+    <string name="main_fab_selection_actions">Selection actions</string>
     <string name="main_menu_share_app">Share app</string>
     <string name="main_share_chooser_title">Share Remember</string>
     <string name="about_share_text">Finally found a solid app to manage my tasks and notes with a beautiful UI and fail-safe reminders. Check it out: %s</string>
@@ -391,6 +395,8 @@
     <string name="home_section_untagged">Untagged</string>
     <string name="home_bulk_trash">Move to trash</string>
     <string name="home_bulk_tag">Tag / untag</string>
+    <string name="home_bulk_tags">Tags</string>
+    <string name="history_bulk_delete_short">Delete</string>
     <string name="home_bulk_tag_sheet_title">Bulk edit tags</string>
     <string name="home_bulk_tag_sheet_subtitle_intro">Tap to cycle:</string>
     <string name="home_bulk_tag_sheet_subtitle_add">Add to all,</string>
@@ -856,7 +862,9 @@
     <string name="appearance_gradient_subtitle">Show a subtle accent gradient behind the app</string>
     <string name="appearance_black_theme_effect_disabled">Can not enable in black theme</string>
     <string name="appearance_blur_title">Progressive blur</string>
-    <string name="appearance_blur_subtitle">Frosted glass blur effect at places</string>
+    <string name="appearance_blur_subtitle">Gradual blur at top and bottom edges</string>
+    <string name="appearance_liquid_glass_title">Liquid Glass</string>
+    <string name="appearance_liquid_glass_subtitle">For floating bars, sheets, and menus</string>
     <string name="appearance_custom_font_title">Font in use</string>
     <string name="appearance_custom_font_default">Default system font</string>
     <string name="appearance_custom_font_choose">Import font</string>
@@ -888,6 +896,7 @@
     <string name="palette_style_neutral">Neutral</string>
     <string name="palette_style_vibrant">Vibrant</string>
     <string name="palette_style_expressive">Expressive</string>
+    <string name="palette_style_cmf">CMF</string>
     <string name="palette_style_rainbow">Rainbow</string>
     <string name="palette_style_fruit_salad">Fruit salad</string>
     <string name="palette_style_monochrome">Monochrome</string>
