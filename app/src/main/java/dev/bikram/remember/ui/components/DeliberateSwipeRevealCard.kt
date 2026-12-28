@@ -6,18 +6,18 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -31,11 +31,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -43,15 +42,29 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.feedback.SwipeThresholdHaptic
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
-import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private val SwipeRailCornerOverdraw = 32.dp
+private const val REVEAL_VISIBILITY_THRESHOLD_PX = 4f
+private const val FALLBACK_DRAG_CLAMP_PX = 10_000f
+
+private class MutableFloatHolder(
+    var value: Float = 0f,
+)
+
+private class MutableJobHolder(
+    var value: Job? = null,
+)
 
 /**
  * Horizontal swipe with an explicit commit threshold (fraction of card width).
+ *
+ * Uses a plain [Box] + [BoxScope.matchParentSize] instead of `BoxWithConstraints` /
+ * `SubcomposeLayout` so LazyColumn prefetching and LookaheadScope passes stay fast while
+ * scrolling, and mounts the background and haptic observer only while horizontally displaced.
  */
 @Composable
 fun DeliberateSwipeRevealCard(
@@ -67,34 +80,33 @@ fun DeliberateSwipeRevealCard(
 ) {
     val scope = rememberCoroutineScope()
     var offsetX by remember { mutableFloatStateOf(0f) }
-    var laidOutWidthPx by remember { mutableFloatStateOf(0f) }
+    val laidOutWidthHolder = remember { MutableFloatHolder() }
+    val settleJobHolder = remember { MutableJobHolder() }
     val swipeSettleSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
 
-    // The gesture detector below lives inside a `pointerInput` whose keys are the measured width
-    // and the allow-flags - deliberately NOT these callbacks, since re-keying on a new lambda
-    // every recomposition would cancel an in-flight drag. That means the suspend block would
-    // otherwise capture whichever lambda existed when it last started and keep calling it
-    // forever, so a caller whose callback closes over changing state gets a stale one. That
-    // broke toggle actions: after a swipe flipped a note to starred/pinned, the captured lambda
-    // still meant "set starred/pinned = true", so the next swipe was a no-op instead of undoing
-    // it. Reading through these snapshots keeps the handler installed AND current.
+    // The gesture detector below lives inside a `pointerInput` whose keys are the allow-flags and
+    // threshold fraction - deliberately NOT these callbacks, since re-keying on a new lambda
+    // every recomposition would cancel an in-flight drag. Reading through snapshots keeps the
+    // handler installed AND current.
     val currentOnSwipeStartToEnd by rememberUpdatedState(onSwipeStartToEnd)
     val currentOnSwipeEndToStart by rememberUpdatedState(onSwipeEndToStart)
+    val currentSwipeSettleSpec by rememberUpdatedState(swipeSettleSpec)
 
-    BoxWithConstraints(modifier = modifier.clip(cardShape)) {
-        val constraintWidthPx =
-            if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat().coerceAtLeast(1f) else 0f
-        val widthPx =
+    val hasHorizontalOffset by remember { derivedStateOf { offsetX != 0f } }
+    val revealDirection by remember {
+        derivedStateOf {
             when {
-                laidOutWidthPx > 0f -> laidOutWidthPx
-                constraintWidthPx > 0f -> constraintWidthPx
-                else -> 0f
+                offsetX > REVEAL_VISIBILITY_THRESHOLD_PX -> 1
+                offsetX < -REVEAL_VISIBILITY_THRESHOLD_PX -> -1
+                else -> 0
             }
-        val dragClampPx = if (widthPx > 0f) widthPx else 10_000f
-        val thresholdPx =
-            if (widthPx > 0f) widthPx * commitThresholdFraction else Float.POSITIVE_INFINITY
+        }
+    }
 
+    if (hasHorizontalOffset) {
         SwipeThresholdHaptic {
+            val widthPx = laidOutWidthHolder.value
+            val thresholdPx = if (widthPx > 0f) widthPx * commitThresholdFraction else Float.POSITIVE_INFINITY
             thresholdPx.isFinite() &&
                 thresholdPx > 0f &&
                 (
@@ -102,102 +114,133 @@ fun DeliberateSwipeRevealCard(
                         (allowSwipeEndToStart && offsetX <= -thresholdPx)
                 )
         }
+    }
 
-        SubcomposeLayout(
-            Modifier
+    Box(
+        modifier =
+            modifier
                 .fillMaxWidth()
-                .onSizeChanged { size ->
-                    laidOutWidthPx = size.width.toFloat()
+                .clip(cardShape)
+                .onSizeChanged { measuredSize ->
+                    laidOutWidthHolder.value = measuredSize.width.toFloat()
                 },
-        ) { layoutConstraints ->
-            val foregroundMeasurable =
-                subcompose("foreground") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .offset { IntOffset(offsetX.roundToInt(), 0) }
-                            .pointerInput(
-                                dragClampPx,
-                                thresholdPx,
-                                allowSwipeStartToEnd,
-                                allowSwipeEndToStart,
-                            ) {
-                                val minOffset = if (allowSwipeEndToStart) -dragClampPx else 0f
-                                val maxOffset = if (allowSwipeStartToEnd) dragClampPx else 0f
-                                detectHorizontalDragGestures(
-                                    onHorizontalDrag = { _, dragAmount ->
-                                        offsetX = (offsetX + dragAmount).coerceIn(minOffset, maxOffset)
-                                    },
-                                    onDragEnd = {
-                                        scope.launch {
-                                            when {
-                                                allowSwipeStartToEnd && offsetX >= thresholdPx -> {
-                                                    currentOnSwipeStartToEnd()
-                                                    offsetX = 0f
-                                                }
-                                                allowSwipeEndToStart && offsetX <= -thresholdPx -> {
-                                                    currentOnSwipeEndToStart()
-                                                    offsetX = 0f
-                                                }
-                                                else -> {
-                                                    val start = offsetX
-                                                    val anim = Animatable(start)
-                                                    anim.animateTo(
-                                                        targetValue = 0f,
-                                                        animationSpec = swipeSettleSpec,
-                                                    ) {
-                                                        offsetX = value
-                                                    }
-                                                }
-                                            }
+    ) {
+        if (revealDirection != 0) {
+            DeliberateSwipeBackground(
+                draggingFromStart = revealDirection > 0,
+                offsetXProvider = { offsetX },
+                thresholdPxProvider = {
+                    val widthPx = laidOutWidthHolder.value
+                    if (widthPx > 0f) widthPx * commitThresholdFraction else Float.POSITIVE_INFINITY
+                },
+                backgroundContent = backgroundContent,
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+
+        val dragModifier =
+            if (allowSwipeStartToEnd || allowSwipeEndToStart) {
+                Modifier.pointerInput(
+                    commitThresholdFraction,
+                    allowSwipeStartToEnd,
+                    allowSwipeEndToStart,
+                ) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value = null
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            val widthPx =
+                                size.width.toFloat().takeIf { it > 0f } ?: laidOutWidthHolder.value
+                            val dragClampPx = if (widthPx > 0f) widthPx else FALLBACK_DRAG_CLAMP_PX
+                            val minOffset = if (allowSwipeEndToStart) -dragClampPx else 0f
+                            val maxOffset = if (allowSwipeStartToEnd) dragClampPx else 0f
+                            offsetX = (offsetX + dragAmount).coerceIn(minOffset, maxOffset)
+                        },
+                        onDragEnd = {
+                            val widthPx =
+                                size.width.toFloat().takeIf { it > 0f } ?: laidOutWidthHolder.value
+                            val thresholdPx =
+                                if (widthPx > 0f) widthPx * commitThresholdFraction else Float.POSITIVE_INFINITY
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value =
+                                scope.launch {
+                                    when {
+                                        allowSwipeStartToEnd && offsetX >= thresholdPx -> {
+                                            currentOnSwipeStartToEnd()
+                                            offsetX = 0f
                                         }
-                                    },
-                                    onDragCancel = {
-                                        scope.launch {
+                                        allowSwipeEndToStart && offsetX <= -thresholdPx -> {
+                                            currentOnSwipeEndToStart()
+                                            offsetX = 0f
+                                        }
+                                        else -> {
                                             val start = offsetX
                                             val anim = Animatable(start)
                                             anim.animateTo(
                                                 targetValue = 0f,
-                                                animationSpec = swipeSettleSpec,
+                                                animationSpec = currentSwipeSettleSpec,
                                             ) {
                                                 offsetX = value
                                             }
                                         }
-                                    },
-                                )
-                            },
-                    ) {
-                        content()
-                    }
-                }.first()
-            val foregroundPlaceable = foregroundMeasurable.measure(layoutConstraints)
-            val cardWidth = foregroundPlaceable.width
-            val cardHeight = foregroundPlaceable.height
-            val fixed = Constraints.fixed(cardWidth, cardHeight)
-            val backgroundMeasurable =
-                subcompose("background") {
-                    val revealProgress =
-                        if (thresholdPx.isFinite() && thresholdPx > 0f) {
-                            (abs(offsetX) / thresholdPx).coerceIn(0f, 1f)
-                        } else {
-                            0f
-                        }
-                    Box(Modifier.fillMaxSize()) {
-                        when {
-                            offsetX > 4f -> backgroundContent(true, revealProgress)
-                            offsetX < -4f -> backgroundContent(false, revealProgress)
-                        }
-                    }
-                }.first()
-            val backgroundPlaceable = backgroundMeasurable.measure(fixed)
-            layout(cardWidth, cardHeight) {
-                backgroundPlaceable.place(0, 0)
-                foregroundPlaceable.place(0, 0)
+                                    }
+                                }
+                        },
+                        onDragCancel = {
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value =
+                                scope.launch {
+                                    val start = offsetX
+                                    val anim = Animatable(start)
+                                    anim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = currentSwipeSettleSpec,
+                                    ) {
+                                        offsetX = value
+                                    }
+                                }
+                        },
+                    )
+                }
+            } else {
+                Modifier
             }
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(offsetX.roundToInt(), 0) }
+                    .then(dragModifier),
+        ) {
+            content()
         }
     }
 }
 
+@Composable
+private fun DeliberateSwipeBackground(
+    draggingFromStart: Boolean,
+    offsetXProvider: () -> Float,
+    thresholdPxProvider: () -> Float,
+    backgroundContent: @Composable BoxScope.(draggingFromStart: Boolean, revealProgress: Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val thresholdPx = thresholdPxProvider()
+    val revealProgress =
+        if (thresholdPx.isFinite() && thresholdPx > 0f) {
+            (abs(offsetXProvider()) / thresholdPx).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+    Box(modifier = modifier) {
+        backgroundContent(draggingFromStart, revealProgress)
+    }
+}
+
+@Immutable
 data class SwipeRevealTile(
     val key: String,
     @param:androidx.annotation.StringRes val labelRes: Int,
@@ -227,159 +270,179 @@ fun MultiActionSwipeRevealCard(
 ) {
     val scope = rememberCoroutineScope()
     var offsetX by remember { mutableFloatStateOf(0f) }
-    var laidOutWidthPx by remember { mutableFloatStateOf(0f) }
+    val laidOutWidthHolder = remember { MutableFloatHolder() }
+    val settleJobHolder = remember { MutableJobHolder() }
     val swipeSettleSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
     val currentOnRevealStarted by rememberUpdatedState(onRevealStarted)
     val currentOnRevealClosed by rememberUpdatedState(onRevealClosed)
-    val maxRevealWidthPx =
-        with(androidx.compose.ui.platform.LocalDensity.current) {
-            maxRevealWidth.toPx()
-        }
+    val currentSwipeSettleSpec by rememberUpdatedState(swipeSettleSpec)
+    val maxRevealWidthPx = with(LocalDensity.current) { maxRevealWidth.toPx() }
+    val hasStartActions = startActions.isNotEmpty()
+    val hasEndActions = endActions.isNotEmpty()
+    val openThresholdPx = (maxRevealWidthPx * 0.22f).coerceAtLeast(36f)
 
-    BoxWithConstraints(modifier = modifier.clip(cardShape)) {
-        val constraintWidthPx =
-            if (constraints.hasBoundedWidth) constraints.maxWidth.toFloat().coerceAtLeast(1f) else 0f
-        val widthPx =
+    val hasHorizontalOffset by remember { derivedStateOf { offsetX != 0f } }
+    val revealDirection by remember {
+        derivedStateOf {
             when {
-                laidOutWidthPx > 0f -> laidOutWidthPx
-                constraintWidthPx > 0f -> constraintWidthPx
-                else -> 0f
+                offsetX > REVEAL_VISIBILITY_THRESHOLD_PX && hasStartActions -> 1
+                offsetX < -REVEAL_VISIBILITY_THRESHOLD_PX && hasEndActions -> -1
+                else -> 0
             }
-        val startRevealPx =
-            if (startActions.isEmpty()) {
-                0f
-            } else {
-                maxRevealWidthPx.coerceAtMost(widthPx)
-            }
-        val endRevealPx =
-            if (endActions.isEmpty()) {
-                0f
-            } else {
-                maxRevealWidthPx.coerceAtMost(widthPx)
-            }
-        val openThresholdPx = (maxRevealWidthPx * 0.22f).coerceAtLeast(36f)
+        }
+    }
 
+    if (hasHorizontalOffset) {
         SwipeThresholdHaptic {
+            val widthPx = laidOutWidthHolder.value
+            val effectiveWidthPx = if (widthPx > 0f) widthPx else maxRevealWidthPx
+            val startRevealPx = if (hasStartActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
+            val endRevealPx = if (hasEndActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
             (startRevealPx > 0f && offsetX >= openThresholdPx) ||
                 (endRevealPx > 0f && offsetX <= -openThresholdPx)
         }
 
         LaunchedEffect(activeRevealKey, revealKey) {
             if (activeRevealKey != revealKey && offsetX != 0f) {
+                settleJobHolder.value?.cancel()
                 val anim = Animatable(offsetX)
                 anim.animateTo(
                     targetValue = 0f,
-                    animationSpec = swipeSettleSpec,
+                    animationSpec = currentSwipeSettleSpec,
                 ) {
                     offsetX = value
                 }
             }
         }
+    }
 
-        SubcomposeLayout(
-            Modifier
+    Box(
+        modifier =
+            modifier
                 .fillMaxWidth()
-                .onSizeChanged { size ->
-                    laidOutWidthPx = size.width.toFloat()
+                .clip(cardShape)
+                .onSizeChanged { measuredSize ->
+                    laidOutWidthHolder.value = measuredSize.width.toFloat()
                 },
-        ) { layoutConstraints ->
-            val foregroundMeasurable =
-                subcompose("foreground") {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .offset { IntOffset(offsetX.roundToInt(), 0) }
-                            .pointerInput(startRevealPx, endRevealPx, openThresholdPx) {
-                                detectHorizontalDragGestures(
-                                    onDragStart = {
-                                        currentOnRevealStarted?.invoke()
-                                    },
-                                    onHorizontalDrag = { _, dragAmount ->
-                                        offsetX = (offsetX + dragAmount).coerceIn(-endRevealPx, startRevealPx)
-                                    },
-                                    onDragEnd = {
-                                        scope.launch {
-                                            val target =
-                                                when {
-                                                    offsetX >= openThresholdPx && startRevealPx > 0f -> startRevealPx
-                                                    offsetX <= -openThresholdPx && endRevealPx > 0f -> -endRevealPx
-                                                    else -> 0f
-                                                }
-                                            if (target == 0f) {
-                                                currentOnRevealClosed?.invoke()
-                                            } else {
-                                                currentOnRevealStarted?.invoke()
-                                            }
-                                            val anim = Animatable(offsetX)
-                                            anim.animateTo(
-                                                targetValue = target,
-                                                animationSpec = swipeSettleSpec,
-                                            ) {
-                                                offsetX = value
-                                            }
-                                        }
-                                    },
-                                    onDragCancel = {
-                                        scope.launch {
-                                            currentOnRevealClosed?.invoke()
-                                            val anim = Animatable(offsetX)
-                                            anim.animateTo(
-                                                targetValue = 0f,
-                                                animationSpec = swipeSettleSpec,
-                                            ) {
-                                                offsetX = value
-                                            }
-                                        }
-                                    },
-                                )
-                            },
-                    ) {
-                        content()
-                    }
-                }.first()
-            val foregroundPlaceable = foregroundMeasurable.measure(layoutConstraints)
-            val cardWidth = foregroundPlaceable.width
-            val cardHeight = foregroundPlaceable.height
-            val fixed = Constraints.fixed(cardWidth, cardHeight)
-            val backgroundMeasurable =
-                subcompose("background") {
-                    val revealProgress = (abs(offsetX) / maxRevealWidthPx).coerceIn(0f, 1f)
-                    Box(Modifier.fillMaxSize()) {
-                        if (offsetX > 4f && startActions.isNotEmpty()) {
-                            SwipeActionRail(
-                                actions = startActions,
-                                revealWidth = maxRevealWidth,
-                                revealProgress = revealProgress,
-                                alignToStart = true,
-                                onActionClick = {
-                                    scope.launch {
-                                        offsetX = 0f
-                                        onRevealClosed?.invoke()
-                                    }
-                                },
-                            )
-                        } else if (offsetX < -4f && endActions.isNotEmpty()) {
-                            SwipeActionRail(
-                                actions = endActions,
-                                revealWidth = maxRevealWidth,
-                                revealProgress = revealProgress,
-                                alignToStart = false,
-                                onActionClick = {
-                                    scope.launch {
-                                        offsetX = 0f
-                                        onRevealClosed?.invoke()
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }.first()
-            val backgroundPlaceable = backgroundMeasurable.measure(fixed)
-            layout(cardWidth, cardHeight) {
-                backgroundPlaceable.place(0, 0)
-                foregroundPlaceable.place(0, 0)
-            }
+    ) {
+        if (revealDirection != 0) {
+            MultiActionSwipeBackground(
+                alignToStart = revealDirection > 0,
+                actions = if (revealDirection > 0) startActions else endActions,
+                maxRevealWidth = maxRevealWidth,
+                maxRevealWidthPx = maxRevealWidthPx,
+                offsetXProvider = { offsetX },
+                onActionClick = {
+                    settleJobHolder.value?.cancel()
+                    settleJobHolder.value = null
+                    offsetX = 0f
+                    currentOnRevealClosed?.invoke()
+                },
+                modifier = Modifier.matchParentSize(),
+            )
         }
+
+        val dragModifier =
+            if (hasStartActions || hasEndActions) {
+                Modifier.pointerInput(hasStartActions, hasEndActions, maxRevealWidthPx, openThresholdPx) {
+                    detectHorizontalDragGestures(
+                        onDragStart = {
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value = null
+                            currentOnRevealStarted?.invoke()
+                        },
+                        onHorizontalDrag = { _, dragAmount ->
+                            val widthPx =
+                                size.width.toFloat().takeIf { it > 0f } ?: laidOutWidthHolder.value
+                            val effectiveWidthPx = if (widthPx > 0f) widthPx else maxRevealWidthPx
+                            val startRevealPx =
+                                if (hasStartActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
+                            val endRevealPx =
+                                if (hasEndActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
+                            offsetX = (offsetX + dragAmount).coerceIn(-endRevealPx, startRevealPx)
+                        },
+                        onDragEnd = {
+                            val widthPx =
+                                size.width.toFloat().takeIf { it > 0f } ?: laidOutWidthHolder.value
+                            val effectiveWidthPx = if (widthPx > 0f) widthPx else maxRevealWidthPx
+                            val startRevealPx =
+                                if (hasStartActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
+                            val endRevealPx =
+                                if (hasEndActions) maxRevealWidthPx.coerceAtMost(effectiveWidthPx) else 0f
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value =
+                                scope.launch {
+                                    val target =
+                                        when {
+                                            offsetX >= openThresholdPx && startRevealPx > 0f -> startRevealPx
+                                            offsetX <= -openThresholdPx && endRevealPx > 0f -> -endRevealPx
+                                            else -> 0f
+                                        }
+                                    if (target == 0f) {
+                                        currentOnRevealClosed?.invoke()
+                                    } else {
+                                        currentOnRevealStarted?.invoke()
+                                    }
+                                    val anim = Animatable(offsetX)
+                                    anim.animateTo(
+                                        targetValue = target,
+                                        animationSpec = currentSwipeSettleSpec,
+                                    ) {
+                                        offsetX = value
+                                    }
+                                }
+                        },
+                        onDragCancel = {
+                            settleJobHolder.value?.cancel()
+                            settleJobHolder.value =
+                                scope.launch {
+                                    currentOnRevealClosed?.invoke()
+                                    val anim = Animatable(offsetX)
+                                    anim.animateTo(
+                                        targetValue = 0f,
+                                        animationSpec = currentSwipeSettleSpec,
+                                    ) {
+                                        offsetX = value
+                                    }
+                                }
+                        },
+                    )
+                }
+            } else {
+                Modifier
+            }
+
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .offset { IntOffset(offsetX.roundToInt(), 0) }
+                    .then(dragModifier),
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun MultiActionSwipeBackground(
+    alignToStart: Boolean,
+    actions: List<SwipeRevealTile>,
+    maxRevealWidth: Dp,
+    maxRevealWidthPx: Float,
+    offsetXProvider: () -> Float,
+    onActionClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val revealProgress = (abs(offsetXProvider()) / maxRevealWidthPx).coerceIn(0f, 1f)
+    Box(modifier = modifier) {
+        SwipeActionRail(
+            actions = actions,
+            revealWidth = maxRevealWidth,
+            revealProgress = revealProgress,
+            alignToStart = alignToStart,
+            onActionClick = onActionClick,
+        )
     }
 }
 
