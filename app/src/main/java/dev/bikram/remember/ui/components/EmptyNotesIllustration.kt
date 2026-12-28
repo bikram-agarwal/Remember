@@ -15,6 +15,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -41,7 +42,6 @@ import dev.bikram.remember.ui.common.isSmallLandscape
 import dev.bikram.remember.ui.theme.LocalReducedMotion
 import dev.bikram.remember.ui.theme.MorphPolygonShape
 import dev.bikram.remember.ui.theme.RememberTheme
-import dev.bikram.remember.ui.theme.RoundedPolygonShape
 
 private const val ARTBOARD_W = 220f
 private const val ARTBOARD_H = 220f
@@ -256,7 +256,7 @@ private fun ExpressiveEmptyBackdrop(
     val reducedMotion = LocalReducedMotion.current
     val shape: Shape =
         if (reducedMotion) {
-            remember(polygon) { RoundedPolygonShape(polygon) }
+            polygon.toShape()
         } else {
             val morph = remember(polygon, morphTo) { Morph(polygon, morphTo) }
             val transition = rememberInfiniteTransition(label = "emptyBackdropMorph")

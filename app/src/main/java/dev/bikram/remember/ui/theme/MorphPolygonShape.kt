@@ -9,27 +9,12 @@ import androidx.compose.ui.graphics.asComposePath
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.graphics.shapes.Morph
-import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
 
 /**
- * Adapts normalized MaterialShapes polygons to Compose's Shape contract so they can be
- * used with clipping, borders, and touch targets like regular M3 shape tokens.
+ * Adapts animated [Morph] polygons between two MaterialShapes to Compose's [Shape] contract.
+ * Static polygons use Material 3's built-in `RoundedPolygon.toShape()`.
  */
-internal class RoundedPolygonShape(
-    private val polygon: RoundedPolygon,
-) : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density,
-    ): Outline {
-        val path = polygon.toPath().asComposePath()
-        path.transform(pathBoundsMatrix(path, size))
-        return Outline.Generic(path)
-    }
-}
-
 internal class MorphPolygonShape(
     private val morph: Morph,
     private val progress: Float,

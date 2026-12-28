@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,9 +23,10 @@ fun DeleteTagConfirmDialog(
     modifier: Modifier = Modifier,
     onShowNotes: (() -> Unit)? = null,
 ) {
-    AlertDialog(
+    RememberAlertDialog(
         onDismissRequest = onDismiss,
         modifier = modifier,
+        properties = rememberDialogProperties(),
         title = { Text(stringResource(R.string.tag_editor_delete_confirm_title, tagName)) },
         text = { Text(stringResource(R.string.tag_editor_delete_confirm_body, noteCount)) },
         confirmButton = {

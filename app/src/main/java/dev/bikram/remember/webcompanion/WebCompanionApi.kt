@@ -3,6 +3,7 @@ package dev.bikram.remember.webcompanion
 import androidx.compose.ui.graphics.toArgb
 import dev.bikram.remember.data.ActionType
 import dev.bikram.remember.data.ChecklistItemEntity
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.GroupBy
 import dev.bikram.remember.data.Importance
 import dev.bikram.remember.data.NoteAction
@@ -21,6 +22,7 @@ import dev.bikram.remember.data.SortKey
 import dev.bikram.remember.data.TagPalette
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.Visibility
+import dev.bikram.remember.data.exceedsContentLimit
 import dev.bikram.remember.data.getActiveReminders
 import dev.bikram.remember.data.isValidEmailActionValue
 import dev.bikram.remember.data.isValidPhoneActionValue
@@ -222,6 +224,8 @@ data class WebNotesResponse(
     val accent: String? = null,
     /** The phone's "Use pure black dark theme" (see [webPureBlack]); the page applies it while it is in dark mode. */
     val pureBlack: Boolean = false,
+    /** The phone's "Liquid glass" setting; the page enables refractive liquid glass chrome and glass cards when on. */
+    val liquidGlass: Boolean = false,
     /** The largest picture or file the browser may upload (bytes); the page checks it before sending anything. */
     val maxUploadBytes: Long = WebCompanionApi.MAX_UPLOAD_BYTES,
     val serverTime: Long,
@@ -315,6 +319,7 @@ class WebCompanionApi(
     private val viewOptionsProvider: suspend () -> ViewOptions = { ViewOptions() },
     private val accentProvider: suspend () -> String? = { null },
     private val pureBlackProvider: suspend () -> Boolean = { false },
+    private val liquidGlassProvider: suspend () -> Boolean = { false },
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
     private val mediaSigner: MediaUrlSigner = MediaUrlSigner(clock = clock),
@@ -710,6 +715,7 @@ class WebCompanionApi(
                 tagColors = resolveTagColors(visibleNotes.flatMap { note -> note.tags } + tags),
                 accent = accentProvider(),
                 pureBlack = pureBlackProvider(),
+                liquidGlass = liquidGlassProvider(),
                 serverTime = clock(),
             )
         return HttpResponse.json(json.encodeToString(payload))
@@ -805,6 +811,9 @@ class WebCompanionApi(
             runCatching { json.decodeFromString<WebSaveNoteRequest>(request.bodyText()) }.getOrNull()
                 ?: return HttpResponse.error(400, "Invalid JSON")
         val kind = parseNoteKind(body.kind)
+        validateSaveContentLimits(body, kind, existing = null)?.let { errorMessage ->
+            return HttpResponse.error(400, errorMessage)
+        }
         val actions = resolveActions(body.actions, existing = null) ?: return HttpResponse.error(400, "Invalid notification action")
         val icon = resolveWebIconKey(body.icon, existingKey = null) ?: return HttpResponse.error(400, "Invalid icon")
         val options = buildNoteOptions(body, existing = null, actions = actions, icon = icon)
@@ -1030,6 +1039,9 @@ class WebCompanionApi(
             return HttpResponse.error(409, "This note was changed on the phone. Reload it before saving.")
         }
         val targetKind = parseNoteKind(body.kind)
+        validateSaveContentLimits(body, targetKind, existing = existing)?.let { errorMessage ->
+            return HttpResponse.error(400, errorMessage)
+        }
         val actions = resolveActions(body.actions, existing = existing.note) ?: return HttpResponse.error(400, "Invalid notification action")
         val icon = resolveWebIconKey(body.icon, existing.note.iconKey) ?: return HttpResponse.error(400, "Invalid icon")
         val options = buildNoteOptions(body, existing = existing.note, actions = actions, icon = icon)
@@ -1286,6 +1298,36 @@ class WebCompanionApi(
             reminders = reminderList,
             uncheckAllOnDone = existing?.uncheckAllOnDone ?: false,
         )
+    }
+
+    private fun validateSaveContentLimits(
+        body: WebSaveNoteRequest,
+        targetKind: NoteKind,
+        existing: NoteWithItems?,
+    ): String? {
+        if (exceedsContentLimit(body.title.length, ContentLimits.MAX_TITLE_CHARS, existing?.note?.title?.length)) {
+            return "Title is too long (max ${ContentLimits.MAX_TITLE_CHARS} characters)"
+        }
+        if (targetKind == NoteKind.NOTE) {
+            if (exceedsContentLimit(body.body.length, ContentLimits.MAX_NOTE_BODY_CHARS, existing?.note?.body?.length)) {
+                return "Note is too long (max ${ContentLimits.MAX_NOTE_BODY_CHARS} characters)"
+            }
+        } else {
+            if (exceedsContentLimit(body.items.size, ContentLimits.MAX_CHECKLIST_ITEMS, existing?.items?.size)) {
+                return "Checklist has too many items (max ${ContentLimits.MAX_CHECKLIST_ITEMS} items)"
+            }
+            val existingItemsById = existing?.items?.associateBy { item -> item.id }.orEmpty()
+            for (item in body.items) {
+                val previousItem = existingItemsById[item.id]
+                if (exceedsContentLimit(item.text.length, ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS, previousItem?.text?.length)) {
+                    return "Checklist item is too long (max ${ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS} characters)"
+                }
+                if (exceedsContentLimit(item.details.length, ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS, previousItem?.details?.length)) {
+                    return "Checklist item details are too long (max ${ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS} characters)"
+                }
+            }
+        }
+        return null
     }
 
     private fun toPersistableItems(items: List<WebChecklistItemDto>): List<PersistableChecklistItem> {

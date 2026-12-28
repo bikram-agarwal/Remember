@@ -37,6 +37,17 @@ internal fun markdownHorizontalRuleLineStarts(source: String): List<Int> {
 }
 
 /**
+ * Projects [source] into the exact plain text that [MarkdownOutputTransformation] writes into
+ * `TextFieldBuffer` in Live Preview edit mode (honoring [LIVE_PREVIEW_HIGHLIGHT_MAX_CHARS]).
+ */
+internal fun projectLivePreviewMarkdownText(source: String): String {
+    if (source.isEmpty() || source.length > LIVE_PREVIEW_HIGHLIGHT_MAX_CHARS) {
+        return source
+    }
+    return MarkdownPreviewTransformationBuilder(source = source, styler = null).buildPlainText()
+}
+
+/**
  * Emit individual display edits so Compose owns the field's cursor/selection mapping.
  * The preview's source positions are only used for styling and drawing editor decorations.
  */
@@ -48,6 +59,11 @@ internal class MarkdownOutputTransformation(
     // receives a new OutputTransformation instance, which makes autocorrect keyboards drop the
     // word being composed. Compose re-runs transformOutput when this state changes instead.
     var settledSource by mutableStateOf(initialSettledSource)
+    var searchQuery by mutableStateOf("")
+    var searchFallbackToWordTokens by mutableStateOf(false)
+    var searchActiveRange by mutableStateOf<TextMatchRange?>(null)
+    var searchActiveOccurrenceIndex by mutableStateOf(-1)
+    var searchColors by mutableStateOf<SearchHighlightColors?>(null)
     private var lastSource: String? = null
     private var lastHighlighted: Boolean? = null
     private var lastPreview: MarkdownPreview? = null
@@ -56,6 +72,15 @@ internal class MarkdownOutputTransformation(
         val preview = preview(toString())
         preview.edits.forEach { edit -> replace(edit.start, edit.end, edit.text) }
         preview.text.spanStyles.forEach { span -> addStyle(span.item, span.start, span.end) }
+        searchColors?.let { colors ->
+            applySearchHighlights(
+                query = searchQuery,
+                fallbackToWordTokens = searchFallbackToWordTokens,
+                activeRange = searchActiveRange,
+                colors = colors,
+                activeOccurrenceIndex = searchActiveOccurrenceIndex,
+            )
+        }
     }
 
     fun preview(source: String): MarkdownPreview {
@@ -85,14 +110,40 @@ internal class MarkdownOutputTransformation(
 
 private class MarkdownPreviewTransformationBuilder(
     private val source: String,
-    private val styler: MarkdownStyler,
+    private val styler: MarkdownStyler?,
 ) {
     private val hiddenRanges = mutableListOf<HiddenRange>()
     private val styleRanges = mutableListOf<MarkdownStyleRange>()
     private val dateSpanMarkers = mutableListOf<DateSpanPaddingSpec>()
     private val insertedTextBeforeSourceIndex = mutableMapOf<Int, String>()
 
+    fun buildPlainText(): String {
+        collectMarkdownRanges()
+        val normalizedHiddenRanges = hiddenRanges.normalized()
+        val transformedText = StringBuilder(source.length)
+        var hiddenRangeIndex = 0
+
+        for (sourceIndex in source.indices) {
+            insertedTextBeforeSourceIndex[sourceIndex]?.let(transformedText::append)
+            while (
+                hiddenRangeIndex < normalizedHiddenRanges.size &&
+                sourceIndex >= normalizedHiddenRanges[hiddenRangeIndex].end
+            ) {
+                hiddenRangeIndex++
+            }
+            val hidden =
+                hiddenRangeIndex < normalizedHiddenRanges.size &&
+                    sourceIndex >= normalizedHiddenRanges[hiddenRangeIndex].start &&
+                    sourceIndex < normalizedHiddenRanges[hiddenRangeIndex].end
+            if (!hidden) {
+                transformedText.append(source[sourceIndex])
+            }
+        }
+        return transformedText.toString()
+    }
+
     fun build(): MarkdownPreview {
+        val activeStyler = requireNotNull(styler)
         collectMarkdownRanges()
         val normalizedHiddenRanges = hiddenRanges.normalized()
         val transformedText = StringBuilder(source.length)
@@ -152,7 +203,7 @@ private class MarkdownPreviewTransformationBuilder(
                     }
                 }
                 datePillRanges.forEach { pillRange ->
-                    addStyle(styler.dateChipSpanStyle, pillRange.start, pillRange.endExclusive)
+                    addStyle(activeStyler.dateChipSpanStyle, pillRange.start, pillRange.endExclusive)
                 }
             }
 
@@ -170,22 +221,29 @@ private class MarkdownPreviewTransformationBuilder(
     }
 
     private fun collectMarkdownRanges() {
+        val activeStyler = styler
         val syntax = parseMarkdownDocument(source)
         for (line in syntax.lines) {
             if (line.contentStart > line.start) hiddenRanges.add(HiddenRange(line.start, line.contentStart))
             when (line.kind) {
-                MarkdownBlockKind.Heading -> styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, styler.headingSpanStyle(line.headingLevel)))
+                MarkdownBlockKind.Heading ->
+                    if (activeStyler != null) {
+                        styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, activeStyler.headingSpanStyle(line.headingLevel)))
+                    }
                 MarkdownBlockKind.Checklist -> {
                     insertedTextBeforeSourceIndex[line.start] = line.indent + if (line.checked) LIVE_PREVIEW_CHECKED_CHECKLIST_MARKER else LIVE_PREVIEW_UNCHECKED_CHECKLIST_MARKER
-                    if (line.checked) styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, styler.strikethroughSpanStyle))
+                    if (line.checked && activeStyler != null) styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, activeStyler.strikethroughSpanStyle))
                 }
                 MarkdownBlockKind.Bullet -> insertedTextBeforeSourceIndex[line.start] = "  " + line.indent + "\u2022 "
                 MarkdownBlockKind.Numbered -> insertedTextBeforeSourceIndex[line.start] = " " + line.indent + line.number + ". "
                 MarkdownBlockKind.Quote -> {
                     insertedTextBeforeSourceIndex[line.start] = LIVE_PREVIEW_QUOTE_MARKER
-                    styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, styler.quoteSpanStyle))
+                    if (activeStyler != null) styleRanges.add(MarkdownStyleRange(line.contentStart, line.end, activeStyler.quoteSpanStyle))
                 }
-                MarkdownBlockKind.Code -> styleRanges.add(MarkdownStyleRange(line.start, line.end, styler.codeBlockSpanStyle))
+                MarkdownBlockKind.Code ->
+                    if (activeStyler != null) {
+                        styleRanges.add(MarkdownStyleRange(line.start, line.end, activeStyler.codeBlockSpanStyle))
+                    }
                 else -> Unit
             }
         }
@@ -198,15 +256,17 @@ private class MarkdownPreviewTransformationBuilder(
                 // delete the chip it is attached to.
                 insertedTextBeforeSourceIndex[span.openStart] = LIVE_PREVIEW_DATE_INNER_PAD
                 insertedTextBeforeSourceIndex[span.closeStart] = LIVE_PREVIEW_DATE_INNER_PAD
-                dateSpanMarkers.add(
-                    DateSpanPaddingSpec(
-                        openStart = span.openStart,
-                        closeStart = span.closeStart,
-                        innerTrailLength = LIVE_PREVIEW_DATE_INNER_PAD.length,
-                    ),
-                )
-            } else {
-                styleRanges.add(MarkdownStyleRange(span.openEnd, span.closeStart, styler.inlineSpanStyle(span.kind)))
+                if (activeStyler != null) {
+                    dateSpanMarkers.add(
+                        DateSpanPaddingSpec(
+                            openStart = span.openStart,
+                            closeStart = span.closeStart,
+                            innerTrailLength = LIVE_PREVIEW_DATE_INNER_PAD.length,
+                        ),
+                    )
+                }
+            } else if (activeStyler != null) {
+                styleRanges.add(MarkdownStyleRange(span.openEnd, span.closeStart, activeStyler.inlineSpanStyle(span.kind)))
             }
         }
     }

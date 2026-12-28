@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -39,8 +40,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -502,76 +501,71 @@ fun DevOptionsRoute(
                         },
                     ) {
                         GroupedListColumn(modifier = Modifier.fillMaxWidth()) {
-                            GroupedListItem(position = GroupPosition.FIRST) {
-                                DevActionRow(
-                                    label = if (hasMockNotes) stringResource(R.string.dev_options_mock_notes_already_exist) else stringResource(R.string.dev_options_create_mock_notes),
-                                    enabled = !hasMockNotes,
-                                    onClick = {
-                                        scope.launch(Dispatchers.IO) {
-                                            val count =
-                                                DemoNoteSeed
-                                                    .seedFullDemoNotes(
-                                                        context = context,
-                                                        noteRepository = noteRepository,
-                                                        markAllAsMock = true,
-                                                    ).createdCount
-                                            withContext(Dispatchers.Main) {
-                                                Toast
-                                                    .makeText(
-                                                        context,
-                                                        resources.getQuantityString(
-                                                            R.plurals.dev_options_toast_mock_created,
-                                                            count,
-                                                            count,
-                                                        ),
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
-                                            }
+                            DevActionRow(
+                                position = GroupPosition.FIRST,
+                                label = if (hasMockNotes) stringResource(R.string.dev_options_mock_notes_already_exist) else stringResource(R.string.dev_options_create_mock_notes),
+                                enabled = !hasMockNotes,
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        val count =
+                                            DemoNoteSeed
+                                                .seedFullDemoNotes(
+                                                    context = context,
+                                                    noteRepository = noteRepository,
+                                                    markAllAsMock = true,
+                                                ).createdCount
+                                        withContext(Dispatchers.Main) {
+                                            Toast
+                                                .makeText(
+                                                    context,
+                                                    resources.getQuantityString(
+                                                        R.plurals.dev_options_toast_mock_created,
+                                                        count,
+                                                        count,
+                                                    ),
+                                                    Toast.LENGTH_SHORT,
+                                                ).show()
                                         }
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_clear_mock_data),
-                                    enabled = hasMockNotes,
-                                    onClick = {
-                                        scope.launch(Dispatchers.IO) {
-                                            deleteMockNotes(noteRepository)
-                                            withContext(Dispatchers.Main) {
-                                                Toast.makeText(context, resources.getString(R.string.dev_options_toast_mock_cleared), Toast.LENGTH_SHORT).show()
-                                            }
+                                    }
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_clear_mock_data),
+                                enabled = hasMockNotes,
+                                onClick = {
+                                    scope.launch(Dispatchers.IO) {
+                                        deleteMockNotes(noteRepository)
+                                        withContext(Dispatchers.Main) {
+                                            Toast.makeText(context, resources.getString(R.string.dev_options_toast_mock_cleared), Toast.LENGTH_SHORT).show()
                                         }
-                                    },
-                                )
-                            }
+                                    }
+                                },
+                            )
                             GroupedListItem(position = GroupPosition.MIDDLE) {
                                 NotificationButtonGrid(context = context, noteRepository = noteRepository, scope = scope)
                             }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_notif_overdue),
-                                    onClick = { fireNotifOverdue(context, noteRepository, reminderPrefs, scope) },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_notif_mock_update),
-                                    onClick = {
-                                        rememberUpdateState.devReleaseMockShowUpdateAvailable()
-                                        onBack()
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.LAST) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_notif_mock_play),
-                                    onClick = {
-                                        rememberUpdateState.devReleaseMockStartPlayUpdateBannerSequence()
-                                        onBack()
-                                    },
-                                )
-                            }
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_notif_overdue),
+                                onClick = { fireNotifOverdue(context, noteRepository, reminderPrefs, scope) },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_notif_mock_update),
+                                onClick = {
+                                    rememberUpdateState.devReleaseMockShowUpdateAvailable()
+                                    onBack()
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.LAST,
+                                label = stringResource(R.string.dev_options_notif_mock_play),
+                                onClick = {
+                                    rememberUpdateState.devReleaseMockStartPlayUpdateBannerSequence()
+                                    onBack()
+                                },
+                            )
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -624,75 +618,70 @@ fun DevOptionsRoute(
                         },
                     ) {
                         GroupedListColumn(modifier = Modifier.fillMaxWidth()) {
-                            GroupedListItem(position = GroupPosition.FIRST) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_force_refresh),
-                                    onClick = {
-                                        scope.launch { notesWidgetUpdater.refreshAll() }
-                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_refresh), Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_force_crash),
-                                    onClick = {
-                                        Handler(Looper.getMainLooper()).post {
-                                            throw DeveloperTriggeredCrashException("Developer-triggered crash")
-                                        }
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_copy_diagnostics),
-                                    onClick = {
-                                        scope.launch {
-                                            DiagnosticLog.record(context, "Diagnostic dump copied from Developer options")
-                                            val file = DiagnosticLog.createShareFile(context)
-                                            val text = runCatching { file.readText() }.getOrElse { "Failed to read diagnostic log" }
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            clipboard.setPrimaryClip(ClipData.newPlainText("Diagnostics", text))
-                                            Toast.makeText(context, resources.getString(R.string.dev_options_toast_diagnostics_copied), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_export_logs),
-                                    onClick = {
-                                        scope.launch {
-                                            DiagnosticLog.record(context, "Diagnostic log exported from Developer options")
-                                            val diagnosticsFile = DiagnosticLog.createShareFile(context)
-                                            val diagnosticsUri =
-                                                FileProvider.getUriForFile(
-                                                    context,
-                                                    "${context.packageName}.fileprovider",
-                                                    diagnosticsFile,
-                                                )
-                                            val shareIntent =
-                                                Intent(Intent.ACTION_SEND).apply {
-                                                    setDataAndType(diagnosticsUri, "text/plain")
-                                                    putExtra(Intent.EXTRA_STREAM, diagnosticsUri)
-                                                    putExtra(Intent.EXTRA_TITLE, diagnosticsFile.name)
-                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                                    clipData = ClipData.newUri(context.contentResolver, diagnosticsFile.name, diagnosticsUri)
-                                                }
-                                            val _ = runCatching { context.startActivity(Intent.createChooser(shareIntent, resources.getString(R.string.dev_options_export_logs_chooser))) }
-                                        }
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.LAST) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_clear_logs),
-                                    onClick = {
-                                        DiagnosticLog.clear(context)
-                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_logs_cleared), Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
+                            DevActionRow(
+                                position = GroupPosition.FIRST,
+                                label = stringResource(R.string.dev_options_force_refresh),
+                                onClick = {
+                                    scope.launch { notesWidgetUpdater.refreshAll() }
+                                    Toast.makeText(context, resources.getString(R.string.dev_options_toast_refresh), Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_force_crash),
+                                onClick = {
+                                    Handler(Looper.getMainLooper()).post {
+                                        throw DeveloperTriggeredCrashException("Developer-triggered crash")
+                                    }
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_copy_diagnostics),
+                                onClick = {
+                                    scope.launch {
+                                        DiagnosticLog.record(context, "Diagnostic dump copied from Developer options")
+                                        val file = DiagnosticLog.createShareFile(context)
+                                        val text = runCatching { file.readText() }.getOrElse { "Failed to read diagnostic log" }
+                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                        clipboard.setPrimaryClip(ClipData.newPlainText("Diagnostics", text))
+                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_diagnostics_copied), Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_export_logs),
+                                onClick = {
+                                    scope.launch {
+                                        DiagnosticLog.record(context, "Diagnostic log exported from Developer options")
+                                        val diagnosticsFile = DiagnosticLog.createShareFile(context)
+                                        val diagnosticsUri =
+                                            FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                diagnosticsFile,
+                                            )
+                                        val shareIntent =
+                                            Intent(Intent.ACTION_SEND).apply {
+                                                setDataAndType(diagnosticsUri, "text/plain")
+                                                putExtra(Intent.EXTRA_STREAM, diagnosticsUri)
+                                                putExtra(Intent.EXTRA_TITLE, diagnosticsFile.name)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                clipData = ClipData.newUri(context.contentResolver, diagnosticsFile.name, diagnosticsUri)
+                                            }
+                                        val _ = runCatching { context.startActivity(Intent.createChooser(shareIntent, resources.getString(R.string.dev_options_export_logs_chooser))) }
+                                    }
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.LAST,
+                                label = stringResource(R.string.dev_options_clear_logs),
+                                onClick = {
+                                    DiagnosticLog.clear(context)
+                                    Toast.makeText(context, resources.getString(R.string.dev_options_toast_logs_cleared), Toast.LENGTH_SHORT).show()
+                                },
+                            )
                         }
                     }
                     Spacer(Modifier.height(24.dp))
@@ -711,53 +700,49 @@ fun DevOptionsRoute(
                         },
                     ) {
                         GroupedListColumn(modifier = Modifier.fillMaxWidth()) {
-                            GroupedListItem(position = GroupPosition.FIRST) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_reset_first_launch),
-                                    onClick = {
-                                        scope.launch { onboardingPrefs.resetIntroSeen() }
-                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_first_launch_reset), Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_reset_skipped_update),
-                                    onClick = {
-                                        scope.launch { updatePrefs.clearGithubReleaseAck() }
-                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_skipped_cleared), Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.MIDDLE) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_clear_update_dedupe),
-                                    onClick = {
-                                        scope.launch { updatePrefs.clearUpdateLastNotifiedDedupeKey() }
-                                        Toast.makeText(context, resources.getString(R.string.dev_options_toast_update_dedupe_cleared), Toast.LENGTH_SHORT).show()
-                                    },
-                                )
-                            }
-                            GroupedListItem(position = GroupPosition.LAST) {
-                                DevActionRow(
-                                    label = stringResource(R.string.dev_options_delete_cached_update_apk),
-                                    onClick = {
-                                        scope.launch {
-                                            val deleted =
-                                                withContext(Dispatchers.IO) {
-                                                    java.io.File(context.cacheDir, REMEMBER_UPDATE_APK_CACHE_NAME).delete()
-                                                }
-                                            val message =
-                                                if (deleted) {
-                                                    R.string.dev_options_toast_cached_update_apk_deleted
-                                                } else {
-                                                    R.string.dev_options_toast_no_cached_update_apk
-                                                }
-                                            Toast.makeText(context, resources.getString(message), Toast.LENGTH_SHORT).show()
-                                        }
-                                    },
-                                )
-                            }
+                            DevActionRow(
+                                position = GroupPosition.FIRST,
+                                label = stringResource(R.string.dev_options_reset_first_launch),
+                                onClick = {
+                                    scope.launch { onboardingPrefs.resetIntroSeen() }
+                                    Toast.makeText(context, resources.getString(R.string.dev_options_toast_first_launch_reset), Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_reset_skipped_update),
+                                onClick = {
+                                    scope.launch { updatePrefs.clearGithubReleaseAck() }
+                                    Toast.makeText(context, resources.getString(R.string.dev_options_toast_skipped_cleared), Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.MIDDLE,
+                                label = stringResource(R.string.dev_options_clear_update_dedupe),
+                                onClick = {
+                                    scope.launch { updatePrefs.clearUpdateLastNotifiedDedupeKey() }
+                                    Toast.makeText(context, resources.getString(R.string.dev_options_toast_update_dedupe_cleared), Toast.LENGTH_SHORT).show()
+                                },
+                            )
+                            DevActionRow(
+                                position = GroupPosition.LAST,
+                                label = stringResource(R.string.dev_options_delete_cached_update_apk),
+                                onClick = {
+                                    scope.launch {
+                                        val deleted =
+                                            withContext(Dispatchers.IO) {
+                                                java.io.File(context.cacheDir, REMEMBER_UPDATE_APK_CACHE_NAME).delete()
+                                            }
+                                        val message =
+                                            if (deleted) {
+                                                R.string.dev_options_toast_cached_update_apk_deleted
+                                            } else {
+                                                R.string.dev_options_toast_no_cached_update_apk
+                                            }
+                                        Toast.makeText(context, resources.getString(message), Toast.LENGTH_SHORT).show()
+                                    }
+                                },
+                            )
                         }
                         Spacer(Modifier.height(8.dp))
                         Button(
@@ -905,6 +890,7 @@ private fun DevDeveloperModeCard(
     GroupedListColumn(modifier = modifier.fillMaxWidth()) {
         GroupedListItem(
             position = GroupPosition.ONLY,
+            onClick = { onDeveloperOptionsEnabledChange(!developerOptionsEnabled) },
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             Row(
@@ -987,13 +973,12 @@ private fun DevActionSection(
     ) {
         GroupedListColumn(modifier = Modifier.fillMaxWidth()) {
             actions.forEachIndexed { index, action ->
-                GroupedListItem(position = groupPositionFor(index, actions.size)) {
-                    DevActionRow(
-                        label = action.label,
-                        enabled = action.enabled,
-                        onClick = action.onClick,
-                    )
-                }
+                DevActionRow(
+                    position = groupPositionFor(index, actions.size),
+                    label = action.label,
+                    enabled = action.enabled,
+                    onClick = action.onClick,
+                )
             }
         }
     }
@@ -1001,19 +986,30 @@ private fun DevActionSection(
 
 @Composable
 private fun DevActionRow(
+    position: GroupPosition,
     label: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
 ) {
-    ListItem(
+    GroupedListItem(
+        position = position,
         onClick = onClick,
         enabled = enabled,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     ) {
-        Text(
-            label,
-            color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-        )
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 56.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
+        }
     }
 }
 

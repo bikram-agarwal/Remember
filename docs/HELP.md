@@ -45,6 +45,14 @@ Checking a parent item checks its children. If every child under a parent is che
 
 You can separate completed items from active ones and add brief context text to each item.
 
+### Long notes, navigation, and content limits
+While scrolling a long note or checklist, **Jump to top** and **Jump to bottom** buttons appear in the bottom corner so you can jump to either end in one tap.
+
+To keep notes fast and responsive on your phone and paired browsers, Remember enforces generous content limits and shows a subtle character counter as you get close:
+- **Title:** up to 200 characters
+- **Note body:** up to 30,000 characters
+- **Checklists:** up to 500 items, with up to 500 characters per item title and 5,000 characters per item's details
+
 ### Converting between notes and checklists
 
 Use the top-right `⋮` menu to convert an existing note into a checklist or a checklist into a note.
@@ -81,7 +89,7 @@ Remember recognizes certain file types and handles them automatically:
 A `.zip` or `.json` file that isn't a recognized Remember backup, Markdown archive, or supported import file is treated as an attachment.
 
 **File limits and batches**
-- Each Markdown or text file must be non-empty and under 512 KB.
+- Each Markdown or text file must be non-empty, under 512 KB, and at most 30,000 characters.
 - Each attachment can be up to 100 MB.
 - If any file in a batch can't be imported as a note, the entire batch is offered as attachments instead of being split into separate imports.
 
@@ -110,7 +118,7 @@ Files are handled like shared files, with these differences:
 
 ### Importing and exporting Markdown
 
-Remember supports `.md`, `.markdown`, and `.txt` files (up to 512 KB each) for notes and checklists.
+Remember supports `.md`, `.markdown`, and `.txt` files (up to 512 KB and 30,000 characters each) for notes and checklists.
 
 **Import multiple files**
 1.  Tap `+` → **Import**.
@@ -140,7 +148,7 @@ Remember creates a `.zip` archive containing a separate `.md` file for each item
 Open with is available only for a single file with a supported extension: `.md`, `.markdown`, `.txt`, `.zip`, or `.json`. Use **Share** for other file types or multiple files.
 
 **A Markdown or text file won't import**
-The file must be non-empty and under 512 KB. Remember displays an error if it can't import the file and returns you to the app you were using.
+The file must be non-empty, under 512 KB, and at most 30,000 characters. Remember displays an error explaining why it couldn't import the file and returns you to the app you were using.
 
 **An attachment isn't being added**
 Files over 100 MB, or files that the sending app doesn't allow Remember to read, are skipped with a message. Try sharing the file again or attaching it from inside a note.
@@ -176,7 +184,9 @@ Use the **Sort** and **Group** chips on the Notes tab to organize notes and chec
 
 ### Search
 
-Search checks titles, note bodies, tags, and checklist items. It also finds matches in archived and trashed notes.
+Search checks titles, note bodies, tags, and checklist items, including matches in archived and trashed notes. Matching text is highlighted on result cards and automatically highlighted when you open a note or checklist from search.
+
+To search inside a specific note or checklist at any time, open its top-right `⋮` menu and choose **Search**. You'll see a live match counter (such as `1/5`) with previous/next buttons to jump between matches.
 
 ### Finding archived or trashed notes
 
@@ -342,7 +352,7 @@ Black uses a true black background rather than dark grey, which can look sharper
 
 Palette style controls how Material 3 expands your seed color into a full palette. The same seed color can look quite different depending on the style.
 
-Available styles: Tonal Spot (default), Vibrant, Expressive, Rainbow, Fruit Salad, Neutral, Monochrome, Fidelity, and Content.
+Available styles: Tonal Spot (default), Vibrant, Expressive, CMF, Rainbow, Fruit Salad, Neutral, Monochrome, Fidelity, and Content.
 
 Palette style applies to presets and custom colors. Material You manages its own palette.
 
@@ -350,8 +360,9 @@ Palette style applies to presets and custom colors. Material You manages its own
 
 - **Gradient background** blends your primary color into the background for tinted depth rather than a flat surface. Disabled in Black mode.
 - **UI scale** makes the whole interface smaller or larger (75% to 125%). Text, icons, and spacing change together.
-- **Enhanced shading** makes cards darker in dark mode and lighter in light mode. Disabled in Black mode.
-- **Blur bars** adds a frosted-glass effect to the top and bottom bars, allowing content to scroll behind them.
+- **Surface shading** adjusts how strongly theme colors tint surfaces. Disabled in Black mode.
+- **Progressive blur** adds a gradual blur at the top and bottom edges as content scrolls underneath.
+- **Liquid Glass** (Android 13+) applies curved, refractive glass styling to floating bars, sheets, menus, and dialogs, and automatically syncs to paired browsers.
 
 ### Notes UI
 
@@ -556,6 +567,7 @@ The page is a window onto your phone's notes. Your phone keeps the notes and run
 - **Notification actions:** Actions set on your phone appear in the browser. To edit or add a phone number, email, or address, type it manually since the browser can't access your phone's contacts. App and shortcut actions can be renamed in the browser, though selecting a different app or shortcut must be done on your phone.
 - **Cover images:** Cover images added on your phone display as framed in the browser. New or replaced images uploaded from the browser are center-cropped automatically. Once synced, you can adjust the framing on your phone.
 - **Note icons:** you can change a note's icon in the browser, brand icons included. There's no emoji grid, so you type or paste an emoji instead, and there are no favorites.
+- **Theme & Liquid Glass:** The browser automatically follows your phone's accent color, pure black dark theme (while in dark mode), and **Liquid Glass** setting live, with refractive glass bars, menus, and tinted glass cards.
 - **Secret notes** are hidden from the browser unless you allow them. See **Secret notes in the browser**.
 
 ### Paired browsers

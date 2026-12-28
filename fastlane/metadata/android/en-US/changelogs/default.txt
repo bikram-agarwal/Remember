@@ -1,1 +1,8 @@
-See changelog at https://github.com/bikram-agarwal/Remember/blob/main/docs/CHANGELOG.md
+v1.33.0 — Liquid Glass, In-note search & M3E upgrades
+
+- Liquid Glass for floating bars, sheets, menus & dialogs (Android 13+), synced to paired browsers
+- In-note search with match counts, navigation & result highlighting
+- Jump to top/bottom buttons on long notes & checklists
+- 3-mode time picker (dial, scroll wheel, keyboard)
+- Resizable tablet split view & expandable side rail
+- Content length limits, faster large notes & Material 3 Expressive polish

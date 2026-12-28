@@ -1,5 +1,6 @@
 package dev.bikram.remember.ui.edit
 
+import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -23,9 +24,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
@@ -50,9 +53,12 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
@@ -62,6 +68,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
+import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.TagPalette
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.ui.common.MARKDOWN_DATE_SCHEME
@@ -83,6 +91,7 @@ internal fun MarkdownTextEditor(
     modifier: Modifier = Modifier,
     scrollState: ScrollState? = null,
     displayMode: MarkdownEditorDisplayMode = MarkdownEditorDisplayMode.LivePreview,
+    searchHighlight: TextSearchHighlight? = null,
     assignedTags: List<String> = emptyList(),
     knownTags: List<String> = emptyList(),
     onStylusInput: () -> Unit = {},
@@ -91,8 +100,11 @@ internal fun MarkdownTextEditor(
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
     val density = LocalDensity.current
     val view = LocalView.current
+    var lastLimitToastAtMs by remember { mutableLongStateOf(0L) }
     val keyboardBottomInsetPx = WindowInsets.ime.getBottom(density)
     val keyboardMarginPx = with(density) { 96.dp.toPx() }
     val scrollAnimationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
@@ -118,6 +130,36 @@ internal fun MarkdownTextEditor(
                 null
             }
         }
+    val rawSearchOutputTransformation =
+        remember(displayMode) {
+            if (displayMode == MarkdownEditorDisplayMode.MarkdownCode) {
+                SearchHighlightOutputTransformation()
+            } else {
+                null
+            }
+        }
+    val activeBodyMatch =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target is SearchMatchTarget.NoteBody }
+    val activeBodyMatchRange = activeBodyMatch?.range
+    val activeBodyOccurrenceIndex = activeBodyMatch?.occurrenceInTarget ?: -1
+    SideEffect {
+        if (outputTransformation != null) {
+            outputTransformation.searchQuery = searchHighlight?.query.orEmpty()
+            outputTransformation.searchFallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+            outputTransformation.searchActiveRange = activeBodyMatchRange
+            outputTransformation.searchActiveOccurrenceIndex = activeBodyOccurrenceIndex
+            outputTransformation.searchColors = searchHighlight?.colors
+        }
+        if (rawSearchOutputTransformation != null) {
+            rawSearchOutputTransformation.query = searchHighlight?.query.orEmpty()
+            rawSearchOutputTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+            rawSearchOutputTransformation.activeRange = activeBodyMatchRange
+            rawSearchOutputTransformation.activeOccurrenceIndex = activeBodyOccurrenceIndex
+            rawSearchOutputTransformation.colors = searchHighlight?.colors
+        }
+    }
 
     // For bodies at/above LIVE_PREVIEW_DEBOUNCE_THRESHOLD_CHARS, only refresh highlighting once
     // typing has paused for LIVE_PREVIEW_DEBOUNCE_DELAY_MS, instead of re-parsing on every
@@ -262,6 +304,30 @@ internal fun MarkdownTextEditor(
         }
     }
 
+    LaunchedEffect(activeBodyOccurrenceIndex, activeBodyMatchRange, searchHighlight?.query, textLayoutResult, scrollState) {
+        if (activeBodyOccurrenceIndex < 0 && activeBodyMatchRange == null) return@LaunchedEffect
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val targetScrollState = scrollState ?: return@LaunchedEffect
+        val layoutText = layout.layoutInput.text.text
+        val resolvedRange =
+            if (activeBodyOccurrenceIndex >= 0 && searchHighlight != null && searchHighlight.query.isNotBlank()) {
+                searchMatchRanges(
+                    text = layoutText,
+                    query = searchHighlight.query,
+                    fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
+                ).getOrNull(activeBodyOccurrenceIndex)
+            } else {
+                activeBodyMatchRange
+            } ?: return@LaunchedEffect
+        val boundedStart = resolvedRange.start.coerceIn(0, (layoutText.length - 1).coerceAtLeast(0))
+        val matchRect = runCatching { layout.getBoundingBox(boundedStart) }.getOrNull() ?: return@LaunchedEffect
+        val targetY = (matchRect.top - keyboardMarginPx).roundToInt().coerceIn(0, targetScrollState.maxValue)
+        targetScrollState.animateScrollTo(
+            value = targetY,
+            animationSpec = scrollAnimationSpec,
+        )
+    }
+
     // The editor history also records formatting-only commands. Do not retain a second native
     // text-only history; the field's shortcuts and toolbar both use MarkdownEditorState.
     SideEffect { state.textFieldState.undoState.clearHistory() }
@@ -279,11 +345,28 @@ internal fun MarkdownTextEditor(
             BasicTextField(
                 state = state.textFieldState,
                 inputTransformation =
-                    remember(state, displayMode) {
-                        state.inputTransformation(livePreview = displayMode == MarkdownEditorDisplayMode.LivePreview)
+                    remember(state, displayMode, context, resources) {
+                        state.inputTransformation(
+                            livePreview = displayMode == MarkdownEditorDisplayMode.LivePreview,
+                            onLimitReached = {
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastLimitToastAtMs >= 2_000L) {
+                                    lastLimitToastAtMs = nowMs
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            resources.getString(
+                                                R.string.toast_note_body_limit_reached,
+                                                ContentLimits.MAX_NOTE_BODY_CHARS,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            },
+                        )
                     },
                 textStyle = editorTextStyle,
-                outputTransformation = outputTransformation,
+                outputTransformation = outputTransformation ?: rawSearchOutputTransformation,
                 // capitalization is intentionally constant: switching it at runtime (it used to
                 // flip to Words while state.shouldCapitalizeNextInputInEmptyInlineWrapper was true)
                 // forces Compose to renegotiate the IME session, which visibly hid and reshowed the
@@ -376,6 +459,31 @@ internal fun MarkdownTextEditor(
                         innerTextField()
                     }
                 },
+            )
+        }
+        AnimatedVisibility(
+            visible =
+                state.markdown.length >=
+                    (ContentLimits.MAX_NOTE_BODY_CHARS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt(),
+            enter = fadeIn(tagPreviewEffectsSpec),
+            exit = fadeOut(tagPreviewEffectsSpec),
+            modifier = Modifier.align(Alignment.End),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.editor_content_length_counter,
+                        state.markdown.length,
+                        ContentLimits.MAX_NOTE_BODY_CHARS,
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (state.markdown.length >= ContentLimits.MAX_NOTE_BODY_CHARS) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                modifier = Modifier.padding(top = 6.dp),
             )
         }
         AnimatedVisibility(

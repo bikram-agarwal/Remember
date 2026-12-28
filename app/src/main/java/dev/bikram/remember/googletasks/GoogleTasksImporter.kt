@@ -1,5 +1,6 @@
 package dev.bikram.remember.googletasks
 
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.MAX_REMINDERS_PER_NOTE
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteReminder
@@ -7,6 +8,7 @@ import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.PersistableChecklistItem
 import dev.bikram.remember.data.RecurrenceRule
 import dev.bikram.remember.data.limitedToReminderSlots
+import dev.bikram.remember.data.truncateToCharLimit
 import dev.bikram.remember.ui.common.normalizeMarkdownLineEndings
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -92,7 +94,7 @@ class GoogleTasksImporter(
             ImportMode.LIST_AS_CHECKLIST -> {
                 tasks.groupBy { it.taskListId }.forEach { (_, group) ->
                     val anchor = group.first()
-                    val taskListTitle = anchor.taskListTitle
+                    val taskListTitle = truncateToCharLimit(anchor.taskListTitle, ContentLimits.MAX_TITLE_CHARS)
                     val newId =
                         repository.createListWithItems(
                             title = taskListTitle,
@@ -116,39 +118,42 @@ class GoogleTasksImporter(
             ImportMode.GROUP_BY_LIST -> {
                 tasks.groupBy { it.taskListId }.forEach { (_, group) ->
                     val anchor = group.first()
-                    val title = anchor.taskListTitle
+                    val title = truncateToCharLimit(anchor.taskListTitle, ContentLimits.MAX_TITLE_CHARS)
                     val body =
-                        buildString {
-                            group
-                                .sortedWith(compareBy({ it.task.parent ?: "" }, { it.task.position.orEmpty() }))
-                                .forEach { wrapper ->
-                                    val indent = if (wrapper.task.parent.isNullOrBlank()) "" else "  "
-                                    val mark = if (isCompleted(wrapper.task)) "[x]" else "[ ]"
-                                    val displayTitle =
-                                        wrapper.task.title
-                                            .orEmpty()
-                                            .ifBlank { firstLineOfNotes(wrapper.task) }
-                                    if (displayTitle.isNotBlank()) {
-                                        append(indent)
-                                            .append("- ")
-                                            .append(mark)
-                                            .append(' ')
-                                            .append(displayTitle)
-                                            .append('\n')
+                        truncateToCharLimit(
+                            buildString {
+                                group
+                                    .sortedWith(compareBy({ it.task.parent ?: "" }, { it.task.position.orEmpty() }))
+                                    .forEach { wrapper ->
+                                        val indent = if (wrapper.task.parent.isNullOrBlank()) "" else "  "
+                                        val mark = if (isCompleted(wrapper.task)) "[x]" else "[ ]"
+                                        val displayTitle =
+                                            wrapper.task.title
+                                                .orEmpty()
+                                                .ifBlank { firstLineOfNotes(wrapper.task) }
+                                        if (displayTitle.isNotBlank()) {
+                                            append(indent)
+                                                .append("- ")
+                                                .append(mark)
+                                                .append(' ')
+                                                .append(displayTitle)
+                                                .append('\n')
+                                        }
+                                        if (!wrapper.task.notes.isNullOrBlank() &&
+                                            wrapper.task.title
+                                                .orEmpty()
+                                                .isNotBlank()
+                                        ) {
+                                            val normalizedTaskNotes = wrapper.task.notes.normalizeMarkdownLineEndings()
+                                            append(indent)
+                                                .append("    ")
+                                                .append(normalizedTaskNotes.replace("\n", "\n$indent    "))
+                                                .append('\n')
+                                        }
                                     }
-                                    if (!wrapper.task.notes.isNullOrBlank() &&
-                                        wrapper.task.title
-                                            .orEmpty()
-                                            .isNotBlank()
-                                    ) {
-                                        val normalizedTaskNotes = wrapper.task.notes.normalizeMarkdownLineEndings()
-                                        append(indent)
-                                            .append("    ")
-                                            .append(normalizedTaskNotes.replace("\n", "\n$indent    "))
-                                            .append('\n')
-                                    }
-                                }
-                        }.trimEnd()
+                            }.trimEnd(),
+                            ContentLimits.MAX_NOTE_BODY_CHARS,
+                        )
                     val newId =
                         repository.createNote(
                             title = title,
@@ -187,14 +192,20 @@ class GoogleTasksImporter(
         existingNoteId: Long?,
     ): Long? {
         val title =
-            task.task.title
-                .orEmpty()
-                .trim()
-                .ifBlank { firstLineOfNotes(task.task) }
+            truncateToCharLimit(
+                task.task.title
+                    .orEmpty()
+                    .trim()
+                    .ifBlank { firstLineOfNotes(task.task) },
+                ContentLimits.MAX_TITLE_CHARS,
+            )
         val body =
-            task.task.notes
-                .orEmpty()
-                .normalizeMarkdownLineEndings()
+            truncateToCharLimit(
+                task.task.notes
+                    .orEmpty()
+                    .normalizeMarkdownLineEndings(),
+                ContentLimits.MAX_NOTE_BODY_CHARS,
+            )
         if (title.isBlank() && body.isBlank()) return null
 
         val reminderAt = task.reminderAt ?: computeReminderAt(task.task)
@@ -327,6 +338,7 @@ class GoogleTasksImporter(
             .filter { wrapper -> resolvedParentIds[wrapper.task.id] == null }
             .sortedBy { wrapper -> wrapper.task.position.orEmpty() }
             .forEach { root ->
+                if (items.size >= ContentLimits.MAX_CHECKLIST_ITEMS) return@forEach
                 val rootTitle = checklistItemTitle(root.task)
                 val rootLocalKey = nextLocalKey--
                 emittedTaskIds.add(root.task.id)
@@ -342,7 +354,7 @@ class GoogleTasksImporter(
                     )
                 }
                 val pendingDescendants = ArrayDeque(childrenByParentId[root.task.id].orEmpty().asReversed())
-                while (pendingDescendants.isNotEmpty()) {
+                while (pendingDescendants.isNotEmpty() && items.size < ContentLimits.MAX_CHECKLIST_ITEMS) {
                     val descendant = pendingDescendants.removeLast()
                     // Guards against a cyclic parent chain in a hand-edited backup.
                     if (!emittedTaskIds.add(descendant.task.id)) continue
@@ -369,21 +381,29 @@ class GoogleTasksImporter(
     }
 
     private fun checklistItemTitle(task: GoogleTask): String =
-        task.title
-            .orEmpty()
-            .trim()
-            .ifBlank { firstLineOfNotes(task) }
+        truncateToCharLimit(
+            task.title
+                .orEmpty()
+                .trim()
+                .ifBlank { firstLineOfNotes(task) },
+            ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+        )
 
     private fun checklistItemDetails(task: GoogleTask): String {
         val notes = task.notes.orEmpty().trim()
         if (notes.isBlank()) return ""
-        if (task.title.orEmpty().isNotBlank()) return notes
-        return notes
-            .lineSequence()
-            .dropWhile { line -> line.isBlank() }
-            .drop(1)
-            .joinToString("\n")
-            .trim()
+        val rawDetails =
+            if (task.title.orEmpty().isNotBlank()) {
+                notes
+            } else {
+                notes
+                    .lineSequence()
+                    .dropWhile { line -> line.isBlank() }
+                    .drop(1)
+                    .joinToString("\n")
+                    .trim()
+            }
+        return truncateToCharLimit(rawDetails, ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS)
     }
 
     private fun isCompleted(task: GoogleTask): Boolean = task.status.equals(GoogleTaskStatus.COMPLETED, ignoreCase = true)

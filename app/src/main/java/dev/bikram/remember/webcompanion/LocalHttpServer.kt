@@ -313,9 +313,12 @@ class LocalHttpServer(
         serverSocket = null
         val _ = runCatching { tlsSocket?.close() }
         tlsSocket = null
-        relayedSockets.toList().forEach { socket -> val _ = runCatching { socket.close() } }
+        // Iterate CopyOnWriteArraySet directly (or copy via ArrayList/toArray) rather than
+        // Kotlin's .toList(), which checks size == 1 then calls iterator().next() and throws
+        // NoSuchElementException if another thread removes the last element in between.
+        relayedSockets.forEach { socket -> val _ = runCatching { socket.close() } }
         relayedSockets.clear()
-        val clientsSnapshot = webSocketClients.toList()
+        val clientsSnapshot = ArrayList(webSocketClients)
         webSocketClients.clear()
         clientsSnapshot.forEach { client -> client.closeQuietly() }
         onClientCountChanged(0)
@@ -330,7 +333,7 @@ class LocalHttpServer(
      * fresh ticket, and the one that was signed out can't get one.
      */
     fun closeAllWebSockets() {
-        webSocketClients.toList().forEach { client -> client.closeQuietly() }
+        webSocketClients.forEach { client -> client.closeQuietly() }
     }
 
     fun broadcastWebSocket(message: String) {

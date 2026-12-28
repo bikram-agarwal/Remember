@@ -12,15 +12,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -44,7 +47,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.ui.common.NoteAdaptiveTheme
@@ -62,6 +68,10 @@ import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.modifiers.applyToFullBleedLayer
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.LocalUseGradient
+import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -70,16 +80,23 @@ import java.io.File
 fun EditNoteRoute(
     appScope: CoroutineScope,
     noteId: Long?,
+    prefillBody: String = "",
     forceEdit: Boolean = false,
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onPersistedNoteIdChanged: (Long) -> Unit = {},
     onConvertedToList: (Long) -> Unit = {},
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
 ) {
-    val vm: EditNoteViewModel = hiltViewModel()
+    val vm: EditNoteViewModel =
+        hiltViewModel(
+            creationCallback = { factory: EditNoteViewModel.Factory ->
+                factory.create(initialNoteId = noteId, prefillBody = prefillBody)
+            },
+        )
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val missingNote by vm.missingNote.collectAsStateWithLifecycle()
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()
@@ -117,6 +134,7 @@ fun EditNoteRoute(
                 showNavigateBack = showNavigateBack,
                 allowInitialTitleFocus = allowInitialTitleFocus,
                 interceptBack = interceptBack,
+                initialSearchQuery = initialSearchQuery,
                 onConvertedToList = onConvertedToList,
                 onBack = handleBack,
                 onNavigateUp = handleNavigateUp,
@@ -132,7 +150,7 @@ fun EditNoteRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EditNoteScreen(
     vm: EditNoteViewModel,
@@ -146,6 +164,7 @@ fun EditNoteScreen(
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onConvertedToList: (Long) -> Unit = {},
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
@@ -379,6 +398,7 @@ fun EditNoteScreen(
 
     val launchAttachmentPicker = rememberAttachmentPicker(onAdd = vm::addAttachment)
     val hasPersistedEditorRow = existing || persistedForToolbar
+    val title by vm.title.collectAsStateWithLifecycle()
     val body by vm.body.collectAsStateWithLifecycle()
     val pictureUri by vm.pictureUri.collectAsStateWithLifecycle()
     val pictureRevision by vm.pictureRevision.collectAsStateWithLifecycle()
@@ -418,6 +438,14 @@ fun EditNoteScreen(
                             .makeText(
                                 context,
                                 resources.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
+                    NoteMarkdownImportResult.TooLong -> {
+                        Toast
+                            .makeText(
+                                context,
+                                resources.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
@@ -462,6 +490,139 @@ fun EditNoteScreen(
         editorActions.saveAndShowToast()
     }
 
+    val highlightColors = rememberSearchHighlightColors()
+    val trimmedInitialQuery = remember(initialSearchQuery) { initialSearchQuery?.trim().orEmpty() }
+    var searchBarMode by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(SearchBarMode.NONE) }
+    var searchQuery by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf("") }
+    var searchActiveMatchIndex by remember(editorNoteKey, trimmedInitialQuery) { mutableIntStateOf(0) }
+    var initialGlobalSearchDismissed by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(false) }
+    val searchFallbackToWordTokens = searchBarMode == SearchBarMode.GLOBAL_SEARCH
+    val isEditBodyRendered = (isEditMode && !readOnly) || (!hasPersistedEditorRow && markdownEditorState.markdown.isEmpty())
+    val effectiveBodyMarkdown =
+        if (isEditBodyRendered) {
+            markdownEditorState.markdown
+        } else {
+            markdownEditorState.markdown.ifEmpty { body }
+        }
+    val needBodySearchIndex =
+        searchBarMode != SearchBarMode.NONE ||
+            (trimmedInitialQuery.isNotEmpty() && !initialGlobalSearchDismissed && !isEditMode)
+    val searchableBodySegments =
+        remember(needBodySearchIndex, effectiveBodyMarkdown, isEditBodyRendered, markdownDisplayMode) {
+            if (!needBodySearchIndex) {
+                emptyList()
+            } else if (isEditBodyRendered && markdownDisplayMode == MarkdownEditorDisplayMode.MarkdownCode) {
+                listOf(VisibleMarkdownSegment(0, effectiveBodyMarkdown))
+            } else if (isEditBodyRendered) {
+                listOf(VisibleMarkdownSegment(0, projectLivePreviewMarkdownText(effectiveBodyMarkdown)))
+            } else {
+                extractVisibleMarkdownSegments(effectiveBodyMarkdown)
+            }
+        }
+    LaunchedEffect(isEditMode) {
+        if (isEditMode && searchBarMode == SearchBarMode.GLOBAL_SEARCH) {
+            initialGlobalSearchDismissed = true
+            searchBarMode = SearchBarMode.NONE
+            searchQuery = ""
+            searchActiveMatchIndex = 0
+        }
+    }
+    LaunchedEffect(editorNoteKey, trimmedInitialQuery, title, searchableBodySegments, isEditMode) {
+        if (trimmedInitialQuery.isNotEmpty() && searchBarMode == SearchBarMode.NONE && !initialGlobalSearchDismissed && !isEditMode) {
+            val initialResult =
+                searchMatchesInNote(
+                    title = title,
+                    bodySegments = searchableBodySegments,
+                    query = trimmedInitialQuery,
+                    fallbackToWordTokens = true,
+                )
+            if (initialResult.matches.isNotEmpty()) {
+                searchQuery = trimmedInitialQuery
+                searchBarMode = SearchBarMode.GLOBAL_SEARCH
+                searchActiveMatchIndex = 0
+            }
+        }
+    }
+    val searchResult =
+        remember(searchBarMode, searchQuery, searchFallbackToWordTokens, title, searchableBodySegments) {
+            if (searchBarMode == SearchBarMode.NONE || searchQuery.isBlank()) {
+                SearchMatchResult(emptyList(), usedWordTokenFallback = false)
+            } else {
+                searchMatchesInNote(
+                    title = title,
+                    bodySegments = searchableBodySegments,
+                    query = searchQuery,
+                    fallbackToWordTokens = searchFallbackToWordTokens,
+                )
+            }
+        }
+    val searchMatches = searchResult.matches
+    val clampedSearchActiveIndex =
+        if (searchMatches.isEmpty()) 0 else searchActiveMatchIndex.coerceIn(0, searchMatches.lastIndex)
+    val activeSearchMatch = searchMatches.getOrNull(clampedSearchActiveIndex)
+    val activeSearchHighlight =
+        if (searchBarMode != SearchBarMode.NONE && searchQuery.isNotBlank()) {
+            TextSearchHighlight(
+                query = searchQuery,
+                fallbackToWordTokens = searchResult.usedWordTokenFallback,
+                activeMatch = activeSearchMatch,
+                colors = highlightColors,
+            )
+        } else {
+            null
+        }
+    LaunchedEffect(activeSearchMatch) {
+        if (activeSearchMatch?.target == SearchMatchTarget.Title) {
+            contentScrollState.animateScrollTo(0)
+        }
+    }
+    val searchUiState =
+        if (searchBarMode != SearchBarMode.NONE) {
+            EditorSearchBarUiState(
+                mode = searchBarMode,
+                query = searchQuery,
+                activeMatchIndex = clampedSearchActiveIndex,
+                totalMatches = searchMatches.size,
+                highlight = activeSearchHighlight,
+                onQueryChange = { updated ->
+                    searchQuery = updated
+                    searchActiveMatchIndex = 0
+                },
+                onPrevious = {
+                    searchActiveMatchIndex = previousMatchIndex(clampedSearchActiveIndex, searchMatches.size)
+                },
+                onNext = {
+                    searchActiveMatchIndex = nextMatchIndex(clampedSearchActiveIndex, searchMatches.size)
+                },
+                onClose = {
+                    initialGlobalSearchDismissed = true
+                    searchBarMode = SearchBarMode.NONE
+                    searchQuery = ""
+                    searchActiveMatchIndex = 0
+                },
+            )
+        } else {
+            null
+        }
+
+    val scrollJumpThresholdPx = with(density) { 480.dp.toPx() }
+    val scrollEdgeTolerancePx = with(density) { 24.dp.toPx() }
+    val showScrollJumpControls by remember(contentScrollState, scrollJumpThresholdPx) {
+        derivedStateOf {
+            contentScrollState.maxValue != Int.MAX_VALUE && contentScrollState.maxValue >= scrollJumpThresholdPx
+        }
+    }
+    val canScrollToTop by remember(contentScrollState, scrollEdgeTolerancePx) {
+        derivedStateOf { contentScrollState.value > scrollEdgeTolerancePx }
+    }
+    val canScrollToBottom by remember(contentScrollState, scrollEdgeTolerancePx) {
+        derivedStateOf {
+            contentScrollState.maxValue != Int.MAX_VALUE &&
+                contentScrollState.value < contentScrollState.maxValue - scrollEdgeTolerancePx
+        }
+    }
+    val jumpScrollSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
+
     val adaptiveNoteThemes = LocalAdaptiveNoteThemes.current
     val imageDerivedColors =
         rememberImageDerivedColors(
@@ -470,6 +631,18 @@ fun EditNoteScreen(
         )
     val imageResolution = rememberImageDerivedColorScheme(imageDerivedColors)
     NoteAdaptiveTheme(imageResolution) {
+        val liquidGlass = LocalLiquidGlass.current
+        val backdropSurfaceColor =
+            if (LocalUseGradient.current) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+        val editorBarBackdrop =
+            rememberLayerBackdrop {
+                drawRect(backdropSurfaceColor)
+                drawContent()
+            }
         Box(Modifier.fillMaxSize()) {
             if (imageResolution != null) NotePageBackground(colorScheme = imageResolution.backgroundScheme)
             Scaffold(
@@ -480,7 +653,6 @@ fun EditNoteScreen(
                         .nestedScroll(barVisibilityNestedScroll),
                 containerColor = Color.Transparent,
                 topBar = {
-                    val title by vm.title.collectAsStateWithLifecycle()
                     val iconKey by vm.iconKey.collectAsStateWithLifecycle()
                     EditorTitleTopBar(
                         contentKind = NoteKind.NOTE,
@@ -520,12 +692,13 @@ fun EditNoteScreen(
                                     MarkdownEditorDisplayMode.MarkdownCode
                                 }
                         },
+                        searchUiState = searchUiState,
                         overflowActions = {
+                            val convertSource = if (isEditMode) markdownEditorState.markdown else body
                             val canConvertToChecklist =
-                                !readOnly &&
-                                    canConvertMarkdownNoteToChecklist(
-                                        if (isEditMode) markdownEditorState.markdown else body,
-                                    )
+                                remember(readOnly, convertSource) {
+                                    !readOnly && canConvertMarkdownNoteToChecklist(convertSource)
+                                }
                             val untitledFallback = stringResource(R.string.edit_note_title_new)
                             EditorMarkdownOverflowMenu(
                                 canImportMarkdown = canImportMarkdown,
@@ -540,6 +713,10 @@ fun EditNoteScreen(
                                     exportMarkdownLauncher.launch(
                                         buildMarkdownExportFileName(title, untitledName),
                                     )
+                                },
+                                onSearch = {
+                                    searchBarMode = SearchBarMode.IN_NOTE
+                                    searchActiveMatchIndex = 0
                                 },
                                 convertActionLabel =
                                     if (canConvertToChecklist) {
@@ -565,6 +742,25 @@ fun EditNoteScreen(
                             )
                         },
                     )
+                },
+                floatingActionButton = {
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditorScrollJumpToolbar(
+                            visible = showScrollJumpControls && !imeVisible,
+                            canScrollToTop = canScrollToTop,
+                            canScrollToBottom = canScrollToBottom,
+                            onScrollToTop = {
+                                uiScope.launch {
+                                    contentScrollState.animateScrollTo(0, jumpScrollSpec)
+                                }
+                            },
+                            onScrollToBottom = {
+                                uiScope.launch {
+                                    contentScrollState.animateScrollTo(contentScrollState.maxValue, jumpScrollSpec)
+                                }
+                            },
+                        )
+                    }
                 },
                 bottomBar = {
                     // Previously this slot rendered as:
@@ -601,63 +797,69 @@ fun EditNoteScreen(
                                 Unit
                             }
                         }
-                    EditorBottomBarSlot(
-                        isEditMode = bodyEditorFocused,
-                        actionBarVisible = actionBarVisible,
-                        formatContent = {
-                            EditNoteFormatBarContent(
-                                markdownEditorState = markdownEditorState,
-                                onUndo = onUndo,
-                                onRedo = onRedo,
-                                imeVisible = imeVisible,
-                            )
-                        },
-                        actionContent = {
-                            NoteActionBottomBarContent(
-                                shelfState = shelfState,
-                                existing = persistedForToolbar,
-                                isEditMode = isEditMode,
-                                starred = starred,
-                                pinned = pinned,
-                                completed = completed,
-                                onToggleEdit = {
-                                    // Outside edit mode this turns edit mode ON. The SAVE path is
-                                    // owned by the top-bar Save icon (edit mode) or by
-                                    // back/lifecycle (view mode flush), so there's no save
-                                    // side-effect to run here.
-                                    if (!isEditMode) isEditMode = true else saveAndExitEditMode()
-                                },
-                                onToggleStar = { vm.toggleStar() },
-                                onTogglePin = {
-                                    appScope.launch { vm.togglePinned() }
-                                },
-                                onToggleCompleted = {
-                                    appScope.launch { vm.toggleCompleted() }
-                                },
-                                onArchive = editorActions.archiveAndBack,
-                                onNotification = editorActions.notifyOrRequestPermission,
-                                onPinNotification = editorActions.pinNotificationOrRequestPermission,
-                                onUnarchive = editorActions.unarchive,
-                                onTrash = editorActions.trashAndBack,
-                                onRestore = editorActions.restore,
-                                onDeleteForever = { deleteForeverConfirmOpen = true },
-                                showEditAction = false,
-                                notificationActive = notificationActive,
-                            )
-                        },
-                    )
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditorBottomBarSlot(
+                            isEditMode = bodyEditorFocused,
+                            actionBarVisible = actionBarVisible,
+                            formatContent = {
+                                EditNoteFormatBarContent(
+                                    markdownEditorState = markdownEditorState,
+                                    onUndo = onUndo,
+                                    onRedo = onRedo,
+                                    imeVisible = imeVisible,
+                                )
+                            },
+                            actionContent = {
+                                NoteActionBottomBarContent(
+                                    shelfState = shelfState,
+                                    existing = persistedForToolbar,
+                                    isEditMode = isEditMode,
+                                    starred = starred,
+                                    pinned = pinned,
+                                    completed = completed,
+                                    onToggleEdit = {
+                                        // Outside edit mode this turns edit mode ON. The SAVE path is
+                                        // owned by the top-bar Save icon (edit mode) or by
+                                        // back/lifecycle (view mode flush), so there's no save
+                                        // side-effect to run here.
+                                        if (!isEditMode) isEditMode = true else saveAndExitEditMode()
+                                    },
+                                    onToggleStar = { vm.toggleStar() },
+                                    onTogglePin = {
+                                        appScope.launch { vm.togglePinned() }
+                                    },
+                                    onToggleCompleted = {
+                                        appScope.launch { vm.toggleCompleted() }
+                                    },
+                                    onArchive = editorActions.archiveAndBack,
+                                    onNotification = editorActions.notifyOrRequestPermission,
+                                    onPinNotification = editorActions.pinNotificationOrRequestPermission,
+                                    onUnarchive = editorActions.unarchive,
+                                    onTrash = editorActions.trashAndBack,
+                                    onRestore = editorActions.restore,
+                                    onDeleteForever = { deleteForeverConfirmOpen = true },
+                                    showEditAction = false,
+                                    notificationActive = notificationActive,
+                                )
+                            },
+                        )
+                    }
                 },
             ) { padding ->
 
                 EditNoteScrollableContent(
                     vm = vm,
-                    modifier = blurMod,
+                    modifier =
+                        blurMod.then(
+                            if (liquidGlass) Modifier.layerBackdrop(editorBarBackdrop) else Modifier,
+                        ),
                     horizontalPadding = EditorContentBodyDefaults.HorizontalPadding,
                     padding = padding,
                     markdownEditorState = markdownEditorState,
                     bodyPlaceholder = bodyPlaceholder,
                     isEditMode = isEditMode,
                     markdownDisplayMode = markdownDisplayMode,
+                    searchHighlight = activeSearchHighlight,
                     existing = hasPersistedEditorRow,
                     autoFocusBodyOnEdit = hasPersistedEditorRow && !suppressBodyAutoFocusOnEdit,
                     shelfState = shelfState,

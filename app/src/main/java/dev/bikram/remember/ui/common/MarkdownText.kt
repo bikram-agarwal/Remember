@@ -11,22 +11,32 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -58,12 +68,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.bikram.remember.R
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.edit.SearchMatchTarget
+import dev.bikram.remember.ui.edit.TextSearchHighlight
+import dev.bikram.remember.ui.edit.searchMatchRanges
+import dev.bikram.remember.ui.edit.withSearchHighlights
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.feedback.performLongPressHaptic
-import dev.bikram.remember.ui.theme.pillShape
 import java.time.LocalDate
 
 private val MarkdownChecklistContinuationLineRegex = Regex("""^\s{4,}(.+)$""")
@@ -88,6 +101,8 @@ internal data class MarkdownDateInteraction(
     val spanEndOffset: Int,
 )
 
+private val LocalMarkdownSearchHighlight = compositionLocalOf<TextSearchHighlight?> { null }
+
 @Composable
 internal fun MarkdownText(
     markdown: String,
@@ -95,6 +110,7 @@ internal fun MarkdownText(
     style: TextStyle = MaterialTheme.typography.bodyLarge,
     maxLines: Int = Int.MAX_VALUE,
     overflow: TextOverflow = TextOverflow.Clip,
+    searchHighlight: TextSearchHighlight? = null,
     onChecklistToggle: ((lineIndex: Int, checked: Boolean) -> Unit)? = null,
     onChecklistCheckAll: (() -> Unit)? = null,
     onChecklistUncheckAll: (() -> Unit)? = null,
@@ -108,7 +124,10 @@ internal fun MarkdownText(
     val styler = rememberMarkdownStyler(style)
     val includeLinkAnnotations = onLinkClick == null && onLinkLongPress == null
     if (maxLines != Int.MAX_VALUE) {
-        val preview = remember(markdown, styler, includeLinkAnnotations) { markdownCardPreview(markdown, styler, includeLinkAnnotations) }
+        val preview =
+            remember(markdown, styler, includeLinkAnnotations, maxLines) {
+                markdownCardPreview(markdown, styler, includeLinkAnnotations, maxLines)
+            }
         MarkdownInlineText(
             styler = styler,
             rendered = preview,
@@ -127,106 +146,108 @@ internal fun MarkdownText(
     }
 
     val blocks = remember(markdown) { parseMarkdownLines(markdown) }
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        var lineIndex = 0
-        while (lineIndex < blocks.size) {
-            val quoteLines = mutableListOf<String>()
-            val quoteLineContentOffsets = mutableListOf<Int>()
+    CompositionLocalProvider(LocalMarkdownSearchHighlight provides searchHighlight) {
+        Column(
+            modifier = modifier,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            var lineIndex = 0
             while (lineIndex < blocks.size) {
-                val quoteBlock = blocks[lineIndex].takeIf { it.kind == MarkdownBlockKind.Quote } ?: break
-                quoteLines.add(markdown.substring(quoteBlock.contentStart, quoteBlock.end))
-                quoteLineContentOffsets.add(
-                    quoteBlock.contentStart,
-                )
-                lineIndex++
-            }
-            if (quoteLines.isNotEmpty()) {
-                MarkdownQuoteBlock(
-                    lines = quoteLines,
-                    lineContentOffsets = quoteLineContentOffsets,
-                    style = style,
-                    styler = styler,
-                    includeLinkAnnotations = includeLinkAnnotations,
-                    onTextTap = onTextTap,
-                    onTextLongPress = onTextLongPress,
-                    onLinkClick = onLinkClick,
-                    onLinkLongPress = onLinkLongPress,
-                    onDateClick = onDateClick,
-                    onDateLongPress = onDateLongPress,
-                )
-            } else if (blocks[lineIndex].kind == MarkdownBlockKind.CodeFence) {
-                val codeBlockStartOffset =
-                    if (lineIndex + 1 < blocks.size) {
-                        blocks[lineIndex + 1].start
-                    } else {
-                        blocks[lineIndex].end
-                    }
-                val codeLines = mutableListOf<String>()
-                lineIndex++
-                while (lineIndex < blocks.size && blocks[lineIndex].kind != MarkdownBlockKind.CodeFence) {
-                    val codeBlock = blocks[lineIndex]
-                    codeLines.add(markdown.substring(codeBlock.start, codeBlock.end))
+                val quoteLines = mutableListOf<String>()
+                val quoteLineContentOffsets = mutableListOf<Int>()
+                while (lineIndex < blocks.size) {
+                    val quoteBlock = blocks[lineIndex].takeIf { it.kind == MarkdownBlockKind.Quote } ?: break
+                    quoteLines.add(markdown.substring(quoteBlock.contentStart, quoteBlock.end))
+                    quoteLineContentOffsets.add(
+                        quoteBlock.contentStart,
+                    )
                     lineIndex++
                 }
-                if (lineIndex < blocks.size && blocks[lineIndex].kind == MarkdownBlockKind.CodeFence) {
-                    lineIndex++
-                }
-                MarkdownCodeBlock(
-                    code = codeLines.joinToString("\n"),
-                    sourceOffset = codeBlockStartOffset,
-                    style = style,
-                    styler = styler,
-                    onTextTap = onTextTap,
-                    onTextLongPress = onTextLongPress,
-                )
-            } else {
-                val currentBlock = blocks[lineIndex]
-                val checklistContinuationLines =
-                    if (currentBlock.kind == MarkdownBlockKind.Checklist) {
-                        val continuationLines = mutableListOf<MarkdownContinuationLine>()
-                        var continuationIndex = lineIndex + 1
-                        while (continuationIndex < blocks.size) {
-                            val continuationBlock = blocks[continuationIndex]
-                            if (continuationBlock.kind != MarkdownBlockKind.Plain) break
-                            val continuationLine = markdown.substring(continuationBlock.start, continuationBlock.end)
-                            val continuationMatch =
-                                MarkdownChecklistContinuationLineRegex.matchEntire(continuationLine) ?: break
-                            val contentRange = continuationMatch.groups[1]?.range ?: break
-                            continuationLines +=
-                                MarkdownContinuationLine(
-                                    text = continuationMatch.groupValues[1],
-                                    lineStartOffset = continuationBlock.start,
-                                    contentStartOffset = contentRange.first,
-                                )
-                            continuationIndex++
+                if (quoteLines.isNotEmpty()) {
+                    MarkdownQuoteBlock(
+                        lines = quoteLines,
+                        lineContentOffsets = quoteLineContentOffsets,
+                        style = style,
+                        styler = styler,
+                        includeLinkAnnotations = includeLinkAnnotations,
+                        onTextTap = onTextTap,
+                        onTextLongPress = onTextLongPress,
+                        onLinkClick = onLinkClick,
+                        onLinkLongPress = onLinkLongPress,
+                        onDateClick = onDateClick,
+                        onDateLongPress = onDateLongPress,
+                    )
+                } else if (blocks[lineIndex].kind == MarkdownBlockKind.CodeFence) {
+                    val codeBlockStartOffset =
+                        if (lineIndex + 1 < blocks.size) {
+                            blocks[lineIndex + 1].start
+                        } else {
+                            blocks[lineIndex].end
                         }
-                        continuationLines
-                    } else {
-                        emptyList()
+                    val codeLines = mutableListOf<String>()
+                    lineIndex++
+                    while (lineIndex < blocks.size && blocks[lineIndex].kind != MarkdownBlockKind.CodeFence) {
+                        val codeBlock = blocks[lineIndex]
+                        codeLines.add(markdown.substring(codeBlock.start, codeBlock.end))
+                        lineIndex++
                     }
-                MarkdownLine(
-                    line = markdown.substring(currentBlock.start, currentBlock.end),
-                    block = currentBlock,
-                    lineIndex = lineIndex,
-                    lineStartOffset = currentBlock.start,
-                    checklistContinuationLines = checklistContinuationLines,
-                    style = style,
-                    styler = styler,
-                    includeLinkAnnotations = includeLinkAnnotations,
-                    onChecklistToggle = onChecklistToggle,
-                    onChecklistCheckAll = onChecklistCheckAll,
-                    onChecklistUncheckAll = onChecklistUncheckAll,
-                    onTextTap = onTextTap,
-                    onTextLongPress = onTextLongPress,
-                    onLinkClick = onLinkClick,
-                    onLinkLongPress = onLinkLongPress,
-                    onDateClick = onDateClick,
-                    onDateLongPress = onDateLongPress,
-                )
-                lineIndex += 1 + checklistContinuationLines.size
+                    if (lineIndex < blocks.size && blocks[lineIndex].kind == MarkdownBlockKind.CodeFence) {
+                        lineIndex++
+                    }
+                    MarkdownCodeBlock(
+                        code = codeLines.joinToString("\n"),
+                        sourceOffset = codeBlockStartOffset,
+                        style = style,
+                        styler = styler,
+                        onTextTap = onTextTap,
+                        onTextLongPress = onTextLongPress,
+                    )
+                } else {
+                    val currentBlock = blocks[lineIndex]
+                    val checklistContinuationLines =
+                        if (currentBlock.kind == MarkdownBlockKind.Checklist) {
+                            val continuationLines = mutableListOf<MarkdownContinuationLine>()
+                            var continuationIndex = lineIndex + 1
+                            while (continuationIndex < blocks.size) {
+                                val continuationBlock = blocks[continuationIndex]
+                                if (continuationBlock.kind != MarkdownBlockKind.Plain) break
+                                val continuationLine = markdown.substring(continuationBlock.start, continuationBlock.end)
+                                val continuationMatch =
+                                    MarkdownChecklistContinuationLineRegex.matchEntire(continuationLine) ?: break
+                                val contentRange = continuationMatch.groups[1]?.range ?: break
+                                continuationLines +=
+                                    MarkdownContinuationLine(
+                                        text = continuationMatch.groupValues[1],
+                                        lineStartOffset = continuationBlock.start,
+                                        contentStartOffset = contentRange.first,
+                                    )
+                                continuationIndex++
+                            }
+                            continuationLines
+                        } else {
+                            emptyList()
+                        }
+                    MarkdownLine(
+                        line = markdown.substring(currentBlock.start, currentBlock.end),
+                        block = currentBlock,
+                        lineIndex = lineIndex,
+                        lineStartOffset = currentBlock.start,
+                        checklistContinuationLines = checklistContinuationLines,
+                        style = style,
+                        styler = styler,
+                        includeLinkAnnotations = includeLinkAnnotations,
+                        onChecklistToggle = onChecklistToggle,
+                        onChecklistCheckAll = onChecklistCheckAll,
+                        onChecklistUncheckAll = onChecklistUncheckAll,
+                        onTextTap = onTextTap,
+                        onTextLongPress = onTextLongPress,
+                        onLinkClick = onLinkClick,
+                        onLinkLongPress = onLinkLongPress,
+                        onDateClick = onDateClick,
+                        onDateLongPress = onDateLongPress,
+                    )
+                    lineIndex += 1 + checklistContinuationLines.size
+                }
             }
         }
     }
@@ -323,40 +344,54 @@ private fun MarkdownLine(
                         },
                 )
                 if (hasLongPressAction) {
-                    DropdownMenu(
+                    DropdownMenuPopup(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
-                        shape = RoundedCornerShape(16.dp),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
-                        RememberDropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_action_check_all)) },
-                            leadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "done_all",
-                                    size = 20.dp,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onChecklistCheckAll?.invoke()
-                            },
-                        )
-                        RememberDropdownMenuItem(
-                            text = { Text(stringResource(R.string.checklist_action_uncheck_all)) },
-                            leadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "remove_done",
-                                    size = 20.dp,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            onClick = {
-                                showMenu = false
-                                onChecklistUncheckAll?.invoke()
-                            },
-                        )
+                        RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                            DropdownMenuItem(
+                                onClick = {
+                                    showMenu = false
+                                    onChecklistCheckAll?.invoke()
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.checklist_action_check_all),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                shape = MenuDefaults.itemShape(index = 0, count = 2).shape,
+                                leadingIcon = {
+                                    RememberMaterialRoundedSymbol(
+                                        name = "done_all",
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                    )
+                                },
+                            )
+                            DropdownMenuItem(
+                                onClick = {
+                                    showMenu = false
+                                    onChecklistUncheckAll?.invoke()
+                                },
+                                text = {
+                                    Text(
+                                        text = stringResource(R.string.checklist_action_uncheck_all),
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                },
+                                shape = MenuDefaults.itemShape(index = 1, count = 2).shape,
+                                leadingIcon = {
+                                    RememberMaterialRoundedSymbol(
+                                        name = "remove_done",
+                                        size = 20.dp,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -616,14 +651,70 @@ private fun MarkdownInlineText(
         } else {
             Modifier
         }
+    val density = LocalDensity.current
+    val searchHighlight = LocalMarkdownSearchHighlight.current
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val activeMatchForBlock =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target == SearchMatchTarget.NoteBody(sourceOffset) }
+    val activeOccurrence = activeMatchForBlock?.occurrenceInTarget ?: -1
+    val matchRanges =
+        if (searchHighlight != null && searchHighlight.query.isNotBlank()) {
+            searchMatchRanges(
+                text = displayContent.text.text,
+                query = searchHighlight.query,
+                fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
+            )
+        } else {
+            emptyList()
+        }
+    val activeRange =
+        if (activeOccurrence >= 0) {
+            matchRanges.getOrNull(activeOccurrence) ?: activeMatchForBlock?.range
+        } else {
+            null
+        }
+    val finalText =
+        if (searchHighlight != null && matchRanges.isNotEmpty()) {
+            displayContent.text.withSearchHighlights(
+                matches = matchRanges,
+                activeRange = activeRange,
+                colors = searchHighlight.colors,
+                activeOccurrenceIndex = activeOccurrence,
+            )
+        } else {
+            displayContent.text
+        }
+    val topClearancePx = with(density) { 136.dp.toPx() }
+    val imeBottomPx = if (activeRange != null) WindowInsets.ime.getBottom(density).toFloat() else 0f
+    val bottomClearancePx = maxOf(with(density) { 148.dp.toPx() }, imeBottomPx + with(density) { 48.dp.toPx() })
+    LaunchedEffect(activeRange, textLayoutResult) {
+        val range = activeRange ?: return@LaunchedEffect
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val boundedStart = range.start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+        val rect =
+            runCatching { layout.getBoundingBox(boundedStart) }.getOrNull()?.let { box ->
+                androidx.compose.ui.geometry.Rect(
+                    left = box.left,
+                    top = box.top - topClearancePx,
+                    right = box.right,
+                    bottom = box.bottom + bottomClearancePx,
+                )
+            }
+        bringIntoViewRequester.bringIntoView(rect)
+    }
     Text(
-        text = displayContent.text,
+        text = finalText,
         style = style,
         inlineContent = displayContent.inlineContent,
         maxLines = maxLines,
         overflow = overflow,
         onTextLayout = { textLayoutResult = it },
-        modifier = modifier.then(interactionModifier),
+        modifier =
+            modifier
+                .bringIntoViewRequester(bringIntoViewRequester)
+                .then(interactionModifier),
     )
 }
 
@@ -767,11 +858,12 @@ private fun MarkdownDateChipPill(
     onDateClick: ((MarkdownDateInteraction) -> Unit)?,
     onDateLongPress: ((MarkdownDateInteraction) -> Unit)?,
 ) {
+    val chipShape = MaterialTheme.shapes.full
     val clickModifier =
         when {
             onDateClick != null && onDateLongPress != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appCombinedClickable(
                         role = Role.Button,
                         onClick = { onDateClick(dateInteraction) },
@@ -779,7 +871,7 @@ private fun MarkdownDateChipPill(
                     )
             onDateClick != null ->
                 Modifier
-                    .clip(pillShape)
+                    .clip(chipShape)
                     .appClickable(role = Role.Button) { onDateClick(dateInteraction) }
             else -> Modifier
         }
@@ -797,8 +889,8 @@ private fun MarkdownDateChipPill(
                 Modifier
                     .fillMaxWidth()
                     .height(pillHeight)
-                    .background(styler.dateContainerColor, pillShape)
-                    .border(1.dp, styler.dateBorderColor, pillShape)
+                    .background(styler.dateContainerColor, chipShape)
+                    .border(1.dp, styler.dateBorderColor, chipShape)
                     .then(clickModifier)
                     .padding(start = DATE_CHIP_PAD_START, end = DATE_CHIP_PAD_END),
         ) {
@@ -891,14 +983,53 @@ private fun MarkdownCodeBlock(
 ) {
     val hapticEnabled = LocalHapticEnabled.current
     val view = LocalView.current
+    val density = LocalDensity.current
+    val searchHighlight = LocalMarkdownSearchHighlight.current
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
     var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+    val activeMatchForBlock =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target == SearchMatchTarget.NoteBody(sourceOffset) }
+    val activeOccurrence = activeMatchForBlock?.occurrenceInTarget ?: -1
+    val activeRange = activeMatchForBlock?.range
+    val displayCode =
+        if (searchHighlight != null && searchHighlight.query.isNotBlank()) {
+            code.withSearchHighlights(
+                query = searchHighlight.query,
+                fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
+                activeRange = activeRange,
+                colors = searchHighlight.colors,
+                activeOccurrenceIndex = activeOccurrence,
+            )
+        } else {
+            AnnotatedString(code)
+        }
+    val topClearancePx = with(density) { 136.dp.toPx() }
+    val imeBottomPx = if (activeRange != null) WindowInsets.ime.getBottom(density).toFloat() else 0f
+    val bottomClearancePx = maxOf(with(density) { 148.dp.toPx() }, imeBottomPx + with(density) { 48.dp.toPx() })
+    LaunchedEffect(activeRange, textLayoutResult) {
+        val range = activeRange ?: return@LaunchedEffect
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val boundedStart = range.start.coerceIn(0, (layout.layoutInput.text.length - 1).coerceAtLeast(0))
+        val rect =
+            runCatching { layout.getBoundingBox(boundedStart) }.getOrNull()?.let { box ->
+                androidx.compose.ui.geometry.Rect(
+                    left = box.left,
+                    top = box.top - topClearancePx,
+                    right = box.right,
+                    bottom = box.bottom + bottomClearancePx,
+                )
+            }
+        bringIntoViewRequester.bringIntoView(rect)
+    }
     Surface(
         color = styler.codeBackground,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Text(
-            text = code,
+            text = displayCode,
             style =
                 style.copy(
                     color = styler.quoteColor,
@@ -907,6 +1038,7 @@ private fun MarkdownCodeBlock(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .bringIntoViewRequester(bringIntoViewRequester)
                     .padding(horizontal = 12.dp, vertical = 8.dp)
                     .pointerInput(code, sourceOffset, onTextTap, onTextLongPress) {
                         if (onTextTap == null && onTextLongPress == null) {
@@ -1077,12 +1209,33 @@ internal fun markdownCardPreview(
     markdown: String,
     styler: MarkdownStyler,
     includeLinkAnnotations: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
 ): MarkdownRenderedContent {
+    val hasLineCap = maxLines != Int.MAX_VALUE
+    val previewCharBudget = if (hasLineCap) (maxLines * 240).coerceIn(400, 2_000) else Int.MAX_VALUE
+    val previewLineLimit = if (hasLineCap) maxLines + 2 else Int.MAX_VALUE
+    val boundedMarkdown =
+        if (hasLineCap && markdown.length > previewCharBudget * 2) {
+            val cutIndex =
+                if (markdown[previewCharBudget * 2 - 1].isHighSurrogate()) {
+                    previewCharBudget * 2 - 1
+                } else {
+                    previewCharBudget * 2
+                }
+            markdown.substring(0, cutIndex)
+        } else {
+            markdown
+        }
     val builder = AnnotatedString.Builder()
     val offsets = mutableListOf<Int>()
     val links = mutableListOf<MarkdownInlineLinkRange>()
     val dates = mutableListOf<MarkdownInlineDateRange>()
-    for (line in parseMarkdownLines(markdown)) {
+    var linesProcessed = 0
+    for (line in parseMarkdownLines(boundedMarkdown)) {
+        if (hasLineCap && (linesProcessed >= previewLineLimit || builder.length >= previewCharBudget)) {
+            break
+        }
+        linesProcessed++
         if (line.start > 0) {
             builder.append('\n')
             offsets.add(line.start - 1)
@@ -1097,7 +1250,7 @@ internal fun markdownCardPreview(
             }
         builder.append(prefix)
         repeat(prefix.length) { offsets.add(line.start) }
-        val content = markdown.substring(line.contentStart, line.end)
+        val content = boundedMarkdown.substring(line.contentStart, line.end)
         val projection = if (line.kind == MarkdownBlockKind.Code) MarkdownInlineProjection(content, emptyList()) else MarkdownInlineProjection(content)
         val visibleStart = builder.length
         builder.append(styler.renderInline(projection, includeLinkAnnotations, if (line.checked) TextDecoration.LineThrough else null))
@@ -1109,7 +1262,7 @@ internal fun markdownCardPreview(
         links.addAll(interactions.links.map { it.copy(visibleStart = it.visibleStart + visibleStart, visibleEnd = it.visibleEnd + visibleStart) })
         dates.addAll(interactions.dates.map { it.copy(visibleStart = it.visibleStart + visibleStart, visibleEnd = it.visibleEnd + visibleStart) })
     }
-    offsets.add(markdown.length)
+    offsets.add(boundedMarkdown.length)
     return MarkdownRenderedContent(
         builder.toAnnotatedString().withCombinedMarkdownDecorations(),
         MarkdownInlineInteractionMap(offsets.toIntArray(), links, dates),

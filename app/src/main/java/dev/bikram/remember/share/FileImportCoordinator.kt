@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.LocalResources
 import dev.bikram.remember.R
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.BackupIo
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.DefaultNotePreferencesState
 import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.NoteOptions
@@ -247,6 +248,13 @@ internal object FileImportCoordinator {
                 )
                 FileImportOutcome.HandledWithErrorToast
             }
+            NoteMarkdownImportResult.TooLong -> {
+                showToast(
+                    appContext,
+                    appContext.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
+                )
+                FileImportOutcome.HandledWithErrorToast
+            }
             NoteMarkdownImportResult.Empty -> {
                 showToast(appContext, appContext.getString(R.string.toast_import_md_empty))
                 FileImportOutcome.HandledWithErrorToast
@@ -272,6 +280,8 @@ internal object FileImportCoordinator {
         var sawUnsupported = false
         var sawFailure = false
         var sawZipTooLarge = false
+        var sawTooLong = false
+        var sawTooLarge = false
         val fallbackTitle = appContext.getString(R.string.edit_note_title_new)
         withContext(Dispatchers.IO) {
             uris.forEach { uri ->
@@ -321,9 +331,9 @@ internal object FileImportCoordinator {
                                 importedCount++
                             }
                             NoteMarkdownImportResult.Failed -> sawFailure = true
-                            NoteMarkdownImportResult.Empty,
-                            NoteMarkdownImportResult.TooLarge,
-                            -> Unit
+                            NoteMarkdownImportResult.TooLong -> sawTooLong = true
+                            NoteMarkdownImportResult.TooLarge -> sawTooLarge = true
+                            NoteMarkdownImportResult.Empty -> Unit
                         }
                     }
                     else -> sawUnsupported = true
@@ -339,6 +349,8 @@ internal object FileImportCoordinator {
             } else {
                 when {
                     sawZipTooLarge -> appContext.getString(R.string.markdown_import_zip_too_large)
+                    sawTooLong -> appContext.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS)
+                    sawTooLarge -> appContext.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB)
                     sawUnsupported && !sawFailure -> appContext.getString(R.string.drag_drop_error_unsupported_type)
                     sawFailure -> appContext.getString(R.string.markdown_import_failed)
                     else -> appContext.getString(R.string.markdown_import_none_valid)

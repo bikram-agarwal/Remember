@@ -2,6 +2,7 @@ package dev.bikram.remember.ui.settings
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -10,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
@@ -19,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -26,9 +31,11 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -37,8 +44,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberExpandableSectionHeader
-import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberSwitch
+import dev.bikram.remember.ui.components.settings.GroupPosition
+import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 
@@ -48,7 +57,7 @@ import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
  * with less (a single line of text, a plain title and a chevron) is held to that height so no row in a stack looks
  * thinner than its neighbours; a row with more (a second subtitle line, a wrapped value) just grows. Nothing inside a
  * row may make it taller than that: a control keeps its own size instead of growing to its 48 dp touch target (see
- * [SettingsRowSwitch], [SettingsRowOutlinedButton]), and an inline icon is no taller than its title's line (see
+ * [SettingsRowSwitch], [SettingsRowTonalButton], [SettingsRowDropdownButton]), and an inline icon is no taller than its title's line (see
  * [settingsInlineIconButtonSize]). The whole row is the tap target anyway.
  * PARITY: FilePipe's SettingsSectionChrome.kt has the same helpers.
  */
@@ -80,15 +89,70 @@ internal fun SettingsRowSwitch(
     }
 }
 
-/** An outlined button in a settings row (a value picker), at its own height rather than a 48 dp touch target's. */
+/** A subtle tonal pill button in a settings row, at its own height rather than a 48 dp touch target's. */
 @Composable
-internal fun SettingsRowOutlinedButton(
+internal fun SettingsRowTonalButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
     content: @Composable RowScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides Dp.Unspecified) {
-        RememberOutlinedButton(onClick = onClick, modifier = modifier, content = content)
+        RememberFilledTonalButton(
+            onClick = onClick,
+            modifier = modifier,
+            colors =
+                ButtonDefaults.filledTonalButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ),
+            contentPadding = contentPadding,
+            content = content,
+        )
+    }
+}
+
+/**
+ * A tonal dropdown trigger pill in a settings row with an animated trailing chevron and attached
+ * [DropdownMenuPopup].
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun SettingsRowDropdownButton(
+    label: String,
+    expanded: Boolean,
+    onExpandedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    menuContent: @Composable ColumnScope.() -> Unit,
+) {
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastSpatialSpec()),
+        label = "settingsRowDropdownChevron",
+    )
+    Box(modifier = modifier) {
+        SettingsRowTonalButton(
+            onClick = { onExpandedChange(true) },
+            contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        ) {
+            Text(
+                text = label,
+                maxLines = 1,
+                softWrap = false,
+            )
+            Spacer(Modifier.width(4.dp))
+            RememberMaterialRoundedSymbol(
+                name = "expand_more",
+                size = 18.dp,
+                weight = FontWeight.Medium,
+                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
+            )
+        }
+        DropdownMenuPopup(
+            expanded = expanded,
+            onDismissRequest = { onExpandedChange(false) },
+            content = menuContent,
+        )
     }
 }
 
@@ -198,57 +262,64 @@ internal fun SettingsStaticSectionHeader(
 
 @Composable
 internal fun SettingsToggleRow(
+    position: GroupPosition,
     materialSymbolName: String,
     title: String,
     subtitle: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable { onCheckedChange(!checked) }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onCheckedChange(!checked) },
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = materialSymbolName,
-            size = 24.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.width(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.bodyLarge)
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            RememberMaterialRoundedSymbol(
+                name = materialSymbolName,
+                size = 24.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                weight = FontWeight.Medium,
+            )
+            Spacer(Modifier.width(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(title, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(16.dp))
+            SettingsRowSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                thumbContent =
+                    if (checked) {
+                        {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = SwitchDefaults.IconSize,
+                                weight = FontWeight.Bold,
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
         }
-        Spacer(Modifier.width(16.dp))
-        SettingsRowSwitch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            thumbContent =
-                if (checked) {
-                    {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = SwitchDefaults.IconSize,
-                            weight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
     }
 }
 
@@ -295,63 +366,71 @@ internal fun SettingsToggleSwitch(
 
 @Composable
 internal fun ToggleRow(
+    position: GroupPosition,
     materialSymbolName: String,
     title: String,
     subtitle: String,
     checked: Boolean,
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
     onChange: (Boolean) -> Unit,
 ) {
     val alpha = if (enabled) 1f else 0.55f
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .let { modifier -> if (enabled) modifier.appClickable { onChange(!checked) } else modifier }
-                .settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
+    GroupedListItem(
+        position = position,
+        onClick = { onChange(!checked) },
+        enabled = enabled,
+        modifier = modifier,
     ) {
-        RememberMaterialRoundedSymbol(
-            name = materialSymbolName,
-            size = 24.dp,
-            // Grey like every other Settings row icon (SettingsToggleRow, the info rows, FilePipe's rows).
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-            weight = FontWeight.Medium,
-        )
-        Spacer(Modifier.size(16.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            RememberMaterialRoundedSymbol(
+                name = materialSymbolName,
+                size = 24.dp,
+                // Grey like every other Settings row icon (SettingsToggleRow, the info rows, FilePipe's rows).
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                weight = FontWeight.Medium,
             )
-            Text(
-                subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Spacer(Modifier.size(16.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+                )
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            SettingsRowSwitch(
+                checked = checked,
+                onCheckedChange = if (enabled) onChange else null,
+                enabled = enabled,
+                thumbContent =
+                    if (checked) {
+                        {
+                            RememberMaterialRoundedSymbol(
+                                name = "check",
+                                size = SwitchDefaults.IconSize,
+                                weight = FontWeight.Bold,
+                            )
+                        }
+                    } else {
+                        null
+                    },
             )
         }
-        SettingsRowSwitch(
-            checked = checked,
-            onCheckedChange = if (enabled) onChange else null,
-            enabled = enabled,
-            thumbContent =
-                if (checked) {
-                    {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = SwitchDefaults.IconSize,
-                            weight = FontWeight.Bold,
-                        )
-                    }
-                } else {
-                    null
-                },
-        )
     }
 }

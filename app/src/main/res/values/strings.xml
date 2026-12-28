@@ -87,6 +87,15 @@
     <string name="toast_import_md_empty">Selected Markdown file is empty</string>
     <string name="toast_import_md_failed">Could not import Markdown file</string>
     <string name="toast_import_md_too_large">File is too large (max %1$d KB)</string>
+    <string name="toast_import_md_too_long" tools:ignore="PluralsCandidate">Note is too long (max %1$,d characters)</string>
+    <string name="toast_note_body_limit_reached" tools:ignore="PluralsCandidate">Note limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_text_limit_reached" tools:ignore="PluralsCandidate">Item limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_details_limit_reached" tools:ignore="PluralsCandidate">Details limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_count_limit_reached" tools:ignore="PluralsCandidate">Checklist limit reached (max %1$,d items)</string>
+    <string name="editor_content_length_counter">%1$,d / %2$,d</string>
+    <string name="edit_list_items_count_counter" tools:ignore="PluralsCandidate">%1$,d / %2$,d items</string>
+    <string name="cd_scroll_to_top">Jump to top</string>
+    <string name="cd_scroll_to_bottom">Jump to bottom</string>
     <string name="drag_drop_title">Drop files here</string>
     <string name="drag_drop_subtitle">Imports .md, .txt, .zip, and .json files.\nAnything else is attached to a new note.</string>
     <string name="drag_drop_error_unsupported_type">Unsupported file type. Use .md, .txt, .zip, or .json</string>
@@ -149,6 +158,9 @@
     <string name="lock_title_unlock">Unlock Remember</string>
     <string name="lock_enter_pin">Enter your PIN</string>
     <string name="lock_use_device_unlock">Use your device unlock method</string>
+    <string name="lock_unlock_with_face">Unlock with face</string>
+    <string name="lock_unlock_with_fingerprint">Unlock with fingerprint</string>
+    <string name="lock_unlock_with_biometrics">Unlock with biometrics</string>
     <string name="lock_wrong_pin">Wrong PIN</string>
     <string name="pin_setup_title">Set up PIN</string>
     <string name="pin_setup_subtitle" tools:ignore="TypographyDashes">Choose a 4-6 digit PIN to unlock Remember</string>
@@ -161,8 +173,11 @@
     <string name="main_tab_notes">Notes</string>
     <string name="main_tab_history">History</string>
     <string name="main_tab_settings">Settings</string>
+    <string name="main_nav_rail_expand_cd">Expand navigation rail</string>
+    <string name="main_nav_rail_collapse_cd">Collapse navigation rail</string>
     <string name="main_fab_close">Close</string>
     <string name="main_fab_create">Create</string>
+    <string name="main_fab_selection_actions">Selection actions</string>
     <string name="main_menu_share_app">Share app</string>
     <string name="main_share_chooser_title">Share Remember</string>
     <string name="about_share_text">Finally found a solid app to manage my tasks and notes with a beautiful UI and fail-safe reminders. Check it out: %s</string>
@@ -285,10 +300,15 @@
     <string name="cd_switch_to_live_preview">Switch to live preview</string>
     <string name="cd_switch_to_markdown_code">Switch to markdown code</string>
     <string name="cd_note_more_options">More options</string>
+    <string name="note_menu_search">Search</string>
     <string name="note_menu_import_markdown">Import MD</string>
     <string name="note_menu_export_markdown">Export MD</string>
     <string name="note_menu_convert_to_checklist">Convert to checklist</string>
     <string name="note_menu_convert_to_note">Convert to note</string>
+    <string name="editor_search_note_placeholder">Search in note</string>
+    <string name="editor_search_list_placeholder">Search in list</string>
+    <string name="editor_search_previous_cd">Previous match</string>
+    <string name="editor_search_next_cd">Next match</string>
     <string name="cd_reorder_drag_handle">Reorder</string>
     <string name="cd_checklist_expand_children">Expand sub-items</string>
     <string name="cd_checklist_collapse_children">Collapse sub-items</string>
@@ -383,6 +403,8 @@
     <string name="home_section_untagged">Untagged</string>
     <string name="home_bulk_trash">Move to trash</string>
     <string name="home_bulk_tag">Tag / untag</string>
+    <string name="home_bulk_tags">Tags</string>
+    <string name="history_bulk_delete_short">Delete</string>
     <string name="home_bulk_tag_sheet_title">Bulk edit tags</string>
     <string name="home_bulk_tag_sheet_subtitle_intro">Tap to cycle:</string>
     <string name="home_bulk_tag_sheet_subtitle_add">Add to all,</string>
@@ -804,8 +826,13 @@
     <string name="icon_picker_emoji_category_objects">Objects</string>
     <string name="icon_picker_emoji_category_symbols">Symbols</string>
     <string name="icon_picker_emoji_category_flags">Flags</string>
-    <string name="reminder_time_input_mode">Type time with keyboard</string>
-    <string name="reminder_time_dial_mode">Pick time with clock dial</string>
+    <string name="reminder_time_switch_to_scroll">Switch to scroll wheel</string>
+    <string name="reminder_time_switch_to_keyboard">Type time with keyboard</string>
+    <string name="reminder_time_switch_to_dial">Switch to clock dial</string>
+    <string name="reminder_time_hour_scroll_cd">Hour</string>
+    <string name="reminder_time_minute_scroll_cd">Minute</string>
+    <string name="reminder_time_am">AM</string>
+    <string name="reminder_time_pm">PM</string>
     <string name="reminder_pick_time">Set time</string>
     <string name="reminder_pick_date">Set date</string>
     <string name="share_chooser_generic">Share</string>
@@ -843,7 +870,9 @@
     <string name="appearance_gradient_subtitle">Show a subtle accent gradient behind the app</string>
     <string name="appearance_black_theme_effect_disabled">Can not enable in black theme</string>
     <string name="appearance_blur_title">Progressive blur</string>
-    <string name="appearance_blur_subtitle">Frosted glass blur effect at places</string>
+    <string name="appearance_blur_subtitle">Gradual blur at top and bottom edges</string>
+    <string name="appearance_liquid_glass_title">Liquid Glass</string>
+    <string name="appearance_liquid_glass_subtitle">For floating bars, sheets, and menus</string>
     <string name="appearance_custom_font_title">Font in use</string>
     <string name="appearance_custom_font_default">Default system font</string>
     <string name="appearance_custom_font_choose">Import font</string>
@@ -875,6 +904,7 @@
     <string name="palette_style_neutral">Neutral</string>
     <string name="palette_style_vibrant">Vibrant</string>
     <string name="palette_style_expressive">Expressive</string>
+    <string name="palette_style_cmf">CMF</string>
     <string name="palette_style_rainbow">Rainbow</string>
     <string name="palette_style_fruit_salad">Fruit salad</string>
     <string name="palette_style_monochrome">Monochrome</string>

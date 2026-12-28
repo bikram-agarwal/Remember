@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,8 +31,9 @@ fun RememberBackupZipActionDialog(
     onDismiss: () -> Unit,
 ) {
     if (!confirmingRestore) {
-        AlertDialog(
+        RememberAlertDialog(
             onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(),
             title = { Text(stringResource(R.string.backup_zip_choice_title)) },
             text = { Text(stringResource(R.string.settings_backup_help_body)) },
             confirmButton = {
@@ -61,8 +61,9 @@ fun RememberBackupZipActionDialog(
             },
         )
     } else {
-        AlertDialog(
+        RememberAlertDialog(
             onDismissRequest = onDismiss,
+            properties = rememberDialogProperties(),
             title = { Text(stringResource(R.string.settings_restore_confirm_title)) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -4,6 +4,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,10 +31,12 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,7 +73,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.domain.checklist.EditableItem
@@ -88,7 +94,10 @@ import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.modifiers.applyToFullBleedLayer
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
+import dev.bikram.remember.ui.theme.LocalUseGradient
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -161,12 +170,18 @@ fun EditListRoute(
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onPersistedNoteIdChanged: (Long) -> Unit = {},
     onConvertedToNote: (Long) -> Unit = {},
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
 ) {
-    val vm: EditListViewModel = hiltViewModel()
+    val vm: EditListViewModel =
+        hiltViewModel(
+            creationCallback = { factory: EditListViewModel.Factory ->
+                factory.create(initialNoteId = noteId)
+            },
+        )
     val loaded by vm.loaded.collectAsStateWithLifecycle()
     val missingNote by vm.missingNote.collectAsStateWithLifecycle()
     val hasPersistedRow by vm.hasPersistedRow.collectAsStateWithLifecycle()
@@ -232,6 +247,7 @@ fun EditListRoute(
             EditListScreen(
                 vm = vm,
                 appScope = appScope,
+                editorNoteKey = noteId ?: 0L,
                 existing = noteId != null,
                 persistedForToolbar = hasPersistedRow,
                 activeTagSuggestions = activeTagSuggestions,
@@ -240,6 +256,7 @@ fun EditListRoute(
                 showNavigateBack = showNavigateBack,
                 allowInitialTitleFocus = allowInitialTitleFocus,
                 interceptBack = interceptBack,
+                initialSearchQuery = initialSearchQuery,
                 onConvertedToNote = onConvertedToNote,
                 onBack = handleBack,
                 onNavigateUp = handleNavigateUp,
@@ -260,6 +277,7 @@ fun EditListRoute(
 fun EditListScreen(
     vm: EditListViewModel,
     appScope: CoroutineScope,
+    editorNoteKey: Long = 0L,
     existing: Boolean,
     persistedForToolbar: Boolean,
     activeTagSuggestions: List<String>,
@@ -268,6 +286,7 @@ fun EditListScreen(
     showNavigateBack: Boolean = true,
     allowInitialTitleFocus: Boolean = true,
     interceptBack: Boolean = true,
+    initialSearchQuery: String? = null,
     onConvertedToNote: (Long) -> Unit = {},
     onBack: () -> Unit,
     onNavigateUp: () -> Unit = onBack,
@@ -561,7 +580,56 @@ fun EditListScreen(
             },
         )
 
+    val checklistSearchController =
+        rememberChecklistSearchController(
+            editorNoteKey = editorNoteKey,
+            initialSearchQuery = initialSearchQuery,
+            title = title,
+            activeEntries = activeEntries,
+            completedEntries = completedEntries,
+            visibleActiveEntries = visibleActiveEntries,
+            visibleCompletedEntries = visibleCompletedEntries,
+            showChecked = showChecked,
+            collapsedActiveParentIdSet = collapsedActiveParentIdSet,
+            collapsedCompletedParentIdSet = collapsedCompletedParentIdSet,
+            hasPictureHeader = pictureUri != null,
+            hasShelfBanner = shelfState != NoteShelfState.ACTIVE,
+            isEditMode = isEditMode,
+            hasAddItemRow = isEditMode && !readOnly,
+            lazyListState = lazyListState,
+            onExpandCheckedSection = { showChecked = true },
+            onExpandActiveParent = ::expandActiveParentChildren,
+            onExpandCompletedParent = ::expandCompletedParentChildren,
+        )
+    val searchUiState = checklistSearchController.searchUiState
+    val activeSearchHighlight = checklistSearchController.activeHighlight
+    val checklistItemLimitMessage =
+        stringResource(R.string.toast_checklist_item_count_limit_reached, ContentLimits.MAX_CHECKLIST_ITEMS)
+    val handleAddItemAfter: (EditableItem, (Long) -> Unit) -> Unit = { item, expandParent ->
+        val createdItemId = vm.addItemAfter(item.localId)
+        if (createdItemId != null) {
+            pendingFocusItemId = createdItemId
+            item.parentLocalId?.let(expandParent)
+            pendingFocusField = FocusField.TITLE
+            isEditMode = true
+        } else {
+            Toast.makeText(context, checklistItemLimitMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     NoteAdaptiveTheme(imageResolution) {
+        val liquidGlass = LocalLiquidGlass.current
+        val backdropSurfaceColor =
+            if (LocalUseGradient.current) {
+                MaterialTheme.colorScheme.surface
+            } else {
+                MaterialTheme.colorScheme.background
+            }
+        val editorBarBackdrop =
+            rememberLayerBackdrop {
+                drawRect(backdropSurfaceColor)
+                drawContent()
+            }
         Box(Modifier.fillMaxSize()) {
             if (imageResolution != null) NotePageBackground(colorScheme = imageResolution.backgroundScheme)
             Scaffold(
@@ -595,6 +663,7 @@ fun EditListScreen(
                         titleCollapseProgress = titleCollapseProgress,
                         onSave = saveAndExitEditMode,
                         onOpenIcon = { iconPickerOpen = true },
+                        searchUiState = searchUiState,
                         overflowActions = {
                             EditListTopBarOverflowActions(
                                 readOnly = readOnly,
@@ -602,6 +671,7 @@ fun EditListScreen(
                                 canExportMarkdown = canExportMarkdown,
                                 title = title,
                                 untitledName = untitledName,
+                                onSearch = checklistSearchController.onOpenInNoteSearch,
                                 onLaunchImportMarkdown = {
                                     importMarkdownLauncher.launch(
                                         arrayOf("text/markdown", "text/x-markdown", "text/plain", "*/*"),
@@ -620,41 +690,52 @@ fun EditListScreen(
                         },
                     )
                 },
+                floatingActionButton = {
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditListScrollJumpFab(
+                            lazyListState = lazyListState,
+                            imeVisible = imeVisible,
+                            uiScope = uiScope,
+                        )
+                    }
+                },
                 bottomBar = {
-                    ListEditorBottomBarSlot(
-                        bottomBarVisible = bottomBarVisible,
-                        isEditMode = isEditMode,
-                        imeVisible = imeVisible,
-                        actionContent = {
-                            NoteActionBottomBarContent(
-                                shelfState = shelfState,
-                                existing = persistedForToolbar,
-                                isEditMode = isEditMode,
-                                starred = starred,
-                                pinned = pinned,
-                                completed = completed,
-                                onToggleEdit = {
-                                    if (!isEditMode) isEditMode = true else saveAndExitEditMode()
-                                },
-                                onToggleStar = { vm.toggleStar() },
-                                onTogglePin = {
-                                    appScope.launch { vm.togglePinned() }
-                                },
-                                onToggleCompleted = {
-                                    appScope.launch { vm.toggleCompleted() }
-                                },
-                                onArchive = editorActions.archiveAndBack,
-                                onNotification = editorActions.notifyOrRequestPermission,
-                                onPinNotification = editorActions.pinNotificationOrRequestPermission,
-                                onUnarchive = editorActions.unarchive,
-                                onTrash = editorActions.trashAndBack,
-                                onRestore = editorActions.restore,
-                                onDeleteForever = { deleteForeverConfirmOpen = true },
-                                showEditAction = false,
-                                notificationActive = notificationActive,
-                            )
-                        },
-                    )
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        ListEditorBottomBarSlot(
+                            bottomBarVisible = bottomBarVisible,
+                            isEditMode = isEditMode,
+                            imeVisible = imeVisible,
+                            actionContent = {
+                                NoteActionBottomBarContent(
+                                    shelfState = shelfState,
+                                    existing = persistedForToolbar,
+                                    isEditMode = isEditMode,
+                                    starred = starred,
+                                    pinned = pinned,
+                                    completed = completed,
+                                    onToggleEdit = {
+                                        if (!isEditMode) isEditMode = true else saveAndExitEditMode()
+                                    },
+                                    onToggleStar = { vm.toggleStar() },
+                                    onTogglePin = {
+                                        appScope.launch { vm.togglePinned() }
+                                    },
+                                    onToggleCompleted = {
+                                        appScope.launch { vm.toggleCompleted() }
+                                    },
+                                    onArchive = editorActions.archiveAndBack,
+                                    onNotification = editorActions.notifyOrRequestPermission,
+                                    onPinNotification = editorActions.pinNotificationOrRequestPermission,
+                                    onUnarchive = editorActions.unarchive,
+                                    onTrash = editorActions.trashAndBack,
+                                    onRestore = editorActions.restore,
+                                    onDeleteForever = { deleteForeverConfirmOpen = true },
+                                    showEditAction = false,
+                                    notificationActive = notificationActive,
+                                )
+                            },
+                        )
+                    }
                 },
             ) { padding ->
                 val reorderState =
@@ -669,6 +750,7 @@ fun EditListScreen(
                     modifier =
                         Modifier
                             .fillMaxSize()
+                            .then(if (liquidGlass) Modifier.layerBackdrop(editorBarBackdrop) else Modifier)
                             .then(blurMod)
                             .padding(horizontal = EditorContentBodyDefaults.HorizontalPadding)
                             .checklistDropSlot(lazyListState, drag.rowId),
@@ -776,6 +858,7 @@ fun EditListScreen(
                                     ChecklistRow(
                                         item = item,
                                         isEditMode = isEditMode && !readOnly,
+                                        searchHighlight = activeSearchHighlight,
                                         focusRequester = titleFocusRequester,
                                         detailsFocusRequester = detailsFocusRequester,
                                         initialTitleSelection = if (pendingFocusItemId == item.localId) pendingItemTitleFocusOffset else null,
@@ -794,16 +877,7 @@ fun EditListScreen(
                                             if (readOnly) {
                                                 ({})
                                             } else {
-                                                (
-                                                    {
-                                                        pendingFocusItemId = vm.addItemAfter(item.localId)
-                                                        item.parentLocalId?.let { parentId ->
-                                                            expandActiveParentChildren(parentId)
-                                                        }
-                                                        pendingFocusField = FocusField.TITLE
-                                                        isEditMode = true
-                                                    }
-                                                )
+                                                ({ handleAddItemAfter(item, ::expandActiveParentChildren) })
                                             },
                                         onTextTap =
                                             if (readOnly) {
@@ -869,32 +943,23 @@ fun EditListScreen(
 
                     if (isEditMode && !readOnly) {
                         item(key = "add_item_btn") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            ChecklistAddItemRow(
+                                itemCount = items.size,
+                                onAddItem = {
+                                    val createdItemId = vm.addItem()
+                                    if (createdItemId != null) {
+                                        pendingFocusItemId = createdItemId
+                                        pendingFocusField = FocusField.TITLE
+                                        isEditMode = true
+                                    } else {
+                                        Toast.makeText(context, checklistItemLimitMessage, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .animateItem(
-                                            placementSpec = checklistSlideSpec(),
-                                        ).appClickable {
-                                            pendingFocusItemId = vm.addItem()
-                                            pendingFocusField = FocusField.TITLE
-                                            isEditMode = true
-                                        }.padding(vertical = 14.dp),
-                            ) {
-                                RememberMaterialRoundedSymbol(
-                                    name = "add",
-                                    size = 24.dp,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    weight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    stringResource(R.string.edit_list_add_item),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                                    Modifier.animateItem(
+                                        placementSpec = checklistSlideSpec(),
+                                    ),
+                            )
                         }
                     }
 
@@ -973,6 +1038,7 @@ fun EditListScreen(
                                         ChecklistRow(
                                             item = item,
                                             isEditMode = isEditMode && !readOnly,
+                                            searchHighlight = activeSearchHighlight,
                                             focusRequester = titleFocusRequester,
                                             detailsFocusRequester = detailsFocusRequester,
                                             initialTitleSelection = if (pendingFocusItemId == item.localId) pendingItemTitleFocusOffset else null,
@@ -992,16 +1058,7 @@ fun EditListScreen(
                                                 if (readOnly) {
                                                     ({})
                                                 } else {
-                                                    (
-                                                        {
-                                                            pendingFocusItemId = vm.addItemAfter(item.localId)
-                                                            item.parentLocalId?.let { parentId ->
-                                                                expandCompletedParentChildren(parentId)
-                                                            }
-                                                            pendingFocusField = FocusField.TITLE
-                                                            isEditMode = true
-                                                        }
-                                                    )
+                                                    ({ handleAddItemAfter(item, ::expandCompletedParentChildren) })
                                                 },
                                             onTextTap =
                                                 if (readOnly) {
@@ -1129,6 +1186,272 @@ fun EditListScreen(
     }
 }
 
+private data class ChecklistSearchController(
+    val searchUiState: EditorSearchBarUiState?,
+    val activeHighlight: TextSearchHighlight?,
+    val onOpenInNoteSearch: () -> Unit,
+)
+
+@Composable
+private fun rememberChecklistSearchController(
+    editorNoteKey: Long,
+    initialSearchQuery: String?,
+    title: String,
+    activeEntries: List<ActiveEntry>,
+    completedEntries: List<CompletedEntry>,
+    visibleActiveEntries: List<ActiveEntry>,
+    visibleCompletedEntries: List<CompletedEntry>,
+    showChecked: Boolean,
+    collapsedActiveParentIdSet: Set<Long>,
+    collapsedCompletedParentIdSet: Set<Long>,
+    hasPictureHeader: Boolean,
+    hasShelfBanner: Boolean,
+    isEditMode: Boolean,
+    hasAddItemRow: Boolean,
+    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    onExpandCheckedSection: () -> Unit,
+    onExpandActiveParent: (Long) -> Unit,
+    onExpandCompletedParent: (Long) -> Unit,
+): ChecklistSearchController {
+    val highlightColors = rememberSearchHighlightColors()
+    val trimmedInitialQuery = remember(initialSearchQuery) { initialSearchQuery?.trim().orEmpty() }
+    var searchBarMode by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(SearchBarMode.NONE) }
+    var searchQuery by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf("") }
+    var searchActiveMatchIndex by remember(editorNoteKey, trimmedInitialQuery) { mutableIntStateOf(0) }
+    var initialGlobalSearchDismissed by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(false) }
+    val searchFallbackToWordTokens = searchBarMode == SearchBarMode.GLOBAL_SEARCH
+    val orderedSearchItems =
+        remember(activeEntries, completedEntries) {
+            buildList {
+                activeEntries.forEach { entry ->
+                    if (entry is ActiveEntry.Row) add(entry.item)
+                }
+                completedEntries.forEach { entry ->
+                    if (entry is CompletedEntry.Row) add(entry.item)
+                }
+            }
+        }
+    LaunchedEffect(isEditMode) {
+        if (isEditMode && searchBarMode == SearchBarMode.GLOBAL_SEARCH) {
+            initialGlobalSearchDismissed = true
+            searchBarMode = SearchBarMode.NONE
+            searchQuery = ""
+            searchActiveMatchIndex = 0
+        }
+    }
+    LaunchedEffect(editorNoteKey, trimmedInitialQuery, title, orderedSearchItems, isEditMode) {
+        if (trimmedInitialQuery.isNotEmpty() && searchBarMode == SearchBarMode.NONE && !initialGlobalSearchDismissed && !isEditMode) {
+            val initialResult =
+                searchMatchesInChecklist(
+                    title = title,
+                    orderedItems = orderedSearchItems,
+                    query = trimmedInitialQuery,
+                    fallbackToWordTokens = true,
+                )
+            if (initialResult.matches.isNotEmpty()) {
+                searchQuery = trimmedInitialQuery
+                searchBarMode = SearchBarMode.GLOBAL_SEARCH
+                searchActiveMatchIndex = 0
+            }
+        }
+    }
+    val searchResult =
+        remember(searchBarMode, searchQuery, searchFallbackToWordTokens, title, orderedSearchItems) {
+            if (searchBarMode == SearchBarMode.NONE || searchQuery.isBlank()) {
+                SearchMatchResult(emptyList(), usedWordTokenFallback = false)
+            } else {
+                searchMatchesInChecklist(
+                    title = title,
+                    orderedItems = orderedSearchItems,
+                    query = searchQuery,
+                    fallbackToWordTokens = searchFallbackToWordTokens,
+                )
+            }
+        }
+    val searchMatches = searchResult.matches
+    val clampedSearchActiveIndex =
+        if (searchMatches.isEmpty()) 0 else searchActiveMatchIndex.coerceIn(0, searchMatches.lastIndex)
+    val activeSearchMatch = searchMatches.getOrNull(clampedSearchActiveIndex)
+    val activeSearchHighlight =
+        if (searchBarMode != SearchBarMode.NONE && searchQuery.isNotBlank()) {
+            TextSearchHighlight(
+                query = searchQuery,
+                fallbackToWordTokens = searchResult.usedWordTokenFallback,
+                activeMatch = activeSearchMatch,
+                colors = highlightColors,
+            )
+        } else {
+            null
+        }
+    val density = LocalDensity.current
+    val checklistTopClearancePx = with(density) { 132.dp.roundToPx() }
+    val checklistImeBottomPx = if (activeSearchMatch != null) WindowInsets.ime.getBottom(density) else 0
+    val checklistBottomClearancePx =
+        maxOf(
+            with(density) { 148.dp.roundToPx() },
+            checklistImeBottomPx + with(density) { 48.dp.roundToPx() },
+        )
+    LaunchedEffect(activeSearchMatch, visibleActiveEntries, visibleCompletedEntries, showChecked) {
+        val match = activeSearchMatch ?: return@LaunchedEffect
+        scrollToChecklistSearchMatch(
+            match = match,
+            orderedSearchItems = orderedSearchItems,
+            visibleActiveEntries = visibleActiveEntries,
+            visibleCompletedEntries = visibleCompletedEntries,
+            showChecked = showChecked,
+            collapsedActiveParentIdSet = collapsedActiveParentIdSet,
+            collapsedCompletedParentIdSet = collapsedCompletedParentIdSet,
+            hasPictureHeader = hasPictureHeader,
+            hasShelfBanner = hasShelfBanner,
+            hasAddItemRow = hasAddItemRow,
+            topClearancePx = checklistTopClearancePx,
+            bottomClearancePx = checklistBottomClearancePx,
+            lazyListState = lazyListState,
+            onExpandCheckedSection = onExpandCheckedSection,
+            onExpandActiveParent = onExpandActiveParent,
+            onExpandCompletedParent = onExpandCompletedParent,
+        )
+    }
+    val searchUiState =
+        if (searchBarMode != SearchBarMode.NONE) {
+            EditorSearchBarUiState(
+                mode = searchBarMode,
+                query = searchQuery,
+                activeMatchIndex = clampedSearchActiveIndex,
+                totalMatches = searchMatches.size,
+                highlight = activeSearchHighlight,
+                onQueryChange = { updated ->
+                    searchQuery = updated
+                    searchActiveMatchIndex = 0
+                },
+                onPrevious = {
+                    searchActiveMatchIndex = previousMatchIndex(clampedSearchActiveIndex, searchMatches.size)
+                },
+                onNext = {
+                    searchActiveMatchIndex = nextMatchIndex(clampedSearchActiveIndex, searchMatches.size)
+                },
+                onClose = {
+                    initialGlobalSearchDismissed = true
+                    searchBarMode = SearchBarMode.NONE
+                    searchQuery = ""
+                    searchActiveMatchIndex = 0
+                },
+            )
+        } else {
+            null
+        }
+    return ChecklistSearchController(
+        searchUiState = searchUiState,
+        activeHighlight = activeSearchHighlight,
+        onOpenInNoteSearch = {
+            searchBarMode = SearchBarMode.IN_NOTE
+            searchActiveMatchIndex = 0
+        },
+    )
+}
+
+private suspend fun scrollToChecklistSearchMatch(
+    match: SearchMatch,
+    orderedSearchItems: List<EditableItem>,
+    visibleActiveEntries: List<ActiveEntry>,
+    visibleCompletedEntries: List<CompletedEntry>,
+    showChecked: Boolean,
+    collapsedActiveParentIdSet: Set<Long>,
+    collapsedCompletedParentIdSet: Set<Long>,
+    hasPictureHeader: Boolean,
+    hasShelfBanner: Boolean,
+    hasAddItemRow: Boolean,
+    topClearancePx: Int,
+    bottomClearancePx: Int,
+    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    onExpandCheckedSection: () -> Unit,
+    onExpandActiveParent: (Long) -> Unit,
+    onExpandCompletedParent: (Long) -> Unit,
+) {
+    val targetItemId =
+        when (val target = match.target) {
+            SearchMatchTarget.Title -> {
+                lazyListState.animateScrollToItem(0)
+                return
+            }
+            is SearchMatchTarget.ChecklistItemTitle -> target.itemLocalId
+            is SearchMatchTarget.ChecklistItemDetails -> target.itemLocalId
+            is SearchMatchTarget.NoteBody -> return
+        }
+    val matchedItem = orderedSearchItems.firstOrNull { it.localId == targetItemId } ?: return
+    if (matchedItem.checked && !showChecked) {
+        onExpandCheckedSection()
+        return
+    }
+    val parentId = matchedItem.parentLocalId
+    if (parentId != null) {
+        if (matchedItem.checked && parentId in collapsedCompletedParentIdSet) {
+            onExpandCompletedParent(parentId)
+            return
+        } else if (!matchedItem.checked && parentId in collapsedActiveParentIdSet) {
+            onExpandActiveParent(parentId)
+            return
+        }
+    }
+    val layoutInfo = lazyListState.layoutInfo
+    val viewportHeight = (layoutInfo.viewportEndOffset - layoutInfo.viewportStartOffset).coerceAtLeast(0)
+    val maxQuarterClearance = if (viewportHeight > 0) viewportHeight / 4 else topClearancePx
+    val effectiveTopClearance = minOf(topClearancePx, maxQuarterClearance)
+    val effectiveBottomClearance = minOf(bottomClearancePx, maxQuarterClearance)
+    val visibleItemInfo =
+        layoutInfo.visibleItemsInfo
+            .firstOrNull { info -> info.key == targetItemId }
+    if (visibleItemInfo != null) {
+        val safeBottom = (layoutInfo.viewportEndOffset - effectiveBottomClearance).coerceAtLeast(effectiveTopClearance)
+        val itemBottom = visibleItemInfo.offset + visibleItemInfo.size
+        val scrollDelta =
+            when {
+                visibleItemInfo.offset < effectiveTopClearance -> (visibleItemInfo.offset - effectiveTopClearance).toFloat()
+                itemBottom > safeBottom -> (itemBottom - safeBottom).toFloat()
+                else -> 0f
+            }
+        if (scrollDelta != 0f) {
+            lazyListState.animateScrollBy(scrollDelta)
+        }
+        return
+    }
+    val targetIndex =
+        computeChecklistItemLazyIndex(
+            targetItemId = targetItemId,
+            visibleActiveEntries = visibleActiveEntries,
+            visibleCompletedEntries = visibleCompletedEntries,
+            hasPictureHeader = hasPictureHeader,
+            hasShelfBanner = hasShelfBanner,
+            hasAddItemRow = hasAddItemRow,
+        )
+    lazyListState.animateScrollToItem(targetIndex, scrollOffset = -effectiveTopClearance)
+}
+
+private fun computeChecklistItemLazyIndex(
+    targetItemId: Long,
+    visibleActiveEntries: List<ActiveEntry>,
+    visibleCompletedEntries: List<CompletedEntry>,
+    hasPictureHeader: Boolean,
+    hasShelfBanner: Boolean,
+    hasAddItemRow: Boolean,
+): Int {
+    val activePos =
+        visibleActiveEntries.indexOfFirst { entry ->
+            entry is ActiveEntry.Row && entry.item.localId == targetItemId
+        }
+    val headerOffset = (if (hasPictureHeader) 1 else 0) + (if (hasShelfBanner) 1 else 0) + 1
+    if (activePos >= 0) return (headerOffset + activePos).coerceAtLeast(0)
+    val completedPos =
+        visibleCompletedEntries.indexOfFirst { entry ->
+            entry is CompletedEntry.Row && entry.item.localId == targetItemId
+        }
+    if (completedPos >= 0) {
+        val addItemOffset = if (hasAddItemRow) 1 else 0
+        return (headerOffset + visibleActiveEntries.size + addItemOffset + 1 + completedPos).coerceAtLeast(0)
+    }
+    return 0
+}
+
 @Composable
 private fun EditListTopBarOverflowActions(
     readOnly: Boolean,
@@ -1136,6 +1459,7 @@ private fun EditListTopBarOverflowActions(
     canExportMarkdown: Boolean,
     title: String,
     untitledName: String,
+    onSearch: () -> Unit,
     onLaunchImportMarkdown: () -> Unit,
     onLaunchExportMarkdown: (String) -> Unit,
     onConvertToNote: (String) -> Unit,
@@ -1149,6 +1473,7 @@ private fun EditListTopBarOverflowActions(
         onExportMarkdown = {
             onLaunchExportMarkdown(buildMarkdownExportFileName(title, untitledName))
         },
+        onSearch = onSearch,
         convertActionLabel =
             if (canConvertToNote) {
                 stringResource(R.string.note_menu_convert_to_note)
@@ -1207,6 +1532,14 @@ private fun rememberListMarkdownLaunchers(
                             .makeText(
                                 context,
                                 context.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
+                    NoteMarkdownImportResult.TooLong -> {
+                        Toast
+                            .makeText(
+                                context,
+                                context.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
@@ -1285,3 +1618,97 @@ private fun buildEditListHeroContent(
             )
         }
     }
+
+@Composable
+private fun EditListScrollJumpFab(
+    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    imeVisible: Boolean,
+    uiScope: CoroutineScope,
+) {
+    val showScrollJumpControls by remember(lazyListState) {
+        derivedStateOf {
+            val layoutInfo = lazyListState.layoutInfo
+            layoutInfo.totalItemsCount > layoutInfo.visibleItemsInfo.size + 6 &&
+                (lazyListState.canScrollBackward || lazyListState.canScrollForward)
+        }
+    }
+    val canScrollToTop by remember(lazyListState) {
+        derivedStateOf { lazyListState.canScrollBackward }
+    }
+    val canScrollToBottom by remember(lazyListState) {
+        derivedStateOf { lazyListState.canScrollForward }
+    }
+    EditorScrollJumpToolbar(
+        visible = showScrollJumpControls && !imeVisible,
+        canScrollToTop = canScrollToTop,
+        canScrollToBottom = canScrollToBottom,
+        onScrollToTop = {
+            uiScope.launch {
+                lazyListState.animateScrollToItem(0)
+            }
+        },
+        onScrollToBottom = {
+            uiScope.launch {
+                val lastIndex = (lazyListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                lazyListState.animateScrollToItem(lastIndex)
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChecklistAddItemRow(
+    itemCount: Int,
+    onAddItem: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atItemLimit = itemCount >= ContentLimits.MAX_CHECKLIST_ITEMS
+    val showItemCounter =
+        itemCount >=
+            (ContentLimits.MAX_CHECKLIST_ITEMS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt()
+    val addItemTint =
+        if (atItemLimit) {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .appClickable(onClick = onAddItem)
+                .padding(vertical = 14.dp),
+    ) {
+        RememberMaterialRoundedSymbol(
+            name = "add",
+            size = 24.dp,
+            tint = addItemTint,
+            weight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.edit_list_add_item),
+            style = MaterialTheme.typography.bodyLarge,
+            color = addItemTint,
+            modifier = Modifier.weight(1f),
+        )
+        if (showItemCounter) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.edit_list_items_count_counter,
+                        itemCount,
+                        ContentLimits.MAX_CHECKLIST_ITEMS,
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (atItemLimit) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+    }
+}

@@ -937,6 +937,13 @@ class WebCompanionApiRoutesTest {
         }
 
     @Test
+    fun `the list tells the page whether the phone uses liquid glass`() =
+        runBlocking {
+            assertTrue(json.decodeFromString<WebNotesResponse>(Harness(liquidGlass = true).get("/api/notes").text()).liquidGlass)
+            assertFalse(json.decodeFromString<WebNotesResponse>(Harness().get("/api/notes").text()).liquidGlass)
+        }
+
+    @Test
     fun `pure black follows the phone's switch and is never on in Light mode`() {
         // On, in the modes where the phone itself can be dark (the page decides for itself when it is dark).
         assertTrue(webPureBlack(ThemeState(themeMode = ThemeMode.DARK, useBlackTheme = true)))
@@ -1311,6 +1318,7 @@ class WebCompanionApiRoutesTest {
         clock: () -> Long = { 10_000L },
         accent: String? = null,
         pureBlack: Boolean = false,
+        liquidGlass: Boolean = false,
         mediaReader: (String) -> Pair<ByteArray, String>? = { null },
         rootCertificate: String? = null,
         about: WebAboutDto? = null,
@@ -1343,6 +1351,7 @@ class WebCompanionApiRoutesTest {
                 mediaReader = mediaReader,
                 accentProvider = { accent },
                 pureBlackProvider = { pureBlack },
+                liquidGlassProvider = { liquidGlass },
                 clock = clock,
                 pairingRequests = pairingRequests,
                 rootCertificateProvider = { rootCertificate },

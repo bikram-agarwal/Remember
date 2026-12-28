@@ -44,8 +44,12 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.layout.Placeable
@@ -92,6 +96,8 @@ import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.help.HELP_FOCUS_IMPORTANCE
 import dev.bikram.remember.ui.help.HELP_FOCUS_VISIBILITY
 import dev.bikram.remember.ui.help.LocalOpenHelp
+import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import java.text.DateFormat
 import java.util.Date
@@ -169,7 +175,25 @@ fun OptionsPanel(
         }
     }
 
-    val baseContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+    val colorScheme = MaterialTheme.colorScheme
+    val panelShape = MaterialTheme.shapes.largeIncreased
+    val liquidGlass = LocalLiquidGlass.current
+    val baseContainerColor =
+        if (liquidGlass) {
+            colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+        } else {
+            colorScheme.surfaceContainerLow
+        }
+    val panelReflection =
+        if (liquidGlass) {
+            Modifier.optionsPanelGlassReflection(
+                shape = panelShape,
+                outlineColor = colorScheme.outlineVariant,
+                isDark = LocalIsDark.current,
+            )
+        } else {
+            Modifier
+        }
     val starredCueSpec =
         reducedMotionAwareSpec(
             tween<Float>(
@@ -184,12 +208,12 @@ fun OptionsPanel(
     )
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.largeIncreased,
+        shape = panelShape,
         color = baseContainerColor,
         tonalElevation = 1.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = if (liquidGlass) 3.dp else 0.dp,
     ) {
-        Box(modifier = Modifier.fillMaxWidth()) {
+        Box(modifier = Modifier.fillMaxWidth().then(panelReflection)) {
             if (starredCueProgress > 0.001f) {
                 StarredRadiantWash(
                     modifier = Modifier.matchParentSize(),
@@ -400,6 +424,44 @@ fun OptionsPanel(
         )
     }
 }
+
+private fun Modifier.optionsPanelGlassReflection(
+    shape: Shape,
+    outlineColor: Color,
+    isDark: Boolean,
+): Modifier =
+    drawWithCache {
+        // Keep the glint near the corner as the panel grows with its options.
+        val referenceSize = size.minDimension.coerceIn(1f, 144.dp.toPx())
+        val center = Offset(size.width * 0.04f, -referenceSize * 0.13f)
+        val reflectionRadius = referenceSize * 1.35f
+        val reflection =
+            Brush.radialGradient(
+                0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.55f),
+                0.55f to Color.White.copy(alpha = if (isDark) 0.035f else 0.12f),
+                1f to Color.White.copy(alpha = 0f),
+                center = center,
+                radius = reflectionRadius,
+            )
+        val rim =
+            Brush.radialGradient(
+                colors =
+                    listOf(
+                        Color.White.copy(alpha = if (isDark) 0.50f else 0.87f),
+                        outlineColor.copy(alpha = 0.42f),
+                    ),
+                center = center,
+                radius = referenceSize * 1.20f,
+            )
+        val outline = shape.createOutline(size, layoutDirection, this)
+        // The Surface clip keeps the inner half of the stroke visible.
+        val rimStroke = Stroke(width = 2.dp.toPx())
+        onDrawWithContent {
+            drawCircle(brush = reflection, radius = reflectionRadius, center = center)
+            drawContent()
+            drawOutline(outline = outline, brush = rim, style = rimStroke)
+        }
+    }
 
 @Composable
 private fun TimestampFooter(
@@ -687,6 +749,8 @@ private fun OptionCell(
     summaryContent: (@Composable () -> Unit)? = null,
     trailingContent: (@Composable () -> Unit)? = null,
 ) {
+    val colorScheme = MaterialTheme.colorScheme
+    val liquidGlass = LocalLiquidGlass.current
     val tileModifier =
         if (fixedHeight) {
             modifier.height(OPTION_CELL_HEIGHT)
@@ -696,13 +760,20 @@ private fun OptionCell(
     Surface(
         modifier = tileModifier,
         shape = MaterialTheme.shapes.medium,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
+        color =
+            if (liquidGlass) {
+                lerp(colorScheme.surfaceContainerHighest, colorScheme.primary, 0.10f).copy(alpha = 1f)
+            } else {
+                colorScheme.surfaceContainerHighest
+            },
+        contentColor = colorScheme.onSurface,
         tonalElevation = 2.dp,
         border =
-            BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
-            ),
+            if (liquidGlass) {
+                null
+            } else {
+                BorderStroke(1.dp, colorScheme.outlineVariant.copy(alpha = 0.35f))
+            },
     ) {
         Row(
             modifier =

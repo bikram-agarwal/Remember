@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -28,7 +29,8 @@ import androidx.core.content.FileProvider
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.components.settings.GroupPosition
+import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.webcompanion.TlsInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -46,50 +48,60 @@ private const val SHARE_DIRECTORY = "device_pairing"
  * Laid out like [DevicePairingSessionsRow], with a line saying what is inside.
  */
 @Composable
-internal fun DevicePairingCertificatesRow(onClick: () -> Unit) {
-    Row(
+internal fun DevicePairingCertificatesRow(
+    position: GroupPosition,
+    onClick: () -> Unit,
+) {
+    val openCd = stringResource(R.string.device_pairing_certificates_open_cd)
+    GroupedListItem(
+        position = position,
+        onClick = onClick,
         modifier =
-            Modifier
-                .fillMaxWidth()
-                .appClickable(
-                    onClickLabel = stringResource(R.string.device_pairing_certificates_open_cd),
-                    role = Role.Button,
-                    onClick = onClick,
-                ).settingsRowPadding(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            Modifier.semantics {
+                role = Role.Button
+                contentDescription = openCd
+            },
     ) {
-        RememberMaterialRoundedSymbol(
-            name = "verified_user",
-            size = 22.dp,
-            // Grey like every other Settings row icon.
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .settingsRowPadding(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text(
-                text = stringResource(R.string.device_pairing_certificates_title),
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            RememberMaterialRoundedSymbol(
+                name = "verified_user",
+                size = 22.dp,
+                // Grey like every other Settings row icon.
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Text(
-                text = stringResource(R.string.device_pairing_certificates_subtitle),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.device_pairing_certificates_title),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = stringResource(R.string.device_pairing_certificates_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            RememberMaterialRoundedSymbol(
+                name = "chevron_right",
+                autoMirror = true,
+                size = 20.dp,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        RememberMaterialRoundedSymbol(
-            name = "chevron_right",
-            autoMirror = true,
-            size = 20.dp,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 

@@ -1,6 +1,10 @@
 package dev.bikram.remember.ui.edit
 
 import android.annotation.SuppressLint
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -15,14 +19,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -42,8 +50,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -58,11 +68,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
+import dev.bikram.remember.data.clampTextEditWithinLimit
 import dev.bikram.remember.domain.checklist.EditableItem
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.markdownChecklistCheckboxSize
 import dev.bikram.remember.ui.common.rememberLocalTextFieldValueState
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
@@ -160,6 +172,7 @@ internal fun ChecklistRow(
     hasChildren: Boolean = false,
     childrenExpanded: Boolean = true,
     onToggleChildren: (() -> Unit)? = null,
+    searchHighlight: TextSearchHighlight? = null,
     modifier: Modifier = Modifier,
 ) {
     val scale by androidx.compose.animation.core
@@ -185,8 +198,19 @@ internal fun ChecklistRow(
 
     val hapticEnabled = LocalHapticEnabled.current
     val view = LocalView.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val counterEffectsSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
+    var lastLimitToastAtMs by remember { mutableLongStateOf(0L) }
     var detailsExpanded by rememberSaveable(item.localId) { mutableStateOf(false) }
     var showCheckboxMenu by remember { mutableStateOf(false) }
+
+    val rowSearchState = rememberChecklistRowSearchState(item.localId, searchHighlight)
+    LaunchedEffect(rowSearchState.activeDetailsMatchRange) {
+        if (rowSearchState.activeDetailsMatchRange != null) {
+            detailsExpanded = true
+        }
+    }
 
     // A one-line title lines up with the checkbox because both line boxes are centered in the same
     // row: the title's line box gets equal slack above and below inside the checkbox gutter.
@@ -426,40 +450,54 @@ internal fun ChecklistRow(
                     }
 
                     if (hasLongPressAction) {
-                        DropdownMenu(
+                        DropdownMenuPopup(
                             expanded = showCheckboxMenu,
                             onDismissRequest = { showCheckboxMenu = false },
-                            shape = RoundedCornerShape(16.dp),
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                         ) {
-                            RememberDropdownMenuItem(
-                                text = { Text(stringResource(R.string.checklist_action_check_all)) },
-                                leadingIcon = {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "done_all",
-                                        size = 20.dp,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                onClick = {
-                                    showCheckboxMenu = false
-                                    onCheckAll?.invoke()
-                                },
-                            )
-                            RememberDropdownMenuItem(
-                                text = { Text(stringResource(R.string.checklist_action_uncheck_all)) },
-                                leadingIcon = {
-                                    RememberMaterialRoundedSymbol(
-                                        name = "remove_done",
-                                        size = 20.dp,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = {
-                                    showCheckboxMenu = false
-                                    onUncheckAll?.invoke()
-                                },
-                            )
+                            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                                DropdownMenuItem(
+                                    onClick = {
+                                        showCheckboxMenu = false
+                                        onCheckAll?.invoke()
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_action_check_all),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shape = MenuDefaults.itemShape(index = 0, count = 2).shape,
+                                    leadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "done_all",
+                                            size = 20.dp,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                )
+                                DropdownMenuItem(
+                                    onClick = {
+                                        showCheckboxMenu = false
+                                        onUncheckAll?.invoke()
+                                    },
+                                    text = {
+                                        Text(
+                                            text = stringResource(R.string.checklist_action_uncheck_all),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    },
+                                    shape = MenuDefaults.itemShape(index = 1, count = 2).shape,
+                                    leadingIcon = {
+                                        RememberMaterialRoundedSymbol(
+                                            name = "remove_done",
+                                            size = 20.dp,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }
@@ -468,20 +506,50 @@ internal fun ChecklistRow(
                 val currentOnNext by rememberUpdatedState(onNext)
                 BasicTextField(
                     state = titleTextFieldState,
+                    outputTransformation = rowSearchState.titleTransformation,
                     lineLimits = TextFieldLineLimits.Default,
                     inputTransformation =
                         InputTransformation {
-                            val proposed = asCharSequence()
-                            if (proposed.contains('\n') || proposed.contains('\r')) {
-                                val result =
+                            val previousText = originalText.toString()
+                            var currentText = asCharSequence().toString()
+                            var advanceNext = false
+                            if (currentText.contains('\n') || currentText.contains('\r')) {
+                                val newlineResult =
                                     resolveChecklistTitleNewlineInput(
-                                        previousText = originalText.toString(),
-                                        proposedText = proposed.toString(),
+                                        previousText = previousText,
+                                        proposedText = currentText,
                                     )
-                                replace(0, length, result.sanitizedText)
-                                if (result.advanceToNextItem) {
-                                    currentOnNext()
+                                currentText = newlineResult.sanitizedText
+                                advanceNext = newlineResult.advanceToNextItem
+                            }
+                            val clamped =
+                                clampTextEditWithinLimit(
+                                    previous = previousText,
+                                    proposed = currentText,
+                                    maxChars = ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                                    proposedCursor = selection.end,
+                                )
+                            if (clamped.text != asCharSequence().toString()) {
+                                replace(0, length, clamped.text)
+                                selection = TextRange(clamped.cursorOffset)
+                            }
+                            if (clamped.wasClamped) {
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastLimitToastAtMs >= 2_000L) {
+                                    lastLimitToastAtMs = nowMs
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            resources.getString(
+                                                R.string.toast_checklist_item_text_limit_reached,
+                                                ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                 }
+                            }
+                            if (advanceNext) {
+                                currentOnNext()
                             }
                         },
                     textStyle =
@@ -567,48 +635,53 @@ internal fun ChecklistRow(
                 }
             } else {
                 var titleLayout by remember(item.text) { mutableStateOf<TextLayoutResult?>(null) }
-                Text(
-                    text = item.text.ifEmpty { stringResource(R.string.edit_list_new_item_placeholder) },
-                    style =
-                        MaterialTheme.typography.bodyLarge.copy(
-                            color =
-                                if (item.checked) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                } else if (item.text.isEmpty()) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurface
-                                },
-                            textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                        ),
+                val itemTitleStyle =
+                    MaterialTheme.typography.bodyLarge.copy(
+                        color =
+                            if (item.checked) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                            } else if (item.text.isEmpty()) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                        textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
+                    )
+                val itemTitleModifier =
+                    if (onTextTap != null) {
+                        Modifier
+                            .weight(1f)
+                            .align(if (titleWrapped) Alignment.Top else Alignment.CenterVertically)
+                            .padding(top = titleTopSlack)
+                            .pointerInput(onTextTap, titleLayout) {
+                                detectTapGestures { tapOffset ->
+                                    val offset =
+                                        if (item.text.isEmpty()) {
+                                            0
+                                        } else {
+                                            titleLayout?.getOffsetForPosition(tapOffset) ?: item.text.length
+                                        }
+                                    onTextTap(offset)
+                                }
+                            }
+                    } else {
+                        Modifier
+                            .weight(1f)
+                            .align(if (titleWrapped) Alignment.Top else Alignment.CenterVertically)
+                            .padding(top = titleTopSlack)
+                    }
+                ChecklistHighlightableText(
+                    rawText = item.text,
+                    fallbackText = stringResource(R.string.edit_list_new_item_placeholder),
+                    searchHighlight = searchHighlight,
+                    activeRange = rowSearchState.activeTitleMatchRange,
+                    style = itemTitleStyle,
                     onTextLayout = { layout ->
                         titleLayout = layout
                         titleWrapped = layout.lineCount > 1
                         titleFirstLineHeightPx = (layout.getLineBottom(0) - layout.getLineTop(0)).roundToInt()
                     },
-                    modifier =
-                        if (onTextTap != null) {
-                            Modifier
-                                .weight(1f)
-                                .align(if (titleWrapped) Alignment.Top else Alignment.CenterVertically)
-                                .padding(top = titleTopSlack)
-                                .pointerInput(onTextTap, titleLayout) {
-                                    detectTapGestures { tapOffset ->
-                                        val offset =
-                                            if (item.text.isEmpty()) {
-                                                0
-                                            } else {
-                                                titleLayout?.getOffsetForPosition(tapOffset) ?: item.text.length
-                                            }
-                                        onTextTap(offset)
-                                    }
-                                }
-                        } else {
-                            Modifier
-                                .weight(1f)
-                                .align(if (titleWrapped) Alignment.Top else Alignment.CenterVertically)
-                                .padding(top = titleTopSlack)
-                        },
+                    modifier = itemTitleModifier,
                 )
                 if (hasChildren && onToggleChildren != null) {
                     ChecklistChildrenExpandButton(
@@ -633,6 +706,35 @@ internal fun ChecklistRow(
             }
         }
 
+        AnimatedVisibility(
+            visible =
+                isEditMode &&
+                    item.text.length >=
+                    (ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt(),
+            enter = fadeIn(counterEffectsSpec),
+            exit = fadeOut(counterEffectsSpec),
+            modifier =
+                Modifier
+                    .align(Alignment.End)
+                    .padding(end = 48.dp, bottom = 2.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.editor_content_length_counter,
+                        item.text.length,
+                        ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (item.text.length >= ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+
         if (detailsExpanded || (!isEditMode && detailPreview.isNotBlank())) {
             // Line the details up with the title: the leading gutter is the drag handle in edit
             // mode and the checkbox everywhere else, and both are CHECKLIST_GUTTER_WIDTH wide.
@@ -641,6 +743,34 @@ internal fun ChecklistRow(
             if (isEditMode) {
                 BasicTextField(
                     state = detailsTextFieldState,
+                    inputTransformation =
+                        InputTransformation {
+                            val clamped =
+                                clampTextEditWithinLimit(
+                                    previous = originalText.toString(),
+                                    proposed = asCharSequence().toString(),
+                                    maxChars = ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                                    proposedCursor = selection.end,
+                                )
+                            if (clamped.wasClamped) {
+                                replace(0, length, clamped.text)
+                                selection = TextRange(clamped.cursorOffset)
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastLimitToastAtMs >= 2_000L) {
+                                    lastLimitToastAtMs = nowMs
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            resources.getString(
+                                                R.string.toast_checklist_item_details_limit_reached,
+                                                ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            }
+                        },
+                    outputTransformation = rowSearchState.detailsTransformation,
                     lineLimits = TextFieldLineLimits.Default,
                     textStyle =
                         MaterialTheme.typography.bodyMedium.copy(
@@ -673,6 +803,33 @@ internal fun ChecklistRow(
                         innerTextField()
                     },
                 )
+                AnimatedVisibility(
+                    visible =
+                        item.details.length >=
+                            (ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt(),
+                    enter = fadeIn(counterEffectsSpec),
+                    exit = fadeOut(counterEffectsSpec),
+                    modifier =
+                        Modifier
+                            .align(Alignment.End)
+                            .padding(end = 48.dp, bottom = 6.dp),
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.editor_content_length_counter,
+                                item.details.length,
+                                ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color =
+                            if (item.details.length >= ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
             } else {
                 var detailsLayout by remember(item.details) { mutableStateOf<TextLayoutResult?>(null) }
                 val detailsModifier =
@@ -694,25 +851,31 @@ internal fun ChecklistRow(
                     } else {
                         Modifier
                     }
-                Text(
-                    text = if (detailsExpanded) item.details else detailPreview,
-                    style =
-                        MaterialTheme.typography.bodyMedium.copy(
-                            color =
-                                if (item.checked) {
-                                    MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                        ),
+                val displayedDetails = if (detailsExpanded) item.details else detailPreview
+                val detailsStyle =
+                    MaterialTheme.typography.bodyMedium.copy(
+                        color =
+                            if (item.checked) {
+                                MaterialTheme.colorScheme.onSurface.copy(alpha = 0.42f)
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                val detailsRowModifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(start = detailsStartPadding, end = 48.dp, bottom = 8.dp)
+                        .then(detailsModifier)
+                ChecklistHighlightableText(
+                    rawText = displayedDetails,
+                    fallbackText = displayedDetails,
+                    searchHighlight = searchHighlight,
+                    activeRange = if (detailsExpanded) rowSearchState.activeDetailsMatchRange else null,
+                    style = detailsStyle,
                     maxLines = if (detailsExpanded) Int.MAX_VALUE else 1,
                     overflow = if (detailsExpanded) TextOverflow.Clip else TextOverflow.Ellipsis,
                     onTextLayout = { detailsLayout = it },
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(start = detailsStartPadding, end = 48.dp, bottom = 8.dp)
-                            .then(detailsModifier),
+                    modifier = detailsRowModifier,
                 )
             }
         }
@@ -730,6 +893,92 @@ private val CHECKLIST_GUTTER_HEIGHT = 40.dp
 
 /** Trailing remove button; sized to its 24dp glyph plus a 4dp inset. */
 private val CHECKLIST_ROW_TRAILING_BUTTON_SIZE = 32.dp
+
+private data class ChecklistRowSearchState(
+    val activeTitleMatchRange: TextMatchRange?,
+    val activeDetailsMatchRange: TextMatchRange?,
+    val titleTransformation: SearchHighlightOutputTransformation,
+    val detailsTransformation: SearchHighlightOutputTransformation,
+)
+
+@Composable
+private fun rememberChecklistRowSearchState(
+    itemLocalId: Long,
+    searchHighlight: TextSearchHighlight?,
+): ChecklistRowSearchState {
+    val activeTitleMatchRange =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target == SearchMatchTarget.ChecklistItemTitle(itemLocalId) }
+            ?.range
+    val activeDetailsMatchRange =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target == SearchMatchTarget.ChecklistItemDetails(itemLocalId) }
+            ?.range
+    val titleTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }
+    val detailsTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }
+    SideEffect {
+        titleTransformation.query = searchHighlight?.query.orEmpty()
+        titleTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        titleTransformation.activeRange = activeTitleMatchRange
+        titleTransformation.colors = searchHighlight?.colors
+        detailsTransformation.query = searchHighlight?.query.orEmpty()
+        detailsTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        detailsTransformation.activeRange = activeDetailsMatchRange
+        detailsTransformation.colors = searchHighlight?.colors
+    }
+    return ChecklistRowSearchState(
+        activeTitleMatchRange = activeTitleMatchRange,
+        activeDetailsMatchRange = activeDetailsMatchRange,
+        titleTransformation = titleTransformation,
+        detailsTransformation = detailsTransformation,
+    )
+}
+
+@Composable
+private fun ChecklistHighlightableText(
+    rawText: String,
+    fallbackText: String,
+    searchHighlight: TextSearchHighlight?,
+    activeRange: TextMatchRange?,
+    style: androidx.compose.ui.text.TextStyle,
+    onTextLayout: (TextLayoutResult) -> Unit,
+    modifier: Modifier = Modifier,
+    maxLines: Int = Int.MAX_VALUE,
+    overflow: TextOverflow = TextOverflow.Clip,
+) {
+    val highlighted =
+        if (rawText.isNotEmpty() && searchHighlight != null && searchHighlight.query.isNotBlank()) {
+            rawText.withSearchHighlights(
+                query = searchHighlight.query,
+                fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
+                activeRange = activeRange,
+                colors = searchHighlight.colors,
+            )
+        } else {
+            null
+        }
+    if (highlighted != null) {
+        Text(
+            text = highlighted,
+            style = style,
+            maxLines = maxLines,
+            overflow = overflow,
+            onTextLayout = onTextLayout,
+            modifier = modifier,
+        )
+    } else {
+        Text(
+            text = rawText.ifEmpty { fallbackText },
+            style = style,
+            maxLines = maxLines,
+            overflow = overflow,
+            onTextLayout = onTextLayout,
+            modifier = modifier,
+        )
+    }
+}
 
 /**
  * Read-only header that stands in for the real parent when the parent lives in the opposite

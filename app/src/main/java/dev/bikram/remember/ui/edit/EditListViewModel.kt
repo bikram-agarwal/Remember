@@ -1,14 +1,18 @@
 package dev.bikram.remember.ui.edit
 
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dev.bikram.remember.data.AppMediaStorage
 import dev.bikram.remember.data.ChecklistItemEntity
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.getActiveReminders
+import dev.bikram.remember.data.truncateToCharLimit
 import dev.bikram.remember.di.PendingTagDeletion
 import dev.bikram.remember.domain.checklist.ChecklistEditResult
 import dev.bikram.remember.domain.checklist.ChecklistEditor
@@ -17,23 +21,27 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import javax.inject.Inject
 
 /**
  * Owns the checklist hierarchy for the Edit List screen on top of every persisted field shared
  * with notes in [BaseEditorViewModel]. Only the item list, its editing/reorder operations, and the
  * create/update/diff calls that depend on it live here; everything else is inherited.
  */
-@HiltViewModel
+@HiltViewModel(assistedFactory = EditListViewModel.Factory::class)
 class EditListViewModel
-    @Inject
+    @AssistedInject
     constructor(
         repository: NoteRepository,
         appMediaStorage: AppMediaStorage? = null,
-        savedStateHandle: SavedStateHandle,
+        @Assisted initialNoteId: Long? = null,
         defaultNotePrefs: DefaultNotePrefs? = null,
         pendingTagDeletion: PendingTagDeletion? = null,
-    ) : BaseEditorViewModel(repository, appMediaStorage, savedStateHandle, defaultNotePrefs, pendingTagDeletion) {
+    ) : BaseEditorViewModel(repository, appMediaStorage, initialNoteId, "", defaultNotePrefs, pendingTagDeletion) {
+        @AssistedFactory
+        interface Factory {
+            fun create(initialNoteId: Long? = null): EditListViewModel
+        }
+
         private val _items = MutableStateFlow<List<EditableItem>>(emptyList())
         val items: StateFlow<List<EditableItem>> = _items.asStateFlow()
 
@@ -77,9 +85,11 @@ class EditListViewModel
         /**
          * Appends a new top-level row at the end of the active section.
          * [max(sortOrder) + 1.0] per the weighted-position spec. Uses fresh negative [localId] so
-         * drafts have stable identity until the row is persisted.
+         * drafts have stable identity until the row is persisted. Returns null when the list is
+         * already at [ContentLimits.MAX_CHECKLIST_ITEMS].
          */
-        fun addItem(): Long {
+        fun addItem(): Long? {
+            if (_items.value.size >= ContentLimits.MAX_CHECKLIST_ITEMS) return null
             val localId = nextLocalId--
             val max = _items.value.maxOfOrNull { it.sortOrder } ?: 0.0
             _items.value = _items.value +
@@ -96,7 +106,8 @@ class EditListViewModel
             return localId
         }
 
-        fun addItemAfter(localId: Long): Long {
+        fun addItemAfter(localId: Long): Long? {
+            if (_items.value.size >= ContentLimits.MAX_CHECKLIST_ITEMS) return null
             val newLocalId = nextLocalId
             val result = ChecklistEditor.insertAfter(_items.value, localId, newLocalId)
             if (result.changed) {
@@ -579,7 +590,7 @@ class EditListViewModel
         suspend fun convertToNote(untitledName: String): Long? =
             persistence.withLock {
                 if (missingNote.value) return@withLock null
-                val body = checklistToMarkdown(_items.value)
+                val body = truncateToCharLimit(checklistToMarkdown(_items.value), ContentLimits.MAX_NOTE_BODY_CHARS)
                 val finalTitle = title.value.ifBlank { untitledName }
                 val existingId = loadedId
                 if (existingId == null) {

@@ -1,20 +1,97 @@
 package dev.bikram.remember.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
 import dev.bikram.remember.R
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassWindowBackdrop
+import dev.bikram.remember.ui.theme.liquidGlassSheetTint
+import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
+import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
+
+/**
+ * Shared app-wide [AlertDialog] wrapper that applies real cross-window AGSL Liquid Glass
+ * refraction when Liquid Glass is enabled, while preserving standard Material 3 Expressive
+ * dialog styling when off. Kept in parity with FilePipe's `FilePipeAlertDialog`.
+ */
+@Composable
+fun RememberAlertDialog(
+    onDismissRequest: () -> Unit,
+    confirmButton: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    dismissButton: @Composable (() -> Unit)? = null,
+    icon: @Composable (() -> Unit)? = null,
+    title: @Composable (() -> Unit)? = null,
+    text: @Composable (() -> Unit)? = null,
+    shape: Shape = AlertDialogDefaults.shape,
+    containerColor: Color = AlertDialogDefaults.containerColor,
+    iconContentColor: Color = AlertDialogDefaults.iconContentColor,
+    titleContentColor: Color = AlertDialogDefaults.titleContentColor,
+    textContentColor: Color = AlertDialogDefaults.textContentColor,
+    tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
+    properties: DialogProperties = rememberDialogProperties(),
+) {
+    val liquidGlass = LocalLiquidGlass.current
+    val windowBackdrop = LocalLiquidGlassWindowBackdrop.current
+    val useRealLiquidGlass = liquidGlass && windowBackdrop != null
+    val dialogModifier =
+        if (useRealLiquidGlass) {
+            modifier.rememberCrossWindowLiquidGlass(
+                shape = shape,
+                tintColor = liquidGlassSheetTint(containerColor),
+                blurRadius = 16.dp,
+                refractionHeight = 16.dp,
+                refractionAmount = 26.dp,
+                windowBackdrop = windowBackdrop,
+            )
+        } else {
+            modifier
+        }
+    val resolvedContainerColor =
+        when {
+            useRealLiquidGlass -> Color.Transparent
+            liquidGlass -> liquidGlassWindowContainerColor(containerColor)
+            else -> containerColor
+        }
+    AlertDialog(
+        onDismissRequest = onDismissRequest,
+        confirmButton = confirmButton,
+        modifier = dialogModifier,
+        dismissButton = dismissButton,
+        icon = icon,
+        title = title,
+        text = text,
+        shape = shape,
+        containerColor = resolvedContainerColor,
+        iconContentColor = iconContentColor,
+        titleContentColor = titleContentColor,
+        textContentColor = textContentColor,
+        tonalElevation = if (liquidGlass) 0.dp else tonalElevation,
+        properties = properties,
+    )
+}
 
 /**
  * Shared confirmation dialog for the app's two-action confirms.
  *
- * Button emphasis follows one rule: the recommended action is a filled [RememberButton] **only when
- * it is safe** ([destructive] = false). Destructive confirms (delete, trash, reset, discard) use a
- * low-emphasis, error-colored text button so the dialog never visually pushes an irreversible
- * action. The dismiss/cancel action is always a neutral (not theme-accented) text button.
+ * Uses `usePlatformDefaultWidth = false` with standard 24 dp horizontal screen margins (capped at
+ * 420 dp) so short dialogs don't collapse to Android's cramped legacy dialog width. The dismiss
+ * action is always a neutral text button; safe confirms use a primary filled [RememberButton] and
+ * destructive confirms use a muted `errorContainer` / `onErrorContainer` pill.
  */
 @Composable
 fun RememberConfirmDialog(
@@ -27,15 +104,27 @@ fun RememberConfirmDialog(
     destructive: Boolean = false,
     dismissLabel: String = stringResource(R.string.common_cancel),
 ) {
-    AlertDialog(
+    RememberAlertDialog(
         onDismissRequest = onDismiss,
-        modifier = modifier,
+        modifier =
+            modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth(),
+        properties = rememberDialogProperties(usePlatformDefaultWidth = false),
         title = { Text(title) },
         text = text?.let { body -> { Text(body) } },
         confirmButton = {
             if (destructive) {
-                RememberTextButton(onClick = onConfirm) {
-                    Text(confirmLabel, color = MaterialTheme.colorScheme.error)
+                RememberButton(
+                    onClick = onConfirm,
+                    colors =
+                        ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        ),
+                ) {
+                    Text(confirmLabel)
                 }
             } else {
                 RememberButton(onClick = onConfirm) {
@@ -46,7 +135,7 @@ fun RememberConfirmDialog(
         dismissButton = {
             RememberTextButton(onClick = onDismiss) {
                 // Neutral, not theme-accented: the dismiss action shouldn't compete with the
-                // recommended (filled) or destructive (error) action for the eye.
+                // confirm pill for the eye.
                 Text(dismissLabel, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         },

@@ -277,6 +277,11 @@ label -> Tags, stars, pins, archive, and trash
 category -> Tags, stars, pins, archive, and trash
 folder -> Tags, stars, pins, archive, and trash
 find note -> Search | Finding archived or trashed notes
+find in note -> Search
+search in note -> Search
+highlight -> Search
+character limit -> Long notes, navigation, and content limits
+jump to top -> Long notes, navigation, and content limits
 deleted note -> Finding archived or trashed notes
 archived note -> Finding archived or trashed notes
 note disappeared -> Finding archived or trashed notes
@@ -297,6 +302,8 @@ wallpaper color -> Appearance
 material you -> Appearance
 gradient -> Appearance
 blur -> Appearance
+progressive blur -> Appearance
+liquid glass -> Appearance | Using Remember in the browser
 swipe -> Swipe actions
 drag chip -> Swipe actions
 swipe action -> Swipe actions

@@ -168,164 +168,175 @@ internal fun BackupSection(
     }
 
     GroupedListColumn {
-        GroupedListItem(position = GroupPosition.FIRST) {
-            BackupFolderPickerItem(
-                title = localFolderLabel,
-                subtitle = stringResource(R.string.settings_local_backup_folder_hint),
-                accessibilityLabel = stringResource(R.string.settings_choose_local_backup_folder),
-                onClick = onPickLocalFolder,
-                onLongClick = {
-                    if (backupState.exportFolderUri.isNotBlank()) {
-                        scope.launch {
-                            backupPrefs.setExportFolderUri("")
-                            val turnedOffEncryption =
-                                backupState.backupEncryptionEnabled &&
-                                    backupState.encryptLocalBackups &&
-                                    !backupState.encryptCloudBackups
-                            if (turnedOffEncryption) {
-                                backupKeyStore.clear()
-                                backupPrefs.disableBackupEncryption()
-                            } else if (backupState.encryptLocalBackups) {
-                                backupPrefs.setEncryptLocalBackups(false)
-                            }
-                            RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
-                            snackbarHostState.showSnackbar(
-                                message =
-                                    resources.getString(
-                                        if (turnedOffEncryption) {
-                                            R.string.backup_encryption_folder_cleared_disabled_snackbar
-                                        } else {
-                                            R.string.settings_local_backup_folder_cleared
-                                        },
-                                    ),
-                                duration = SnackbarDuration.Short,
-                            )
+        BackupFolderPickerItem(
+            position = GroupPosition.FIRST,
+            title = localFolderLabel,
+            subtitle = stringResource(R.string.settings_local_backup_folder_hint),
+            accessibilityLabel = stringResource(R.string.settings_choose_local_backup_folder),
+            onClick = onPickLocalFolder,
+            onLongClick = {
+                if (backupState.exportFolderUri.isNotBlank()) {
+                    scope.launch {
+                        backupPrefs.setExportFolderUri("")
+                        val turnedOffEncryption =
+                            backupState.backupEncryptionEnabled &&
+                                backupState.encryptLocalBackups &&
+                                !backupState.encryptCloudBackups
+                        if (turnedOffEncryption) {
+                            backupKeyStore.clear()
+                            backupPrefs.disableBackupEncryption()
+                        } else if (backupState.encryptLocalBackups) {
+                            backupPrefs.setEncryptLocalBackups(false)
                         }
+                        RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+                        snackbarHostState.showSnackbar(
+                            message =
+                                resources.getString(
+                                    if (turnedOffEncryption) {
+                                        R.string.backup_encryption_folder_cleared_disabled_snackbar
+                                    } else {
+                                        R.string.settings_local_backup_folder_cleared
+                                    },
+                                ),
+                            duration = SnackbarDuration.Short,
+                        )
                     }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            BackupFolderPickerItem(
-                title = cloudFolderLabel,
-                subtitle = stringResource(R.string.settings_cloud_backup_folder_hint),
-                accessibilityLabel = stringResource(R.string.settings_choose_cloud_backup_file),
-                onClick = onPickCloudFolder,
-                onLongClick = {
-                    if (backupState.cloudExportFolderUri.isNotBlank()) {
-                        scope.launch {
-                            backupPrefs.setCloudExportFolderUri("")
-                            val turnedOffEncryption =
-                                backupState.backupEncryptionEnabled &&
-                                    backupState.encryptCloudBackups &&
-                                    !backupState.encryptLocalBackups
-                            if (turnedOffEncryption) {
-                                backupKeyStore.clear()
-                                backupPrefs.disableBackupEncryption()
-                            } else if (backupState.encryptCloudBackups) {
-                                backupPrefs.setEncryptCloudBackups(false)
-                            }
-                            RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
-                            snackbarHostState.showSnackbar(
-                                message =
-                                    resources.getString(
-                                        if (turnedOffEncryption) {
-                                            R.string.backup_encryption_folder_cleared_disabled_snackbar
-                                        } else {
-                                            R.string.settings_cloud_backup_file_cleared
-                                        },
-                                    ),
-                                duration = SnackbarDuration.Short,
-                            )
+                }
+            },
+        )
+        BackupFolderPickerItem(
+            position = GroupPosition.MIDDLE,
+            title = cloudFolderLabel,
+            subtitle = stringResource(R.string.settings_cloud_backup_folder_hint),
+            accessibilityLabel = stringResource(R.string.settings_choose_cloud_backup_file),
+            onClick = onPickCloudFolder,
+            onLongClick = {
+                if (backupState.cloudExportFolderUri.isNotBlank()) {
+                    scope.launch {
+                        backupPrefs.setCloudExportFolderUri("")
+                        val turnedOffEncryption =
+                            backupState.backupEncryptionEnabled &&
+                                backupState.encryptCloudBackups &&
+                                !backupState.encryptLocalBackups
+                        if (turnedOffEncryption) {
+                            backupKeyStore.clear()
+                            backupPrefs.disableBackupEncryption()
+                        } else if (backupState.encryptCloudBackups) {
+                            backupPrefs.setEncryptCloudBackups(false)
                         }
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            BackupFolderSettingsToggleItem(
-                title = stringResource(R.string.settings_include_media_in_backup),
-                subtitle = stringResource(R.string.settings_include_media_in_backup_hint),
-                infoTooltipText = stringResource(R.string.settings_include_media_in_backup_tooltip),
-                infoContentDescription = stringResource(R.string.settings_include_media_info_cd),
-                checked = backupState.includeMediaInBackup,
-                switchEnabled = includeMediaSwitchEnabled,
-                onDisabledInteraction = {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = resources.getString(R.string.settings_export_select_folder_first),
-                            duration = SnackbarDuration.Short,
-                        )
-                    }
-                },
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        backupPrefs.setIncludeMediaInBackup(enabled)
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            BackupFolderSettingsToggleItem(
-                title = stringResource(R.string.settings_compress_images),
-                subtitle = stringResource(R.string.settings_compress_images_hint),
-                infoTooltipText = stringResource(R.string.settings_compress_images_tooltip),
-                infoContentDescription = stringResource(R.string.settings_compress_images_info_cd),
-                checked = backupState.compressImages,
-                switchEnabled = true,
-                onDisabledInteraction = null,
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        backupPrefs.setCompressImages(enabled)
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            BackupFolderSettingsToggleItem(
-                title = stringResource(R.string.settings_auto_export_on_change),
-                subtitle = stringResource(R.string.settings_auto_export_on_change_hint),
-                checked = backupState.autoExportOnChange,
-                switchEnabled = autoExportSwitchEnabled,
-                onDisabledInteraction = {
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            message = resources.getString(R.string.settings_export_select_folder_first),
-                            duration = SnackbarDuration.Short,
-                        )
-                    }
-                },
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        backupPrefs.setAutoExportOnChange(enabled)
                         RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+                        snackbarHostState.showSnackbar(
+                            message =
+                                resources.getString(
+                                    if (turnedOffEncryption) {
+                                        R.string.backup_encryption_folder_cleared_disabled_snackbar
+                                    } else {
+                                        R.string.settings_cloud_backup_file_cleared
+                                    },
+                                ),
+                            duration = SnackbarDuration.Short,
+                        )
                     }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
-            BackupFolderSettingsToggleItem(
-                title = stringResource(R.string.settings_scheduled_export),
-                subtitle = stringResource(R.string.settings_scheduled_export_hint),
-                checked = backupState.scheduledExportEnabled,
-                switchEnabled = scheduledExportSwitchEnabled,
-                onDisabledInteraction = {
+                }
+            },
+        )
+        BackupFolderSettingsToggleItem(
+            position = GroupPosition.MIDDLE,
+            title = stringResource(R.string.settings_include_media_in_backup),
+            subtitle = stringResource(R.string.settings_include_media_in_backup_hint),
+            infoTooltipText = stringResource(R.string.settings_include_media_in_backup_tooltip),
+            infoContentDescription = stringResource(R.string.settings_include_media_info_cd),
+            checked = backupState.includeMediaInBackup,
+            switchEnabled = includeMediaSwitchEnabled,
+            onDisabledInteraction = {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.settings_export_select_folder_first),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            },
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    backupPrefs.setIncludeMediaInBackup(enabled)
+                }
+            },
+        )
+        BackupFolderSettingsToggleItem(
+            position = GroupPosition.MIDDLE,
+            title = stringResource(R.string.settings_compress_images),
+            subtitle = stringResource(R.string.settings_compress_images_hint),
+            infoTooltipText = stringResource(R.string.settings_compress_images_tooltip),
+            infoContentDescription = stringResource(R.string.settings_compress_images_info_cd),
+            checked = backupState.compressImages,
+            switchEnabled = true,
+            onDisabledInteraction = null,
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    backupPrefs.setCompressImages(enabled)
+                }
+            },
+        )
+        BackupFolderSettingsToggleItem(
+            position = GroupPosition.MIDDLE,
+            title = stringResource(R.string.settings_auto_export_on_change),
+            subtitle = stringResource(R.string.settings_auto_export_on_change_hint),
+            checked = backupState.autoExportOnChange,
+            switchEnabled = autoExportSwitchEnabled,
+            onDisabledInteraction = {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.settings_export_select_folder_first),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            },
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    backupPrefs.setAutoExportOnChange(enabled)
+                    RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+                }
+            },
+        )
+        BackupFolderSettingsToggleItem(
+            position = GroupPosition.MIDDLE,
+            title = stringResource(R.string.settings_scheduled_export),
+            subtitle = stringResource(R.string.settings_scheduled_export_hint),
+            checked = backupState.scheduledExportEnabled,
+            switchEnabled = scheduledExportSwitchEnabled,
+            onDisabledInteraction = {
+                scope.launch {
+                    snackbarHostState.showSnackbar(
+                        message = resources.getString(R.string.settings_export_select_folder_first),
+                        duration = SnackbarDuration.Short,
+                    )
+                }
+            },
+            onCheckedChange = { enabled ->
+                scope.launch {
+                    backupPrefs.setScheduledExportEnabled(enabled)
+                    RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
+                }
+            },
+        )
+        GroupedListItem(
+            position = GroupPosition.MIDDLE,
+            onClick = {
+                if (!encryptBackupsSwitchEnabled) {
                     scope.launch {
                         snackbarHostState.showSnackbar(
                             message = resources.getString(R.string.settings_export_select_folder_first),
                             duration = SnackbarDuration.Short,
                         )
                     }
-                },
-                onCheckedChange = { enabled ->
-                    scope.launch {
-                        backupPrefs.setScheduledExportEnabled(enabled)
-                        RememberBackupWork.updateSchedule(context, backupPrefs.snapshot())
-                    }
-                },
-            )
-        }
-        GroupedListItem(position = GroupPosition.MIDDLE) {
+                } else if (!backupState.backupEncryptionEnabled) {
+                    setupError = null
+                    showSetupDialog = true
+                } else {
+                    openDisableAllDialog()
+                }
+            },
+        ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 BackupFolderSettingsToggleItem(
                     title = stringResource(R.string.settings_encrypt_backups),
