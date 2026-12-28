@@ -108,8 +108,8 @@ class EditListViewModelTest {
             val store = FakeRepositoryStore()
             val viewModel = editListViewModel(store)
 
-            val firstId = viewModel.addItem()
-            val secondId = viewModel.addItem()
+            val firstId = checkNotNull(viewModel.addItem())
+            val secondId = checkNotNull(viewModel.addItem())
             viewModel.updateItemText(firstId, "Item 1")
             viewModel.updateItemText(secondId, "Item 2")
 
@@ -124,8 +124,8 @@ class EditListViewModelTest {
             val store = FakeRepositoryStore()
             val viewModel = editListViewModel(store)
 
-            val firstId = viewModel.addItem()
-            val secondId = viewModel.addItem()
+            val firstId = checkNotNull(viewModel.addItem())
+            val secondId = checkNotNull(viewModel.addItem())
             viewModel.checkAll()
             assertEquals(true, viewModel.items.value.all { it.checked })
 
@@ -153,9 +153,9 @@ class EditListViewModelTest {
             val store = FakeRepositoryStore()
             val viewModel = editListViewModel(store)
 
-            val firstId = viewModel.addItem()
-            val secondId = viewModel.addItem()
-            val thirdId = viewModel.addItem()
+            val firstId = checkNotNull(viewModel.addItem())
+            val secondId = checkNotNull(viewModel.addItem())
+            val thirdId = checkNotNull(viewModel.addItem())
 
             viewModel.reorderWithin(
                 visibleIds = listOf(firstId, secondId, thirdId),

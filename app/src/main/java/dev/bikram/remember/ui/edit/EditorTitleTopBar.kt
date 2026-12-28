@@ -28,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.enterMovesFocusNext
@@ -371,14 +373,16 @@ internal fun EditorTitleTopBar(
                         }
                     val titleSearchTransformation = remember { SearchHighlightOutputTransformation() }
                     val titleHighlight = findUiState?.highlight
-                    titleSearchTransformation.query = titleHighlight?.query.orEmpty()
-                    titleSearchTransformation.fallbackToWordTokens = titleHighlight?.fallbackToWordTokens == true
-                    titleSearchTransformation.activeRange =
-                        titleHighlight
-                            ?.activeMatch
-                            ?.takeIf { it.target == FindMatchTarget.Title }
-                            ?.range
-                    titleSearchTransformation.colors = titleHighlight?.colors
+                    SideEffect {
+                        titleSearchTransformation.query = titleHighlight?.query.orEmpty()
+                        titleSearchTransformation.fallbackToWordTokens = titleHighlight?.fallbackToWordTokens == true
+                        titleSearchTransformation.activeRange =
+                            titleHighlight
+                                ?.activeMatch
+                                ?.takeIf { it.target == FindMatchTarget.Title }
+                                ?.range
+                        titleSearchTransformation.colors = titleHighlight?.colors
+                    }
 
                     if (titleEditable) {
                         BasicTextField(
@@ -597,6 +601,7 @@ private fun titleFitsEditorHeader(
     style: TextStyle,
     maxWidth: Int,
 ): Boolean {
+    if (text.length > ContentLimits.MAX_TITLE_CHARS) return false
     if (text.isEmpty() || maxWidth <= 0) return true
     val layoutResult =
         textMeasurer.measure(

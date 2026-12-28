@@ -445,10 +445,11 @@ private fun Modifier.optionsPanelGlassReflection(
             )
         val rim =
             Brush.radialGradient(
-                colors = listOf(
-                    Color.White.copy(alpha = if (isDark) 0.50f else 0.87f),
-                    outlineColor.copy(alpha = 0.42f),
-                ),
+                colors =
+                    listOf(
+                        Color.White.copy(alpha = if (isDark) 0.50f else 0.87f),
+                        outlineColor.copy(alpha = 0.42f),
+                    ),
                 center = center,
                 radius = referenceSize * 1.20f,
             )

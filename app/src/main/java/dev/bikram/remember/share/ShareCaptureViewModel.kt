@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dev.bikram.remember.R
 import dev.bikram.remember.data.AppMediaStorage
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.DefaultNotePrefs
 import dev.bikram.remember.data.Importance
 import dev.bikram.remember.data.MediaCopyResult
@@ -20,6 +21,7 @@ import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.data.limitedToReminderSlots
 import dev.bikram.remember.data.normalizeTagName
 import dev.bikram.remember.data.tagNamesUsingStoredSpellings
+import dev.bikram.remember.data.truncateToCharLimit
 import dev.bikram.remember.di.ApplicationScope
 import dev.bikram.remember.ui.edit.isStrictChecklistMarkdown
 import dev.bikram.remember.ui.edit.markdownToPersistableChecklistItems
@@ -434,19 +436,20 @@ class ShareCaptureViewModel internal constructor(
                 )
             val createAsChecklist = isStrictChecklistMarkdown(snapshotBody)
             val fallbackTitle = if (createAsChecklist) untitledListTitle else untitledNoteTitle
-            val finalTitle = snapshotTitle.ifBlank { fallbackTitle }
+            val finalTitle = truncateToCharLimit(snapshotTitle.ifBlank { fallbackTitle }, ContentLimits.MAX_TITLE_CHARS)
+            val boundedBody = truncateToCharLimit(snapshotBody, ContentLimits.MAX_NOTE_BODY_CHARS)
             val createdId =
                 if (createAsChecklist) {
                     noteRepository.createListWithItems(
                         title = finalTitle,
                         colorIndex = 0,
-                        items = markdownToPersistableChecklistItems(snapshotBody),
+                        items = markdownToPersistableChecklistItems(boundedBody),
                         options = options,
                     )
                 } else {
                     noteRepository.createNote(
                         title = finalTitle,
-                        body = snapshotBody,
+                        body = boundedBody,
                         colorIndex = 0,
                         options = options,
                     )

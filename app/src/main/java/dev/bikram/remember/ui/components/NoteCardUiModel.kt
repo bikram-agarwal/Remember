@@ -6,6 +6,7 @@ import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.RememberReservedTags
 import dev.bikram.remember.data.getActiveReminders
 import dev.bikram.remember.data.pinned
+import dev.bikram.remember.data.truncateToCharLimit
 import dev.bikram.remember.ui.edit.NoteIcon
 import dev.bikram.remember.ui.edit.resolveNoteIcon
 import kotlinx.collections.immutable.PersistentList
@@ -53,6 +54,8 @@ data class NoteCardChecklistItemUiModel(
     val depth: Int,
 )
 
+private const val NOTE_CARD_BODY_PREVIEW_MAX_CHARS = 1_200
+
 fun NoteWithItems.toNoteCardUiModel(
     checklistPreviewLimit: Int = 2,
 ): NoteCardUiModel {
@@ -63,7 +66,7 @@ fun NoteWithItems.toNoteCardUiModel(
         id = note.id,
         kind = note.kind,
         title = note.title,
-        body = note.body,
+        body = truncateToCharLimit(note.body, NOTE_CARD_BODY_PREVIEW_MAX_CHARS),
         starred = note.starred || note.tags.contains(RememberReservedTags.STARRED),
         pinned = note.pinned,
         completed = note.completedAt != null,

@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.domain.checklist.EditableItem
@@ -602,6 +603,19 @@ fun EditListScreen(
         )
     val findUiState = checklistFindController.findUiState
     val activeSearchHighlight = checklistFindController.activeHighlight
+    val checklistItemLimitMessage =
+        stringResource(R.string.toast_checklist_item_count_limit_reached, ContentLimits.MAX_CHECKLIST_ITEMS)
+    val handleAddItemAfter: (EditableItem, (Long) -> Unit) -> Unit = { item, expandParent ->
+        val createdItemId = vm.addItemAfter(item.localId)
+        if (createdItemId != null) {
+            pendingFocusItemId = createdItemId
+            item.parentLocalId?.let(expandParent)
+            pendingFocusField = FocusField.TITLE
+            isEditMode = true
+        } else {
+            Toast.makeText(context, checklistItemLimitMessage, Toast.LENGTH_SHORT).show()
+        }
+    }
 
     NoteAdaptiveTheme(imageResolution) {
         val liquidGlass = LocalLiquidGlass.current
@@ -675,6 +689,15 @@ fun EditListScreen(
                             )
                         },
                     )
+                },
+                floatingActionButton = {
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditListScrollJumpFab(
+                            lazyListState = lazyListState,
+                            imeVisible = imeVisible,
+                            uiScope = uiScope,
+                        )
+                    }
                 },
                 bottomBar = {
                     CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
@@ -854,16 +877,7 @@ fun EditListScreen(
                                             if (readOnly) {
                                                 ({})
                                             } else {
-                                                (
-                                                    {
-                                                        pendingFocusItemId = vm.addItemAfter(item.localId)
-                                                        item.parentLocalId?.let { parentId ->
-                                                            expandActiveParentChildren(parentId)
-                                                        }
-                                                        pendingFocusField = FocusField.TITLE
-                                                        isEditMode = true
-                                                    }
-                                                )
+                                                ({ handleAddItemAfter(item, ::expandActiveParentChildren) })
                                             },
                                         onTextTap =
                                             if (readOnly) {
@@ -929,32 +943,23 @@ fun EditListScreen(
 
                     if (isEditMode && !readOnly) {
                         item(key = "add_item_btn") {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
+                            ChecklistAddItemRow(
+                                itemCount = items.size,
+                                onAddItem = {
+                                    val createdItemId = vm.addItem()
+                                    if (createdItemId != null) {
+                                        pendingFocusItemId = createdItemId
+                                        pendingFocusField = FocusField.TITLE
+                                        isEditMode = true
+                                    } else {
+                                        Toast.makeText(context, checklistItemLimitMessage, Toast.LENGTH_SHORT).show()
+                                    }
+                                },
                                 modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .animateItem(
-                                            placementSpec = checklistSlideSpec(),
-                                        ).appClickable {
-                                            pendingFocusItemId = vm.addItem()
-                                            pendingFocusField = FocusField.TITLE
-                                            isEditMode = true
-                                        }.padding(vertical = 14.dp),
-                            ) {
-                                RememberMaterialRoundedSymbol(
-                                    name = "add",
-                                    size = 24.dp,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    weight = FontWeight.Medium,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                                Text(
-                                    stringResource(R.string.edit_list_add_item),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
+                                    Modifier.animateItem(
+                                        placementSpec = checklistSlideSpec(),
+                                    ),
+                            )
                         }
                     }
 
@@ -1053,16 +1058,7 @@ fun EditListScreen(
                                                 if (readOnly) {
                                                     ({})
                                                 } else {
-                                                    (
-                                                        {
-                                                            pendingFocusItemId = vm.addItemAfter(item.localId)
-                                                            item.parentLocalId?.let { parentId ->
-                                                                expandCompletedParentChildren(parentId)
-                                                            }
-                                                            pendingFocusField = FocusField.TITLE
-                                                            isEditMode = true
-                                                        }
-                                                    )
+                                                    ({ handleAddItemAfter(item, ::expandCompletedParentChildren) })
                                                 },
                                             onTextTap =
                                                 if (readOnly) {
@@ -1539,6 +1535,14 @@ private fun rememberListMarkdownLaunchers(
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
+                    NoteMarkdownImportResult.TooLong -> {
+                        Toast
+                            .makeText(
+                                context,
+                                context.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
                     NoteMarkdownImportResult.Empty -> {
                         Toast
                             .makeText(
@@ -1614,3 +1618,97 @@ private fun buildEditListHeroContent(
             )
         }
     }
+
+@Composable
+private fun EditListScrollJumpFab(
+    lazyListState: androidx.compose.foundation.lazy.LazyListState,
+    imeVisible: Boolean,
+    uiScope: CoroutineScope,
+) {
+    val showScrollJumpControls by remember(lazyListState) {
+        derivedStateOf {
+            val layoutInfo = lazyListState.layoutInfo
+            layoutInfo.totalItemsCount > layoutInfo.visibleItemsInfo.size + 6 &&
+                (lazyListState.canScrollBackward || lazyListState.canScrollForward)
+        }
+    }
+    val canScrollToTop by remember(lazyListState) {
+        derivedStateOf { lazyListState.canScrollBackward }
+    }
+    val canScrollToBottom by remember(lazyListState) {
+        derivedStateOf { lazyListState.canScrollForward }
+    }
+    EditorScrollJumpToolbar(
+        visible = showScrollJumpControls && !imeVisible,
+        canScrollToTop = canScrollToTop,
+        canScrollToBottom = canScrollToBottom,
+        onScrollToTop = {
+            uiScope.launch {
+                lazyListState.animateScrollToItem(0)
+            }
+        },
+        onScrollToBottom = {
+            uiScope.launch {
+                val lastIndex = (lazyListState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                lazyListState.animateScrollToItem(lastIndex)
+            }
+        },
+    )
+}
+
+@Composable
+private fun ChecklistAddItemRow(
+    itemCount: Int,
+    onAddItem: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val atItemLimit = itemCount >= ContentLimits.MAX_CHECKLIST_ITEMS
+    val showItemCounter =
+        itemCount >=
+            (ContentLimits.MAX_CHECKLIST_ITEMS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt()
+    val addItemTint =
+        if (atItemLimit) {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+        } else {
+            MaterialTheme.colorScheme.primary
+        }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .appClickable(onClick = onAddItem)
+                .padding(vertical = 14.dp),
+    ) {
+        RememberMaterialRoundedSymbol(
+            name = "add",
+            size = 24.dp,
+            tint = addItemTint,
+            weight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            stringResource(R.string.edit_list_add_item),
+            style = MaterialTheme.typography.bodyLarge,
+            color = addItemTint,
+            modifier = Modifier.weight(1f),
+        )
+        if (showItemCounter) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.edit_list_items_count_counter,
+                        itemCount,
+                        ContentLimits.MAX_CHECKLIST_ITEMS,
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (atItemLimit) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+    }
+}

@@ -106,6 +106,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
 import dev.bikram.remember.data.BackupIo
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.RememberPredictiveBackHandler
 import dev.bikram.remember.ui.common.isLandscape
@@ -123,6 +124,7 @@ import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.RememberToggleButton
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
+import dev.bikram.remember.ui.edit.MAX_NOTE_MARKDOWN_KB
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.LocalReducedMotion
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
@@ -290,6 +292,10 @@ fun GoogleTasksImportRoute(
                     resources.getString(R.string.markdown_import_failed)
                 ImportError.MarkdownZipTooLarge ->
                     resources.getString(R.string.markdown_import_zip_too_large)
+                ImportError.MarkdownTooLong ->
+                    resources.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS)
+                ImportError.MarkdownTooLarge ->
+                    resources.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB)
                 ImportError.BackupImportFailed ->
                     resources.getString(R.string.backup_zip_import_failed)
                 null -> return@LaunchedEffect

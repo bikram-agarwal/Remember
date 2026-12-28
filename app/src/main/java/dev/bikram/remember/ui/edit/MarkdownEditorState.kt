@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
+import dev.bikram.remember.data.ContentLimits
+import dev.bikram.remember.data.clampTextEditWithinLimit
 import dev.bikram.remember.ui.common.MarkdownInlineProjection
 import dev.bikram.remember.ui.common.normalizeMarkdownLineEndings
 import dev.bikram.remember.ui.common.parseInlineNoteDate
@@ -77,7 +79,10 @@ internal class MarkdownEditorState(
     val isStrikethrough: Boolean get() = MarkdownInlineFormat.STRIKETHROUGH in inlineFormats
     val isInlineCode: Boolean get() = MarkdownInlineFormat.INLINE_CODE in inlineFormats
 
-    fun inputTransformation(livePreview: Boolean): InputTransformation {
+    fun inputTransformation(
+        livePreview: Boolean,
+        onLimitReached: () -> Unit = {},
+    ): InputTransformation {
         return InputTransformation {
             val previousValue = TextFieldValue(originalText.toString(), originalSelection)
             val before = snapshot(previousValue)
@@ -86,9 +91,31 @@ internal class MarkdownEditorState(
             edited.update(incoming, livePreview, livePreview)
             trackPendingDateRechip(previousValue.text, edited)
             if (livePreview) applyPendingFormats(before, edited)
-            val after = inputSnapshot(before, incoming, edited)
+            val clamped =
+                clampTextEditWithinLimit(
+                    previous = previousValue.text,
+                    proposed = edited.textFieldValue.text,
+                    maxChars = ContentLimits.MAX_NOTE_BODY_CHARS,
+                    proposedCursor = edited.textFieldValue.selection.end,
+                )
+            val finalValue =
+                if (clamped.wasClamped) {
+                    onLimitReached()
+                    TextFieldValue(
+                        text = clamped.text,
+                        selection = TextRange(clamped.cursorOffset),
+                    )
+                } else {
+                    edited.textFieldValue
+                }
+            val after =
+                if (clamped.wasClamped) {
+                    snapshot(finalValue)
+                } else {
+                    inputSnapshot(before, incoming, edited)
+                }
             // Compose commits this buffer. Never call TextFieldState.edit from this callback.
-            applyMarkdownValue(edited.textFieldValue)
+            applyMarkdownValue(finalValue)
             finishInput(before, after)
         }
     }
@@ -100,14 +127,36 @@ internal class MarkdownEditorState(
         breakLineAfterHorizontalRule: Boolean = true,
     ) {
         val normalizedValue = value.withNormalizedLineEndings()
+        val previousText = textFieldValue.text
         val before = snapshot(textFieldValue)
         val edited = MarkdownEditBuffer(textFieldValue)
         edited.update(normalizedValue, cleanUpEmptyMarkdownWrappers, breakLineAfterHorizontalRule)
         trackPendingDateRechip(before.text, edited)
         if (cleanUpEmptyMarkdownWrappers) applyPendingFormats(before, edited)
-        val after = inputSnapshot(before, normalizedValue, edited)
+        val clamped =
+            clampTextEditWithinLimit(
+                previous = previousText,
+                proposed = edited.textFieldValue.text,
+                maxChars = ContentLimits.MAX_NOTE_BODY_CHARS,
+                proposedCursor = edited.textFieldValue.selection.end,
+            )
+        val finalValue =
+            if (clamped.wasClamped) {
+                TextFieldValue(
+                    text = clamped.text,
+                    selection = TextRange(clamped.cursorOffset),
+                )
+            } else {
+                edited.textFieldValue
+            }
+        val after =
+            if (clamped.wasClamped) {
+                snapshot(finalValue)
+            } else {
+                inputSnapshot(before, normalizedValue, edited)
+            }
         Snapshot.withMutableSnapshot {
-            textFieldState.edit { applyMarkdownValue(edited.textFieldValue) }
+            textFieldState.edit { applyMarkdownValue(finalValue) }
             finishInput(before, after)
             textFieldState.undoState.clearHistory()
         }

@@ -1,6 +1,10 @@
 package dev.bikram.remember.ui.edit
 
 import android.annotation.SuppressLint
+import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -23,8 +27,10 @@ import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -44,8 +50,10 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,6 +68,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
+import dev.bikram.remember.data.clampTextEditWithinLimit
 import dev.bikram.remember.domain.checklist.EditableItem
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.markdownChecklistCheckboxSize
@@ -188,6 +198,10 @@ internal fun ChecklistRow(
 
     val hapticEnabled = LocalHapticEnabled.current
     val view = LocalView.current
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val counterEffectsSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
+    var lastLimitToastAtMs by remember { mutableLongStateOf(0L) }
     var detailsExpanded by rememberSaveable(item.localId) { mutableStateOf(false) }
     var showCheckboxMenu by remember { mutableStateOf(false) }
 
@@ -496,17 +510,46 @@ internal fun ChecklistRow(
                     lineLimits = TextFieldLineLimits.Default,
                     inputTransformation =
                         InputTransformation {
-                            val proposed = asCharSequence()
-                            if (proposed.contains('\n') || proposed.contains('\r')) {
-                                val result =
+                            val previousText = originalText.toString()
+                            var currentText = asCharSequence().toString()
+                            var advanceNext = false
+                            if (currentText.contains('\n') || currentText.contains('\r')) {
+                                val newlineResult =
                                     resolveChecklistTitleNewlineInput(
-                                        previousText = originalText.toString(),
-                                        proposedText = proposed.toString(),
+                                        previousText = previousText,
+                                        proposedText = currentText,
                                     )
-                                replace(0, length, result.sanitizedText)
-                                if (result.advanceToNextItem) {
-                                    currentOnNext()
+                                currentText = newlineResult.sanitizedText
+                                advanceNext = newlineResult.advanceToNextItem
+                            }
+                            val clamped =
+                                clampTextEditWithinLimit(
+                                    previous = previousText,
+                                    proposed = currentText,
+                                    maxChars = ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                                    proposedCursor = selection.end,
+                                )
+                            if (clamped.text != asCharSequence().toString()) {
+                                replace(0, length, clamped.text)
+                                selection = TextRange(clamped.cursorOffset)
+                            }
+                            if (clamped.wasClamped) {
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastLimitToastAtMs >= 2_000L) {
+                                    lastLimitToastAtMs = nowMs
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            resources.getString(
+                                                R.string.toast_checklist_item_text_limit_reached,
+                                                ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
                                 }
+                            }
+                            if (advanceNext) {
+                                currentOnNext()
                             }
                         },
                     textStyle =
@@ -663,6 +706,35 @@ internal fun ChecklistRow(
             }
         }
 
+        AnimatedVisibility(
+            visible =
+                isEditMode &&
+                    item.text.length >=
+                    (ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt(),
+            enter = fadeIn(counterEffectsSpec),
+            exit = fadeOut(counterEffectsSpec),
+            modifier =
+                Modifier
+                    .align(Alignment.End)
+                    .padding(end = 48.dp, bottom = 2.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        R.string.editor_content_length_counter,
+                        item.text.length,
+                        ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                    ),
+                style = MaterialTheme.typography.labelSmall,
+                color =
+                    if (item.text.length >= ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+            )
+        }
+
         if (detailsExpanded || (!isEditMode && detailPreview.isNotBlank())) {
             // Line the details up with the title: the leading gutter is the drag handle in edit
             // mode and the checkbox everywhere else, and both are CHECKLIST_GUTTER_WIDTH wide.
@@ -671,6 +743,33 @@ internal fun ChecklistRow(
             if (isEditMode) {
                 BasicTextField(
                     state = detailsTextFieldState,
+                    inputTransformation =
+                        InputTransformation {
+                            val clamped =
+                                clampTextEditWithinLimit(
+                                    previous = originalText.toString(),
+                                    proposed = asCharSequence().toString(),
+                                    maxChars = ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                                    proposedCursor = selection.end,
+                                )
+                            if (clamped.wasClamped) {
+                                replace(0, length, clamped.text)
+                                selection = TextRange(clamped.cursorOffset)
+                                val nowMs = android.os.SystemClock.elapsedRealtime()
+                                if (nowMs - lastLimitToastAtMs >= 2_000L) {
+                                    lastLimitToastAtMs = nowMs
+                                    Toast
+                                        .makeText(
+                                            context,
+                                            resources.getString(
+                                                R.string.toast_checklist_item_details_limit_reached,
+                                                ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                                            ),
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                }
+                            }
+                        },
                     outputTransformation = rowSearchState.detailsTransformation,
                     lineLimits = TextFieldLineLimits.Default,
                     textStyle =
@@ -704,6 +803,33 @@ internal fun ChecklistRow(
                         innerTextField()
                     },
                 )
+                AnimatedVisibility(
+                    visible =
+                        item.details.length >=
+                            (ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS * ContentLimits.COUNTER_REVEAL_THRESHOLD_FRACTION).toInt(),
+                    enter = fadeIn(counterEffectsSpec),
+                    exit = fadeOut(counterEffectsSpec),
+                    modifier =
+                        Modifier
+                            .align(Alignment.End)
+                            .padding(end = 48.dp, bottom = 6.dp),
+                ) {
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.editor_content_length_counter,
+                                item.details.length,
+                                ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                            ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color =
+                            if (item.details.length >= ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                    )
+                }
             } else {
                 var detailsLayout by remember(item.details) { mutableStateOf<TextLayoutResult?>(null) }
                 val detailsModifier =
@@ -791,15 +917,17 @@ private fun rememberChecklistRowSearchState(
             ?.takeIf { it.target == FindMatchTarget.ChecklistItemDetails(itemLocalId) }
             ?.range
     val titleTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }
-    titleTransformation.query = searchHighlight?.query.orEmpty()
-    titleTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
-    titleTransformation.activeRange = activeTitleMatchRange
-    titleTransformation.colors = searchHighlight?.colors
     val detailsTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }
-    detailsTransformation.query = searchHighlight?.query.orEmpty()
-    detailsTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
-    detailsTransformation.activeRange = activeDetailsMatchRange
-    detailsTransformation.colors = searchHighlight?.colors
+    SideEffect {
+        titleTransformation.query = searchHighlight?.query.orEmpty()
+        titleTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        titleTransformation.activeRange = activeTitleMatchRange
+        titleTransformation.colors = searchHighlight?.colors
+        detailsTransformation.query = searchHighlight?.query.orEmpty()
+        detailsTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        detailsTransformation.activeRange = activeDetailsMatchRange
+        detailsTransformation.colors = searchHighlight?.colors
+    }
     return ChecklistRowSearchState(
         activeTitleMatchRange = activeTitleMatchRange,
         activeDetailsMatchRange = activeDetailsMatchRange,

@@ -87,6 +87,15 @@
     <string name="toast_import_md_empty">Selected Markdown file is empty</string>
     <string name="toast_import_md_failed">Could not import Markdown file</string>
     <string name="toast_import_md_too_large">File is too large (max %1$d KB)</string>
+    <string name="toast_import_md_too_long" tools:ignore="PluralsCandidate">Note is too long (max %1$,d characters)</string>
+    <string name="toast_note_body_limit_reached" tools:ignore="PluralsCandidate">Note limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_text_limit_reached" tools:ignore="PluralsCandidate">Item limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_details_limit_reached" tools:ignore="PluralsCandidate">Details limit reached (max %1$,d characters)</string>
+    <string name="toast_checklist_item_count_limit_reached" tools:ignore="PluralsCandidate">Checklist limit reached (max %1$,d items)</string>
+    <string name="editor_content_length_counter">%1$,d / %2$,d</string>
+    <string name="edit_list_items_count_counter" tools:ignore="PluralsCandidate">%1$,d / %2$,d items</string>
+    <string name="cd_scroll_to_top">Jump to top</string>
+    <string name="cd_scroll_to_bottom">Jump to bottom</string>
     <string name="drag_drop_title">Drop files here</string>
     <string name="drag_drop_subtitle">Imports .md, .txt, .zip, and .json files.\nAnything else is attached to a new note.</string>
     <string name="drag_drop_error_unsupported_type">Unsupported file type. Use .md, .txt, .zip, or .json</string>

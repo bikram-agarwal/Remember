@@ -14,6 +14,11 @@
 
   const BASE_TITLE = document.title;
   const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
+  const MAX_TITLE_CHARS = 200; // same cap as the phone (ContentLimits.MAX_TITLE_CHARS)
+  const MAX_NOTE_BODY_CHARS = 30000; // same cap as the phone (ContentLimits.MAX_NOTE_BODY_CHARS)
+  const MAX_CHECKLIST_ITEM_TEXT_CHARS = 500; // same cap as the phone (ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS)
+  const MAX_CHECKLIST_ITEM_DETAILS_CHARS = 5000; // same cap as the phone (ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS)
+  const MAX_CHECKLIST_ITEMS = 500; // same cap as the phone (ContentLimits.MAX_CHECKLIST_ITEMS)
   const DEFAULT_SNOOZE_MINUTES = 10; // where the phone's Duration snooze starts; also what a notification's Snooze button does in that mode
   const ALERT_CHECK_MS = 15000;
   const ALERT_WINDOW_MS = 10 * 60 * 1000; // a reminder older than this isn't announced after a reload
@@ -2182,7 +2187,11 @@
       showToast("Selected Markdown file is empty");
       return;
     }
-    onRead(text, markdownTitleFromFileName(file.name));
+    if (text.length > MAX_NOTE_BODY_CHARS) {
+      showToast(`File is too large (max ${MAX_NOTE_BODY_CHARS.toLocaleString()} characters)`);
+      return;
+    }
+    onRead(text, markdownTitleFromFileName(file.name).slice(0, MAX_TITLE_CHARS));
   }
 
   // Fills a ⋮ menu with its entries; says whether there are any.
@@ -3861,6 +3870,7 @@
 
       const input = node("input");
       input.type = "text";
+      input.maxLength = MAX_CHECKLIST_ITEM_TEXT_CHARS;
       input.value = item.text || "";
       input.placeholder = "Checklist item…";
       input.addEventListener("input", () => {
@@ -3869,6 +3879,10 @@
       input.addEventListener("keydown", (event) => {
         if (event.key !== "Enter") return;
         event.preventDefault();
+        if (appState.editorItems.length >= MAX_CHECKLIST_ITEMS) {
+          showToast(`Checklist limit reached (max ${MAX_CHECKLIST_ITEMS} items)`);
+          return;
+        }
         // New items start unchecked, so they belong in the to-do part: right below this one, or at
         // the end of it when this one is already ticked.
         const todoCount = orderChecklist(appState.editorItems).active.length;
@@ -3913,6 +3927,7 @@
       if (item.showDetails || item.details) {
         const details = node("textarea", "check-details-input");
         details.rows = 2;
+        details.maxLength = MAX_CHECKLIST_ITEM_DETAILS_CHARS;
         details.placeholder = "Details…";
         details.value = item.details || "";
         details.addEventListener("input", () => {
@@ -4964,6 +4979,10 @@
     elements.mdLiveTab.addEventListener("click", () => setMarkdownTab("live"));
     elements.mdSourceTab.addEventListener("click", () => setMarkdownTab("source"));
     elements.addChecklistItemBtn.addEventListener("click", () => {
+      if (appState.editorItems.length >= MAX_CHECKLIST_ITEMS) {
+        showToast(`Checklist limit reached (max ${MAX_CHECKLIST_ITEMS} items)`);
+        return;
+      }
       // A new item is unticked, so it goes at the end of the to-do part (above the completed ones).
       const insertAt = orderChecklist(appState.editorItems).active.length;
       appState.editorItems.splice(insertAt, 0, blankItem());

@@ -124,7 +124,10 @@ internal fun MarkdownText(
     val styler = rememberMarkdownStyler(style)
     val includeLinkAnnotations = onLinkClick == null && onLinkLongPress == null
     if (maxLines != Int.MAX_VALUE) {
-        val preview = remember(markdown, styler, includeLinkAnnotations) { markdownCardPreview(markdown, styler, includeLinkAnnotations) }
+        val preview =
+            remember(markdown, styler, includeLinkAnnotations, maxLines) {
+                markdownCardPreview(markdown, styler, includeLinkAnnotations, maxLines)
+            }
         MarkdownInlineText(
             styler = styler,
             rendered = preview,
@@ -1206,12 +1209,33 @@ internal fun markdownCardPreview(
     markdown: String,
     styler: MarkdownStyler,
     includeLinkAnnotations: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
 ): MarkdownRenderedContent {
+    val hasLineCap = maxLines != Int.MAX_VALUE
+    val previewCharBudget = if (hasLineCap) (maxLines * 240).coerceIn(400, 2_000) else Int.MAX_VALUE
+    val previewLineLimit = if (hasLineCap) maxLines + 2 else Int.MAX_VALUE
+    val boundedMarkdown =
+        if (hasLineCap && markdown.length > previewCharBudget * 2) {
+            val cutIndex =
+                if (markdown[previewCharBudget * 2 - 1].isHighSurrogate()) {
+                    previewCharBudget * 2 - 1
+                } else {
+                    previewCharBudget * 2
+                }
+            markdown.substring(0, cutIndex)
+        } else {
+            markdown
+        }
     val builder = AnnotatedString.Builder()
     val offsets = mutableListOf<Int>()
     val links = mutableListOf<MarkdownInlineLinkRange>()
     val dates = mutableListOf<MarkdownInlineDateRange>()
-    for (line in parseMarkdownLines(markdown)) {
+    var linesProcessed = 0
+    for (line in parseMarkdownLines(boundedMarkdown)) {
+        if (hasLineCap && (linesProcessed >= previewLineLimit || builder.length >= previewCharBudget)) {
+            break
+        }
+        linesProcessed++
         if (line.start > 0) {
             builder.append('\n')
             offsets.add(line.start - 1)
@@ -1226,7 +1250,7 @@ internal fun markdownCardPreview(
             }
         builder.append(prefix)
         repeat(prefix.length) { offsets.add(line.start) }
-        val content = markdown.substring(line.contentStart, line.end)
+        val content = boundedMarkdown.substring(line.contentStart, line.end)
         val projection = if (line.kind == MarkdownBlockKind.Code) MarkdownInlineProjection(content, emptyList()) else MarkdownInlineProjection(content)
         val visibleStart = builder.length
         builder.append(styler.renderInline(projection, includeLinkAnnotations, if (line.checked) TextDecoration.LineThrough else null))
@@ -1238,7 +1262,7 @@ internal fun markdownCardPreview(
         links.addAll(interactions.links.map { it.copy(visibleStart = it.visibleStart + visibleStart, visibleEnd = it.visibleEnd + visibleStart) })
         dates.addAll(interactions.dates.map { it.copy(visibleStart = it.visibleStart + visibleStart, visibleEnd = it.visibleEnd + visibleStart) })
     }
-    offsets.add(markdown.length)
+    offsets.add(boundedMarkdown.length)
     return MarkdownRenderedContent(
         builder.toAnnotatedString().withCombinedMarkdownDecorations(),
         MarkdownInlineInteractionMap(offsets.toIntArray(), links, dates),

@@ -1,6 +1,9 @@
 package dev.bikram.remember.ui.edit
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import dev.bikram.remember.domain.checklist.EditableItem
+import dev.bikram.remember.ui.common.MarkdownStyler
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -133,4 +136,79 @@ class InNoteFindEngineTest {
         assertEquals(2, previousMatchIndex(0, 3))
         assertEquals(1, previousMatchIndex(2, 3))
     }
+
+    @Test
+    fun projectLivePreviewMarkdownTextMatchesOutputTransformationOnMultiBlockNotes() {
+        val markdown =
+            """
+            # Heading milk
+
+            Paragraph with **bold milk** and [link](https://example.com/milk) on [12/27/2026](date:2026-12-27)
+
+            - [ ] Buy milk
+              continued milk line
+            - [x] Checked milk
+            - Bullet milk
+            1. Numbered milk
+            > Quote milk
+
+            ---
+
+            ```
+            code milk
+
+            second code milk
+            ```
+            """.trimIndent()
+        val outputTransformation = MarkdownOutputTransformation(testMarkdownStyler(), initialSettledSource = markdown)
+        val preview = outputTransformation.preview(markdown)
+        val bufferText = StringBuilder(markdown)
+        preview.edits.forEach { edit ->
+            bufferText.replace(edit.start, edit.end, edit.text)
+        }
+
+        val projectedText = projectLivePreviewMarkdownText(markdown)
+        assertEquals(preview.text.text, projectedText)
+        assertEquals(bufferText.toString(), projectedText)
+
+        val noteMatches =
+            findMatchesInNote(
+                title = "Milk",
+                bodySegments = listOf(VisibleMarkdownSegment(0, projectedText)),
+                query = "milk",
+                fallbackToWordTokens = false,
+            ).matches.filter { match -> match.target is FindMatchTarget.NoteBody }
+        val renderedMatches = findMatchRanges(bufferText.toString(), "milk")
+        assertEquals(renderedMatches.size, noteMatches.size)
+        renderedMatches.forEachIndexed { index, expectedRange ->
+            assertEquals(expectedRange, noteMatches[index].range)
+            assertEquals(index, noteMatches[index].occurrenceInTarget)
+        }
+    }
+
+    @Test
+    fun projectLivePreviewMarkdownTextMatchesRawFallbackPastHighlightLimit() {
+        val repeatedChunk = "Paragraph with **bold milk** and [link](https://example.com/milk)\n"
+        val largeMarkdown = repeatedChunk.repeat((LIVE_PREVIEW_HIGHLIGHT_MAX_CHARS / repeatedChunk.length) + 2)
+        assertTrue(largeMarkdown.length > LIVE_PREVIEW_HIGHLIGHT_MAX_CHARS)
+
+        val outputTransformation = MarkdownOutputTransformation(testMarkdownStyler(), initialSettledSource = largeMarkdown)
+        val projectedText = projectLivePreviewMarkdownText(largeMarkdown)
+
+        assertEquals(largeMarkdown, projectedText)
+        assertEquals(outputTransformation.preview(largeMarkdown).text.text, projectedText)
+    }
+
+    private fun testMarkdownStyler(): MarkdownStyler =
+        MarkdownStyler(
+            bodyStyle = TextStyle.Default,
+            linkColor = Color.Blue,
+            codeBackground = Color.LightGray,
+            quoteColor = Color.Gray,
+            quoteBarColor = Color.Blue,
+            syntaxMarkerColor = Color.Gray,
+            headingOneBaseStyle = TextStyle.Default,
+            headingTwoBaseStyle = TextStyle.Default,
+            headingThreeBaseStyle = TextStyle.Default,
+        )
 }

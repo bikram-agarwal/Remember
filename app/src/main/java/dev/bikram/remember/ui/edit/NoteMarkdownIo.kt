@@ -3,12 +3,14 @@ package dev.bikram.remember.ui.edit
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteOptions
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.PersistableChecklistItem
 import dev.bikram.remember.data.ZipExtractionLimits
+import dev.bikram.remember.data.truncateToCharLimit
 import dev.bikram.remember.domain.checklist.EditableItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -45,6 +47,8 @@ internal sealed interface NoteMarkdownImportResult {
 
     data object TooLarge : NoteMarkdownImportResult
 
+    data object TooLong : NoteMarkdownImportResult
+
     data object Empty : NoteMarkdownImportResult
 
     data object Failed : NoteMarkdownImportResult
@@ -77,6 +81,8 @@ internal fun readMarkdownFromInputStream(
                 .replace('\r', '\n')
         if (normalized.isBlank()) {
             NoteMarkdownImportResult.Empty
+        } else if (normalized.length > ContentLimits.MAX_NOTE_BODY_CHARS) {
+            NoteMarkdownImportResult.TooLong
         } else {
             NoteMarkdownImportResult.Success(normalized)
         }
@@ -123,6 +129,7 @@ internal fun markdownTitleFromFileName(fileName: String): String? {
         .replace('\n', ' ')
         .trim()
         .takeIf { it.isNotBlank() }
+        ?.let { title -> truncateToCharLimit(title, ContentLimits.MAX_TITLE_CHARS) }
 }
 
 internal fun resolveMarkdownDisplayName(
@@ -193,22 +200,25 @@ internal suspend fun createImportedMarkdownNote(
     title: String,
     markdown: String,
     options: NoteOptions = NoteOptions(),
-): Long =
-    if (isStrictChecklistMarkdown(markdown)) {
+): Long {
+    val safeTitle = truncateToCharLimit(title, ContentLimits.MAX_TITLE_CHARS)
+    val safeMarkdown = truncateToCharLimit(markdown, ContentLimits.MAX_NOTE_BODY_CHARS)
+    return if (isStrictChecklistMarkdown(safeMarkdown)) {
         noteRepository.createListWithItems(
-            title = title,
+            title = safeTitle,
             colorIndex = 0,
-            items = markdownToPersistableChecklistItems(markdown),
+            items = markdownToPersistableChecklistItems(safeMarkdown),
             options = options,
         )
     } else {
         noteRepository.createNote(
-            title = title,
-            body = markdown,
+            title = safeTitle,
+            body = safeMarkdown,
             colorIndex = 0,
             options = options,
         )
     }
+}
 
 private fun resolveMarkdownImportTitle(
     context: Context,
@@ -272,8 +282,7 @@ private fun analyzeChecklistConvertibility(
     var hasTopLevelItem = false
     var currentDepth = 0
 
-    val normalized = markdown.replace("\r\n", "\n").replace('\r', '\n')
-    for (rawLine in normalized.lines()) {
+    for (rawLine in markdown.lineSequence()) {
         if (rawLine.isBlank()) continue
         if (RICH_BLOCK_DISQUALIFIER_REGEX.containsMatchIn(rawLine)) return false
 
@@ -303,6 +312,7 @@ private fun analyzeChecklistConvertibility(
             }
             currentDepth = depth
             itemCount++
+            if (itemCount > ContentLimits.MAX_CHECKLIST_ITEMS) return false
         } else if (
             (rawLine.startsWith("  ") || rawLine.startsWith("\t")) &&
             itemCount > 0 &&
@@ -359,12 +369,16 @@ internal fun markdownToChecklistItems(markdown: String): List<EditableItem> {
         val listMatch = if (checklistMatch == null) BULLET_OR_NUMBERED_LINE_REGEX.matchEntire(rawLine) else null
 
         if (checklistMatch != null || listMatch != null) {
+            if (result.size >= ContentLimits.MAX_CHECKLIST_ITEMS) return@forEach
             val leadingWhitespace =
                 checklistMatch?.groupValues?.get(1) ?: listMatch!!.groupValues[1]
             val checked =
                 checklistMatch?.groupValues?.get(2)?.equals("x", ignoreCase = true) == true
             val itemText =
-                (checklistMatch?.groupValues?.get(3) ?: listMatch!!.groupValues[2]).trim()
+                truncateToCharLimit(
+                    (checklistMatch?.groupValues?.get(3) ?: listMatch!!.groupValues[2]).trim(),
+                    ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS,
+                )
             if (itemText.isEmpty()) return@forEach
 
             val isIndented = leadingWhitespace.contains('\t') || leadingWhitespace.length >= 2
@@ -391,10 +405,15 @@ internal fun markdownToChecklistItems(markdown: String): List<EditableItem> {
             val previous = result.removeAt(result.lastIndex)
             val detailLine = rawLine.trim()
             val updatedDetails =
-                if (previous.details.isBlank()) detailLine else "${previous.details}\n$detailLine"
+                truncateToCharLimit(
+                    if (previous.details.isBlank()) detailLine else "${previous.details}\n$detailLine",
+                    ContentLimits.MAX_CHECKLIST_ITEM_DETAILS_CHARS,
+                )
             result += previous.copy(details = updatedDetails)
         } else {
-            val trimmed = rawLine.trim()
+            if (result.size >= ContentLimits.MAX_CHECKLIST_ITEMS) return@forEach
+            val trimmed =
+                truncateToCharLimit(rawLine.trim(), ContentLimits.MAX_CHECKLIST_ITEM_TEXT_CHARS)
             val localId = nextLocalId--
             currentTopLevelId = localId
             result +=

@@ -379,7 +379,7 @@
         <!-- The note's icon, as on the phone: tap it to pick another (the Icon sheet below). -->
         <div class="editor-title-row">
           <button id="editor-title-icon" type="button" class="editor-title-icon" title="Change icon" aria-label="Change icon"></button>
-          <input id="editor-title" type="text" class="editor-title-input" placeholder="Title" aria-label="Title" />
+          <input id="editor-title" type="text" maxlength="200" class="editor-title-input" placeholder="Title" aria-label="Title" />
         </div>
 
         <div id="editor-content" class="editor-content">
@@ -392,7 +392,7 @@
             <!-- Live preview (the default): the note as it will look, editable in place. The textarea is the
                  same text as raw Markdown; the two always hold the same content. -->
             <div id="live-editor" class="live-editor" spellcheck="true" data-placeholder="Write your note (Markdown supported)…"></div>
-            <textarea id="editor-body" class="editor-textarea hidden" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
+            <textarea id="editor-body" class="editor-textarea hidden" maxlength="30000" rows="10" placeholder="Write your note (Markdown supported)…"></textarea>
           </div>
 
           <div id="list-items-wrap" class="list-items-wrap hidden">

@@ -248,6 +248,8 @@ class GoogleTasksImportViewModel
                 var sawZipMarkdownEntry = false
                 var sawFailure = false
                 var sawZipTooLarge = false
+                var sawTooLong = false
+                var sawTooLarge = false
                 val fallbackTitle = appContext.getString(R.string.edit_note_title_new)
 
                 withContext(ioDispatcher) {
@@ -308,9 +310,9 @@ class GoogleTasksImportViewModel
                                         importedCount++
                                     }
                                     NoteMarkdownImportResult.Failed -> sawFailure = true
-                                    NoteMarkdownImportResult.Empty,
-                                    NoteMarkdownImportResult.TooLarge,
-                                    -> Unit
+                                    NoteMarkdownImportResult.TooLong -> sawTooLong = true
+                                    NoteMarkdownImportResult.TooLarge -> sawTooLarge = true
+                                    NoteMarkdownImportResult.Empty -> Unit
                                 }
                             }
                             else -> sawFailure = true
@@ -326,6 +328,8 @@ class GoogleTasksImportViewModel
                     val error =
                         when {
                             sawZipTooLarge -> ImportError.MarkdownZipTooLarge
+                            sawTooLong -> ImportError.MarkdownTooLong
+                            sawTooLarge -> ImportError.MarkdownTooLarge
                             sawZip && !sawZipMarkdownEntry && !sawFailure -> ImportError.MarkdownZipEmpty
                             sawFailure -> ImportError.MarkdownImportFailed
                             else -> ImportError.MarkdownNoneValid
@@ -833,6 +837,10 @@ sealed class ImportError {
     data object MarkdownZipEmpty : ImportError()
 
     data object MarkdownZipTooLarge : ImportError()
+
+    data object MarkdownTooLong : ImportError()
+
+    data object MarkdownTooLarge : ImportError()
 
     data object MarkdownNoneValid : ImportError()
 

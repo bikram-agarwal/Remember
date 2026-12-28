@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -49,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
+import dev.bikram.remember.data.ContentLimits
 import dev.bikram.remember.data.NoteKind
 import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.ui.common.NoteAdaptiveTheme
@@ -69,6 +71,7 @@ import dev.bikram.remember.ui.theme.LocalAdaptiveNoteThemes
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalUseGradient
+import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.io.File
@@ -147,7 +150,7 @@ fun EditNoteRoute(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun EditNoteScreen(
     vm: EditNoteViewModel,
@@ -438,6 +441,14 @@ fun EditNoteScreen(
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
+                    NoteMarkdownImportResult.TooLong -> {
+                        Toast
+                            .makeText(
+                                context,
+                                resources.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                    }
                     NoteMarkdownImportResult.Empty -> {
                         Toast
                             .makeText(
@@ -493,13 +504,17 @@ fun EditNoteScreen(
         } else {
             markdownEditorState.markdown.ifEmpty { body }
         }
+    val needBodySearchIndex =
+        findBarMode != FindBarMode.NONE ||
+            (trimmedInitialQuery.isNotEmpty() && !initialGlobalSearchDismissed && !isEditMode)
     val searchableBodySegments =
-        remember(effectiveBodyMarkdown, isEditBodyRendered, markdownDisplayMode) {
-            if (isEditBodyRendered && markdownDisplayMode == MarkdownEditorDisplayMode.MarkdownCode) {
+        remember(needBodySearchIndex, effectiveBodyMarkdown, isEditBodyRendered, markdownDisplayMode) {
+            if (!needBodySearchIndex) {
+                emptyList()
+            } else if (isEditBodyRendered && markdownDisplayMode == MarkdownEditorDisplayMode.MarkdownCode) {
                 listOf(VisibleMarkdownSegment(0, effectiveBodyMarkdown))
             } else if (isEditBodyRendered) {
-                val visibleText = extractVisibleMarkdownSegments(effectiveBodyMarkdown).joinToString("\n") { it.text }
-                listOf(VisibleMarkdownSegment(0, visibleText))
+                listOf(VisibleMarkdownSegment(0, projectLivePreviewMarkdownText(effectiveBodyMarkdown)))
             } else {
                 extractVisibleMarkdownSegments(effectiveBodyMarkdown)
             }
@@ -590,6 +605,24 @@ fun EditNoteScreen(
             null
         }
 
+    val scrollJumpThresholdPx = with(density) { 480.dp.toPx() }
+    val scrollEdgeTolerancePx = with(density) { 24.dp.toPx() }
+    val showScrollJumpControls by remember(contentScrollState, scrollJumpThresholdPx) {
+        derivedStateOf {
+            contentScrollState.maxValue != Int.MAX_VALUE && contentScrollState.maxValue >= scrollJumpThresholdPx
+        }
+    }
+    val canScrollToTop by remember(contentScrollState, scrollEdgeTolerancePx) {
+        derivedStateOf { contentScrollState.value > scrollEdgeTolerancePx }
+    }
+    val canScrollToBottom by remember(contentScrollState, scrollEdgeTolerancePx) {
+        derivedStateOf {
+            contentScrollState.maxValue != Int.MAX_VALUE &&
+                contentScrollState.value < contentScrollState.maxValue - scrollEdgeTolerancePx
+        }
+    }
+    val jumpScrollSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
+
     val adaptiveNoteThemes = LocalAdaptiveNoteThemes.current
     val imageDerivedColors =
         rememberImageDerivedColors(
@@ -661,11 +694,11 @@ fun EditNoteScreen(
                         },
                         findUiState = findUiState,
                         overflowActions = {
+                            val convertSource = if (isEditMode) markdownEditorState.markdown else body
                             val canConvertToChecklist =
-                                !readOnly &&
-                                    canConvertMarkdownNoteToChecklist(
-                                        if (isEditMode) markdownEditorState.markdown else body,
-                                    )
+                                remember(readOnly, convertSource) {
+                                    !readOnly && canConvertMarkdownNoteToChecklist(convertSource)
+                                }
                             val untitledFallback = stringResource(R.string.edit_note_title_new)
                             EditorMarkdownOverflowMenu(
                                 canImportMarkdown = canImportMarkdown,
@@ -709,6 +742,25 @@ fun EditNoteScreen(
                             )
                         },
                     )
+                },
+                floatingActionButton = {
+                    CompositionLocalProvider(LocalLiquidGlassBackdrop provides editorBarBackdrop) {
+                        EditorScrollJumpToolbar(
+                            visible = showScrollJumpControls && !imeVisible,
+                            canScrollToTop = canScrollToTop,
+                            canScrollToBottom = canScrollToBottom,
+                            onScrollToTop = {
+                                uiScope.launch {
+                                    contentScrollState.animateScrollTo(0, jumpScrollSpec)
+                                }
+                            },
+                            onScrollToBottom = {
+                                uiScope.launch {
+                                    contentScrollState.animateScrollTo(contentScrollState.maxValue, jumpScrollSpec)
+                                }
+                            },
+                        )
+                    }
                 },
                 bottomBar = {
                     // Previously this slot rendered as:
