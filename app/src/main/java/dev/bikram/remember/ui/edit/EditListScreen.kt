@@ -567,13 +567,11 @@ fun EditListScreen(
     val hasPersistedEditorRow = existing || persistedForToolbar
     val hasListBodyContent = items.any { it.text.isNotBlank() || it.details.isNotBlank() }
     val canImportMarkdown = !hasPersistedEditorRow && !hasListBodyContent && !readOnly
-    val canExportMarkdown = hasListBodyContent
-    val (importMarkdownLauncher, exportMarkdownLauncher) =
-        rememberListMarkdownLaunchers(
+    var exportSheetOpen by remember { mutableStateOf(false) }
+    val importMarkdownLauncher =
+        rememberListMarkdownImportLauncher(
             context = context,
             uiScope = uiScope,
-            appScope = appScope,
-            itemsProvider = { items },
             onImported = { importedItems, suggestedTitle ->
                 vm.replaceItemsFromImport(importedItems)
                 suggestedTitle?.let(vm::setTitle)
@@ -668,16 +666,15 @@ fun EditListScreen(
                             EditListTopBarOverflowActions(
                                 readOnly = readOnly,
                                 canImportMarkdown = canImportMarkdown,
-                                canExportMarkdown = canExportMarkdown,
-                                title = title,
-                                untitledName = untitledName,
+                                hasListBodyContent = hasListBodyContent,
+                                pictureUri = pictureUri,
                                 onSearch = checklistSearchController.onOpenInNoteSearch,
                                 onLaunchImportMarkdown = {
                                     importMarkdownLauncher.launch(
                                         arrayOf("text/markdown", "text/x-markdown", "text/plain", "*/*"),
                                     )
                                 },
-                                onLaunchExportMarkdown = { fileName -> exportMarkdownLauncher.launch(fileName) },
+                                onOpenExportSheet = { exportSheetOpen = true },
                                 onConvertToNote = { untitledFallback ->
                                     uiScope.launch {
                                         val convertedId = vm.convertToNote(untitledFallback)
@@ -1185,6 +1182,23 @@ fun EditListScreen(
                 onDismissDeleteForever = { deleteForeverConfirmOpen = false },
                 onDismissPictureViewer = { pictureViewer = null },
             )
+
+            SingleNoteExportHost(
+                sheetOpen = exportSheetOpen,
+                onDismissSheet = { exportSheetOpen = false },
+                appScope = appScope,
+                untitledName = untitledName,
+                documentProvider = {
+                    NoteExportDocument(
+                        title = title,
+                        kind = NoteKind.LIST,
+                        items = items,
+                        pictureUri = pictureUri,
+                        pictureHeroFraming = pictureHeroFraming,
+                        tags = tags,
+                    )
+                },
+            )
         }
     }
 }
@@ -1459,23 +1473,21 @@ private fun computeChecklistItemLazyIndex(
 private fun EditListTopBarOverflowActions(
     readOnly: Boolean,
     canImportMarkdown: Boolean,
-    canExportMarkdown: Boolean,
-    title: String,
-    untitledName: String,
+    hasListBodyContent: Boolean,
+    pictureUri: String?,
     onSearch: () -> Unit,
     onLaunchImportMarkdown: () -> Unit,
-    onLaunchExportMarkdown: (String) -> Unit,
+    onOpenExportSheet: () -> Unit,
     onConvertToNote: (String) -> Unit,
 ) {
     val canConvertToNote = !readOnly
+    val canExport = hasListBodyContent || !pictureUri.isNullOrBlank()
     val untitledFallback = stringResource(R.string.edit_list_title_new)
     EditorMarkdownOverflowMenu(
         canImportMarkdown = canImportMarkdown,
-        canExportMarkdown = canExportMarkdown,
+        canExportMarkdown = canExport,
         onImportMarkdown = onLaunchImportMarkdown,
-        onExportMarkdown = {
-            onLaunchExportMarkdown(buildMarkdownExportFileName(title, untitledName))
-        },
+        onExportMarkdown = onOpenExportSheet,
         onSearch = onSearch,
         convertActionLabel =
             if (canConvertToNote) {
@@ -1494,96 +1506,71 @@ private fun EditListTopBarOverflowActions(
 }
 
 @Composable
-private fun rememberListMarkdownLaunchers(
+private fun rememberListMarkdownImportLauncher(
     context: android.content.Context,
     uiScope: kotlinx.coroutines.CoroutineScope,
-    appScope: kotlinx.coroutines.CoroutineScope,
-    itemsProvider: () -> List<EditableItem>,
     onImported: (List<EditableItem>, String?) -> Unit,
-): Pair<
-    androidx.activity.result.ActivityResultLauncher<Array<String>>,
-    androidx.activity.result.ActivityResultLauncher<String>,
-> {
-    val importMarkdownLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.OpenDocument(),
-        ) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            uiScope.launch {
-                when (val result = importMarkdownFromUri(context, uri)) {
-                    is NoteMarkdownImportResult.Success -> {
-                        val importedItems = markdownToChecklistItems(result.markdown)
-                        if (importedItems.isEmpty()) {
-                            Toast
-                                .makeText(
-                                    context,
-                                    context.getString(R.string.toast_import_md_empty),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                        } else {
-                            onImported(importedItems, result.suggestedTitle)
-                            Toast
-                                .makeText(
-                                    context,
-                                    context.getString(R.string.toast_import_md_success),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
-                        }
-                    }
-                    NoteMarkdownImportResult.TooLarge -> {
-                        Toast
-                            .makeText(
-                                context,
-                                context.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                    }
-                    NoteMarkdownImportResult.TooLong -> {
-                        Toast
-                            .makeText(
-                                context,
-                                context.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
-                                Toast.LENGTH_SHORT,
-                            ).show()
-                    }
-                    NoteMarkdownImportResult.Empty -> {
+): androidx.activity.result.ActivityResultLauncher<Array<String>> =
+    rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        uiScope.launch {
+            when (val result = importMarkdownFromUri(context, uri)) {
+                is NoteMarkdownImportResult.Success -> {
+                    val importedItems = markdownToChecklistItems(result.markdown)
+                    if (importedItems.isEmpty()) {
                         Toast
                             .makeText(
                                 context,
                                 context.getString(R.string.toast_import_md_empty),
                                 Toast.LENGTH_SHORT,
                             ).show()
-                    }
-                    NoteMarkdownImportResult.Failed -> {
+                    } else {
+                        onImported(importedItems, result.suggestedTitle)
                         Toast
                             .makeText(
                                 context,
-                                context.getString(R.string.toast_import_md_failed),
+                                context.getString(R.string.toast_import_md_success),
                                 Toast.LENGTH_SHORT,
                             ).show()
                     }
                 }
+                NoteMarkdownImportResult.TooLarge -> {
+                    Toast
+                        .makeText(
+                            context,
+                            context.getString(R.string.toast_import_md_too_large, MAX_NOTE_MARKDOWN_KB),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+                NoteMarkdownImportResult.TooLong -> {
+                    Toast
+                        .makeText(
+                            context,
+                            context.getString(R.string.toast_import_md_too_long, ContentLimits.MAX_NOTE_BODY_CHARS),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+                NoteMarkdownImportResult.Empty -> {
+                    Toast
+                        .makeText(
+                            context,
+                            context.getString(R.string.toast_import_md_empty),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
+                NoteMarkdownImportResult.Failed -> {
+                    Toast
+                        .makeText(
+                            context,
+                            context.getString(R.string.toast_import_md_failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                }
             }
         }
-    val exportMarkdownLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument("text/markdown"),
-        ) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            val contentToExport = checklistToMarkdown(itemsProvider())
-            appScope.launch {
-                val exported = exportMarkdownToUri(context, uri, contentToExport)
-                val messageRes =
-                    if (exported) {
-                        R.string.toast_export_md_success
-                    } else {
-                        R.string.toast_export_failed
-                    }
-                Toast.makeText(context, context.getString(messageRes), Toast.LENGTH_SHORT).show()
-            }
-        }
-    return importMarkdownLauncher to exportMarkdownLauncher
-}
+    }
 
 @Composable
 private fun rememberEditListReorderState(

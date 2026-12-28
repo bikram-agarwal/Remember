@@ -108,8 +108,12 @@ import dev.bikram.remember.ui.components.SelectionTopBarControls
 import dev.bikram.remember.ui.components.SwipeableRememberNoteCard
 import dev.bikram.remember.ui.components.toNoteCardUiModel
 import dev.bikram.remember.ui.edit.BULK_EXPORT_ZIP_FILE_NAME
+import dev.bikram.remember.ui.edit.NoteExportFormat
+import dev.bikram.remember.ui.edit.NoteExportFormatSheet
+import dev.bikram.remember.ui.edit.NoteExportProgressDialog
+import dev.bikram.remember.ui.edit.NoteExportProgressState
 import dev.bikram.remember.ui.edit.NoteIcon
-import dev.bikram.remember.ui.edit.exportNotesAsMarkdownZip
+import dev.bikram.remember.ui.edit.exportNotesAsZip
 import dev.bikram.remember.ui.modifiers.PillBottomBarHeight
 import dev.bikram.remember.ui.modifiers.PillBottomScrimExtra
 import dev.bikram.remember.ui.modifiers.applyToScrollableList
@@ -448,22 +452,51 @@ fun HomeScreen(
     val untitledNoteName = stringResource(R.string.edit_note_title_new)
     val untitledListName = stringResource(R.string.edit_list_title_new)
     var pendingExportNotes by remember { mutableStateOf<List<NoteWithItems>>(emptyList()) }
+    var exportSheetOpen by remember { mutableStateOf(false) }
+    var pendingExportFormat by remember { mutableStateOf<NoteExportFormat?>(null) }
+    var bulkExportProgress by remember { mutableStateOf<NoteExportProgressState?>(null) }
     val exportZipLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.CreateDocument("application/zip"),
         ) { uri ->
             val notesToExport = pendingExportNotes
+            val selectedFormat = pendingExportFormat ?: NoteExportFormat.MARKDOWN
             pendingExportNotes = emptyList()
+            pendingExportFormat = null
             if (uri == null || notesToExport.isEmpty()) return@rememberLauncherForActivityResult
+            val showProgress = selectedFormat == NoteExportFormat.PDF || notesToExport.size >= 5
+            if (showProgress) {
+                bulkExportProgress =
+                    NoteExportProgressState(
+                        completed = 0,
+                        total = notesToExport.size,
+                        isBulk = true,
+                    )
+            }
             uiScope.launch {
                 val exported =
-                    exportNotesAsMarkdownZip(
-                        context = context,
-                        uri = uri,
-                        notes = notesToExport,
-                        fallbackUntitledNote = untitledNoteName,
-                        fallbackUntitledList = untitledListName,
-                    )
+                    try {
+                        exportNotesAsZip(
+                            context = context,
+                            uri = uri,
+                            notes = notesToExport,
+                            format = selectedFormat,
+                            fallbackUntitledNote = untitledNoteName,
+                            fallbackUntitledList = untitledListName,
+                            onProgress = { completed, total ->
+                                if (showProgress) {
+                                    bulkExportProgress =
+                                        NoteExportProgressState(
+                                            completed = completed,
+                                            total = total,
+                                            isBulk = true,
+                                        )
+                                }
+                            },
+                        )
+                    } finally {
+                        bulkExportProgress = null
+                    }
                 val messageRes =
                     if (exported) {
                         R.string.toast_export_zip_success
@@ -633,7 +666,7 @@ fun HomeScreen(
                                     val notesToExport = latestSelectedNotesForExport
                                     if (notesToExport.isNotEmpty()) {
                                         pendingExportNotes = notesToExport
-                                        exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
+                                        exportSheetOpen = true
                                     }
                                 },
                             ),
@@ -976,6 +1009,26 @@ fun HomeScreen(
             onApply = onApplyTagsToSelection,
             onDismiss = { tagSheetOpen = false },
         )
+    }
+
+    if (exportSheetOpen && pendingExportNotes.isNotEmpty()) {
+        NoteExportFormatSheet(
+            bulkNoteCount = pendingExportNotes.size,
+            hasHeroPicture = pendingExportNotes.any { noteWithItems -> !noteWithItems.note.pictureUri.isNullOrBlank() },
+            onSelectFormat = { selectedFormat ->
+                exportSheetOpen = false
+                pendingExportFormat = selectedFormat
+                exportZipLauncher.launch(BULK_EXPORT_ZIP_FILE_NAME)
+            },
+            onDismiss = {
+                exportSheetOpen = false
+                pendingExportNotes = emptyList()
+            },
+        )
+    }
+
+    bulkExportProgress?.let { progressState ->
+        NoteExportProgressDialog(progressState = progressState)
     }
 }
 

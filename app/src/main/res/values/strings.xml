@@ -82,6 +82,8 @@
     <!-- Toasts and transient feedback -->
     <string name="toast_export_failed">Export failed</string>
     <string name="toast_export_md_success">Markdown exported</string>
+    <string name="toast_export_txt_success">Plain text exported</string>
+    <string name="toast_export_pdf_success">PDF exported</string>
     <string name="toast_export_zip_success">Notes exported as ZIP</string>
     <string name="toast_import_md_success">Markdown imported</string>
     <string name="toast_import_md_empty">Selected Markdown file is empty</string>
@@ -302,7 +304,23 @@
     <string name="cd_note_more_options">More options</string>
     <string name="note_menu_search">Search</string>
     <string name="note_menu_import_markdown">Import MD</string>
-    <string name="note_menu_export_markdown">Export MD</string>
+    <string name="note_menu_export">Export</string>
+    <string name="export_sheet_title">Export</string>
+    <string name="export_sheet_bulk_title">Export notes</string>
+    <plurals name="export_sheet_bulk_subtitle">
+        <item quantity="one">Export %1$d note as a ZIP archive</item>
+        <item quantity="other">Export %1$d notes as a ZIP archive</item>
+    </plurals>
+    <string name="export_format_markdown_title">Markdown (.md)</string>
+    <string name="export_format_markdown_subtitle">Preserves formatting and checklists</string>
+    <string name="export_format_plain_text_title">Plain text (.txt)</string>
+    <string name="export_format_plain_text_subtitle">Readable anywhere, without markup</string>
+    <string name="export_format_pdf_title">PDF (.pdf)</string>
+    <string name="export_format_pdf_subtitle">Formatted document for sharing or printing</string>
+    <string name="export_format_pdf_subtitle_with_picture">Formatted document with cover image</string>
+    <string name="export_progress_title">Exporting…</string>
+    <string name="export_progress_single_pdf">Creating PDF document…</string>
+    <string name="export_progress_bulk">Exporting %1$d of %2$d…</string>
     <string name="note_menu_convert_to_checklist">Convert to checklist</string>
     <string name="note_menu_convert_to_note">Convert to note</string>
     <string name="editor_search_note_placeholder">Search in note</string>
@@ -389,7 +407,7 @@
     <string name="home_select_all">Select all</string>
     <string name="home_unselect_all">Unselect all</string>
     <string name="home_bulk_export">Export</string>
-    <string name="home_bulk_export_cd">Export selected as Markdown ZIP</string>
+    <string name="home_bulk_export_cd">Export selected notes</string>
     <string name="home_section_pinned">Pinned</string>
     <string name="home_section_overdue">Overdue</string>
     <string name="home_section_active">Active</string>

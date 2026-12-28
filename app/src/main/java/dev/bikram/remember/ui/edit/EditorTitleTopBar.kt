@@ -697,7 +697,7 @@ internal fun EditorMarkdownOverflowMenu(
                         if (canExportMarkdown) {
                             add(
                                 Triple(
-                                    stringResource(R.string.note_menu_export_markdown),
+                                    stringResource(R.string.note_menu_export),
                                     "download",
                                     onExportMarkdown,
                                 ),

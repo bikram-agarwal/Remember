@@ -34,7 +34,6 @@ internal val MAX_MARKDOWN_ZIP_ENTRY_COUNT = ZipExtractionLimits().maximumEntryCo
  */
 internal const val MAX_MARKDOWN_ZIP_TOTAL_CHARS = 16L * 1024L * 1024L
 private const val UTF8_BYTE_ORDER_MARK = "\uFEFF"
-private const val MAX_EXPORT_FILE_NAME_BASE_LENGTH = 80
 private const val MARKDOWN_EXTENSION = ".md"
 private const val MARKDOWN_LONG_EXTENSION = ".markdown"
 private const val PLAIN_TEXT_EXTENSION = ".txt"
@@ -232,22 +231,7 @@ private fun resolveMarkdownImportTitle(
 internal fun buildMarkdownExportFileName(
     title: String,
     fallbackTitle: String,
-): String {
-    val rawTitle = title.trim().ifBlank { fallbackTitle.trim() }.ifBlank { "note" }
-    val withoutExtension =
-        if (rawTitle.endsWith(MARKDOWN_EXTENSION, ignoreCase = true)) {
-            rawTitle.dropLast(MARKDOWN_EXTENSION.length)
-        } else {
-            rawTitle
-        }
-    val sanitized =
-        withoutExtension
-            .replace(Regex("[/\\\\:*?\"<>|\\r\\n\\t]"), "_")
-            .trim()
-            .take(MAX_EXPORT_FILE_NAME_BASE_LENGTH)
-            .ifBlank { "note" }
-    return "$sanitized$MARKDOWN_EXTENSION"
-}
+): String = buildExportFileName(title = title, fallbackTitle = fallbackTitle, format = NoteExportFormat.MARKDOWN)
 
 internal suspend fun exportMarkdownToUri(
     context: Context,

@@ -413,7 +413,8 @@ fun EditNoteScreen(
             body.isBlank() &&
             markdownEditorState.markdown.isBlank() &&
             !readOnly
-    val canExportMarkdown = markdownEditorState.markdown.isNotBlank()
+    val canExportNote = markdownEditorState.markdown.isNotBlank() || pictureUri != null
+    var exportSheetOpen by remember { mutableStateOf(false) }
     val importMarkdownLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocument(),
@@ -466,23 +467,6 @@ fun EditNoteScreen(
                             ).show()
                     }
                 }
-            }
-        }
-    val exportMarkdownLauncher =
-        rememberLauncherForActivityResult(
-            contract = ActivityResultContracts.CreateDocument("text/markdown"),
-        ) { uri ->
-            if (uri == null) return@rememberLauncherForActivityResult
-            val contentToExport = markdownEditorState.markdown
-            appScope.launch {
-                val exported = exportMarkdownToUri(context, uri, contentToExport)
-                val messageRes =
-                    if (exported) {
-                        R.string.toast_export_md_success
-                    } else {
-                        R.string.toast_export_failed
-                    }
-                Toast.makeText(context, resources.getString(messageRes), Toast.LENGTH_SHORT).show()
             }
         }
     val saveAndExitEditMode: () -> Unit = {
@@ -708,7 +692,7 @@ fun EditNoteScreen(
                             val untitledFallback = stringResource(R.string.edit_note_title_new)
                             EditorMarkdownOverflowMenu(
                                 canImportMarkdown = canImportMarkdown,
-                                canExportMarkdown = canExportMarkdown,
+                                canExportMarkdown = canExportNote,
                                 onImportMarkdown = {
                                     importMarkdownLauncher.launch(
                                         arrayOf("text/markdown", "text/x-markdown", "text/plain", "*/*"),
@@ -716,9 +700,7 @@ fun EditNoteScreen(
                                 },
                                 onExportMarkdown = {
                                     bridge.flush()
-                                    exportMarkdownLauncher.launch(
-                                        buildMarkdownExportFileName(title, untitledName),
-                                    )
+                                    exportSheetOpen = true
                                 },
                                 onSearch = {
                                     searchBarMode = SearchBarMode.IN_NOTE
@@ -958,6 +940,23 @@ fun EditNoteScreen(
                 onDismissPendingHero = { pendingHeroSession = null },
                 onDismissDeleteForever = { deleteForeverConfirmOpen = false },
                 onDismissPictureViewer = { pictureViewer = null },
+            )
+
+            SingleNoteExportHost(
+                sheetOpen = exportSheetOpen,
+                onDismissSheet = { exportSheetOpen = false },
+                appScope = appScope,
+                untitledName = untitledName,
+                documentProvider = {
+                    NoteExportDocument(
+                        title = title,
+                        kind = NoteKind.NOTE,
+                        body = markdownEditorState.markdown,
+                        pictureUri = pictureUri,
+                        pictureHeroFraming = pictureHeroFraming,
+                        tags = tags,
+                    )
+                },
             )
         }
     }
