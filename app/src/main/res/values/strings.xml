@@ -554,7 +554,7 @@
     <string name="importance_default">Normal</string>
     <string name="importance_default_description">Standard notification sound.</string>
     <string name="importance_high">High</string>
-    <string name="importance_high_description">Pops up on screen as a heads-up alert. Treated as alarm.</string>
+    <string name="importance_high_description">Pops up as a heads-up banner and fires with alarm-level timing priority.</string>
     <string name="importance_critical">Critical</string>
     <string name="importance_critical_description">Rings like an alarm, even on silent, then again every 15 minutes until marked done.</string>
 
@@ -992,6 +992,21 @@
     <string name="settings_critical_reminder_type_1_minute_short">1 min</string>
     <string name="settings_critical_reminder_type_2_minutes_short">2 min</string>
     <string name="settings_critical_reminder_type_5_minutes_short">5 min</string>
+    <string name="settings_critical_full_screen_alarm_title">Full-screen Critical alerts</string>
+    <string name="settings_critical_full_screen_alarm_desc">Wake the lock screen with a full-screen alarm for Critical reminders</string>
+    <string name="settings_critical_full_screen_alarm_permission_desc">Requires full-screen notification permission in system settings</string>
+    <plurals name="critical_alarm_badge_count">
+        <item quantity="one">Critical</item>
+        <item quantity="other">%1$d Critical</item>
+    </plurals>
+    <string name="critical_alarm_due_at_format">Due %1$s</string>
+    <string name="critical_alarm_content_hidden">Content hidden on lock screen</string>
+    <string name="critical_alarm_silence">Silence alarm</string>
+    <string name="critical_alarm_silence_all">Silence all</string>
+    <string name="critical_alarm_dismiss">Close</string>
+    <string name="critical_alarm_snooze_all">Snooze all</string>
+    <string name="critical_alarm_done_short">Done</string>
+    <string name="critical_alarm_open_note">Open in Remember</string>
     <string name="settings_reminder_summary_notification">Reminder summary notification</string>
     <string name="settings_reminder_summary_notification_desc">Silent overview of overdue and upcoming reminders</string>
     <string name="settings_reliable_reminders">Reliable reminders</string>
@@ -1470,6 +1485,7 @@
     <string name="diagnostics_post_notifications_granted_format">POST_NOTIFICATIONS granted: %1$s</string>
     <string name="diagnostics_ignoring_battery_optimizations_format">Ignoring battery optimizations: %1$s</string>
     <string name="diagnostics_exact_alarms_allowed_format">Exact alarms allowed: %1$s</string>
+    <string name="diagnostics_full_screen_intent_allowed_format">Full-screen intents allowed: %1$s</string>
     <string name="diagnostics_section_settings">Remember settings</string>
     <string name="diagnostics_settings_snapshot_unavailable">Settings snapshot unavailable.</string>
     <string name="diagnostics_theme_mode_format">Theme mode: %1$s</string>
@@ -1495,6 +1511,7 @@
     <string name="diagnostics_default_recurrence_format">Default recurrence: %1$s</string>
     <string name="diagnostics_snooze_type_format">Preset type: %1$s</string>
     <string name="diagnostics_critical_ring_duration_format">Critical alert style: %1$s</string>
+    <string name="diagnostics_critical_full_screen_alarm_format">Full-screen Critical alerts: %1$s</string>
     <string name="diagnostics_auto_export_on_change_format">Auto export on change: %1$s</string>
     <string name="diagnostics_scheduled_export_enabled_format">Scheduled export enabled: %1$s</string>
     <string name="diagnostics_include_media_in_backup_format">Include media in backup: %1$s</string>

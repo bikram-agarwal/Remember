@@ -176,6 +176,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
             buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
+            buildConfigField("Boolean", "FULL_SCREEN_CRITICAL_ALARM_ENABLED", "true")
         }
         create("fdroid") {
             dimension = "distribution"
@@ -184,6 +185,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
             buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
+            buildConfigField("Boolean", "FULL_SCREEN_CRITICAL_ALARM_ENABLED", "true")
         }
         create("offline") {
             dimension = "distribution"
@@ -192,6 +194,7 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "false")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "false")
             buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "false")
+            buildConfigField("Boolean", "FULL_SCREEN_CRITICAL_ALARM_ENABLED", "true")
         }
         create("playstore") {
             dimension = "distribution"
@@ -199,6 +202,9 @@ extensions.configure<ApplicationExtension>("android") {
             buildConfigField("Boolean", "USE_PLAY_IN_APP_UPDATES", "true")
             buildConfigField("Boolean", "GOOGLE_TASKS_CONNECT_ENABLED", "true")
             buildConfigField("Boolean", "WEB_COMPANION_ENABLED", "true")
+            // Flip to false (and strip USE_FULL_SCREEN_INTENT in src/playstore/AndroidManifest.xml)
+            // if Google Play ever rejects the opt-in full-screen Critical alarm permission.
+            buildConfigField("Boolean", "FULL_SCREEN_CRITICAL_ALARM_ENABLED", "true")
         }
     }
 

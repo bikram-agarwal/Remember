@@ -45,6 +45,7 @@ data class ReminderPreferencesState(
     val reminderSummaryNotificationEnabled: Boolean = false,
     val snoozeType: SnoozeType = SnoozeType.RELATIVE,
     val criticalRingDuration: CriticalRingDuration = CriticalRingDuration.ONE_MINUTE,
+    val criticalFullScreenAlarmEnabled: Boolean = false,
     val timePickerMode: TimePickerInputMode = TimePickerInputMode.DIAL,
 )
 
@@ -58,6 +59,7 @@ class ReminderPrefs(
         val SUMMARY_NOTIFICATION = booleanPreferencesKey("reminder_summary_notification")
         val SNOOZE_TYPE = stringPreferencesKey("snooze_type")
         val CRITICAL_RING_DURATION = stringPreferencesKey("critical_ring_duration")
+        val CRITICAL_FULL_SCREEN_ALARM = booleanPreferencesKey("critical_full_screen_alarm")
         val TIME_PICKER_MODE = stringPreferencesKey("time_picker_mode")
     }
 
@@ -74,6 +76,7 @@ class ReminderPrefs(
                     prefs[Keys.CRITICAL_RING_DURATION]?.let { raw ->
                         runCatching { CriticalRingDuration.valueOf(raw) }.getOrNull()
                     } ?: CriticalRingDuration.ONE_MINUTE,
+                criticalFullScreenAlarmEnabled = prefs[Keys.CRITICAL_FULL_SCREEN_ALARM] ?: false,
                 timePickerMode =
                     prefs[Keys.TIME_PICKER_MODE]?.let { raw ->
                         runCatching { TimePickerInputMode.valueOf(raw) }.getOrNull()
@@ -107,6 +110,12 @@ class ReminderPrefs(
         }
     }
 
+    suspend fun setCriticalFullScreenAlarmEnabled(enabled: Boolean) {
+        context.reminderDataStore.edit { prefs ->
+            prefs[Keys.CRITICAL_FULL_SCREEN_ALARM] = enabled
+        }
+    }
+
     suspend fun setTimePickerMode(mode: TimePickerInputMode) {
         context.reminderDataStore.edit { prefs ->
             prefs[Keys.TIME_PICKER_MODE] = mode.name
@@ -125,6 +134,10 @@ class ReminderPrefs(
             put(
                 Keys.CRITICAL_RING_DURATION.name,
                 prefs[Keys.CRITICAL_RING_DURATION] ?: CriticalRingDuration.ONE_MINUTE.name,
+            )
+            put(
+                Keys.CRITICAL_FULL_SCREEN_ALARM.name,
+                prefs[Keys.CRITICAL_FULL_SCREEN_ALARM] ?: false,
             )
             put(
                 Keys.TIME_PICKER_MODE.name,
@@ -155,6 +168,9 @@ class ReminderPrefs(
                 if (duration != null) {
                     mutable[Keys.CRITICAL_RING_DURATION] = duration.name
                 }
+            }
+            if (json.has(Keys.CRITICAL_FULL_SCREEN_ALARM.name) && !json.isNull(Keys.CRITICAL_FULL_SCREEN_ALARM.name)) {
+                mutable[Keys.CRITICAL_FULL_SCREEN_ALARM] = json.getBoolean(Keys.CRITICAL_FULL_SCREEN_ALARM.name)
             }
             if (json.has(Keys.TIME_PICKER_MODE.name) && !json.isNull(Keys.TIME_PICKER_MODE.name)) {
                 val mode =

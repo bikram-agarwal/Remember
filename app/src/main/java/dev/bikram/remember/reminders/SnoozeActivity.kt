@@ -656,7 +656,7 @@ private fun combineDayAndLocalTime(
         .toEpochMilli()
 }
 
-private fun timeFormatterFor(context: android.content.Context): DateTimeFormatter {
+internal fun timeFormatterFor(context: android.content.Context): DateTimeFormatter {
     val pattern =
         if (android.text.format.DateFormat
                 .is24HourFormat(context)
@@ -675,7 +675,7 @@ private fun timeFormatterFor(context: android.content.Context): DateTimeFormatte
  * "Reminder set for Mon, Apr 28 at 9:00 AM"). Built fresh per-call - this is
  * called from [snoozeAndFinish] which fires once per snooze.
  */
-private fun formatSnoozeConfirmation(
+internal fun formatSnoozeConfirmation(
     context: android.content.Context,
     targetMillis: Long,
 ): String {

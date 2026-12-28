@@ -43,6 +43,7 @@ import androidx.compose.ui.zIndex
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
+import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
 import dev.bikram.remember.data.CriticalRingDuration
 import dev.bikram.remember.data.QuickCapturePrefs
@@ -50,6 +51,7 @@ import dev.bikram.remember.data.QuickCaptureState
 import dev.bikram.remember.data.ReminderPreferencesState
 import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.SnoozeType
+import dev.bikram.remember.notifications.fullScreenIntentSettingsIntent
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
@@ -87,6 +89,7 @@ internal fun RemindersSection(
     notificationPermissionLauncher: ActivityResultLauncher<String>,
     permissionLinked: Boolean,
     canScheduleExactAlarms: Boolean,
+    canUseFullScreenIntent: Boolean,
     isIgnoringBatteryOptimizations: Boolean,
     scope: CoroutineScope,
     highlightItemKey: String? = null,
@@ -289,6 +292,28 @@ internal fun RemindersSection(
                 scope.launch { reminderPrefs.setCriticalRingDuration(selected) }
             },
         )
+        if (BuildConfig.FULL_SCREEN_CRITICAL_ALARM_ENABLED) {
+            SettingsToggleRow(
+                position = GroupPosition.MIDDLE,
+                materialSymbolName = "notifications_active",
+                title = stringResource(R.string.settings_critical_full_screen_alarm_title),
+                subtitle =
+                    stringResource(
+                        if (canUseFullScreenIntent) {
+                            R.string.settings_critical_full_screen_alarm_desc
+                        } else {
+                            R.string.settings_critical_full_screen_alarm_permission_desc
+                        },
+                    ),
+                checked = reminderState.criticalFullScreenAlarmEnabled && canUseFullScreenIntent,
+                onCheckedChange = { wantEnabled ->
+                    scope.launch { reminderPrefs.setCriticalFullScreenAlarmEnabled(wantEnabled) }
+                    if (wantEnabled && !canUseFullScreenIntent) {
+                        context.startActivity(fullScreenIntentSettingsIntent(context))
+                    }
+                },
+            )
+        }
         SnoozeTypeRow(
             position = GroupPosition.LAST,
             snoozeType = reminderState.snoozeType,

@@ -2903,7 +2903,7 @@
   const IMPORTANCE_CHOICES = [
     ["LOW", "Low", "Silent. No status bar icon or vibration."],
     ["DEFAULT", "Normal", "Standard sound and vibration."],
-    ["HIGH", "High", "Pops up on screen as a heads-up alert. Treated as alarm."],
+    ["HIGH", "High", "Pops up as a heads-up banner and fires with alarm-level timing priority."],
     ["CRITICAL", "Critical", "Rings like an alarm, even on silent, then again every 15 minutes until marked done."],
   ];
   const VISIBILITY_CHOICES = [

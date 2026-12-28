@@ -29,6 +29,7 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.drawable.IconCompat
 import androidx.core.net.toUri
 import dagger.hilt.android.AndroidEntryPoint
+import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.data.ActionType
@@ -47,11 +48,15 @@ import dev.bikram.remember.data.toNoteActionIconBitmap
 import dev.bikram.remember.di.ApplicationScope
 import dev.bikram.remember.diagnostics.DiagnosticLog
 import dev.bikram.remember.notifications.canPostNotifications
+import dev.bikram.remember.notifications.canUseFullScreenIntent
 import dev.bikram.remember.notifications.postNotificationIfAllowed
 import dev.bikram.remember.ui.common.HeroFraming
 import dev.bikram.remember.ui.edit.iconEmojiPayload
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.ByteArrayOutputStream
 import javax.inject.Inject
 import kotlin.math.max
@@ -114,6 +119,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
 
                 val prefs = reminderPrefs.snapshot()
+                if (note.importance == Importance.CRITICAL) {
+                    staggerSimultaneousCriticalDelivery()
+                }
                 showNotification(
                     context = context,
                     note = note,
@@ -121,6 +129,7 @@ class ReminderReceiver : BroadcastReceiver() {
                     reminderIndex = reminderIndex,
                     keepUntilDone = prefs.keepReminderNotificationsUntilDone,
                     ringCritical = prefs.criticalRingDuration.ringsLikeAlarm,
+                    triggerFullScreen = prefs.criticalFullScreenAlarmEnabled,
                 )
                 val effectiveNow = reminder?.let { maxOf(now, it.reminderAt) } ?: now
                 if (needsCriticalRepeat(note, effectiveNow)) {
@@ -203,6 +212,7 @@ class ReminderReceiver : BroadcastReceiver() {
             onlyAlertOnce: Boolean = false,
             silent: Boolean = false,
             ringCritical: Boolean = false,
+            triggerFullScreen: Boolean = false,
             recentlyCheckedItemIds: Set<Long> = emptySet(),
         ) {
             if (note.trashed) return
@@ -349,8 +359,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 builder.addAction(actionButton(context, note.id, 0, customAction, shareText))
             }
 
+            val attachedFullScreen = attachFullScreenIntentIfEnabled(context, builder, note, triggerFullScreen, silent, onlyAlertOnce)
             val snoozeAction = NoteAction(ActionType.SNOOZE, context.getString(R.string.action_type_snooze), "")
-            val markDoneAction = NoteAction(ActionType.MARK_AS_DONE, context.getString(R.string.action_type_mark_as_done), "")
+            val markDoneLabel = context.getString(if (attachedFullScreen) R.string.critical_alarm_done_short else R.string.action_type_mark_as_done)
+            val markDoneAction = NoteAction(ActionType.MARK_AS_DONE, markDoneLabel, "")
 
             builder.addAction(actionButton(context, note.id, 1, snoozeAction, shareText))
             builder.addAction(actionButton(context, note.id, 2, markDoneAction, shareText))
@@ -677,6 +689,44 @@ class ReminderReceiver : BroadcastReceiver() {
                 NotificationCompat.CATEGORY_REMINDER
             }
 
+        private fun attachFullScreenIntentIfEnabled(
+            context: Context,
+            builder: NotificationCompat.Builder,
+            note: NoteEntity,
+            triggerFullScreen: Boolean,
+            silent: Boolean,
+            onlyAlertOnce: Boolean,
+        ): Boolean {
+            val qualifies =
+                shouldUseFullScreenIntent(
+                    importance = note.importance,
+                    fullScreenFeatureEnabled = BuildConfig.FULL_SCREEN_CRITICAL_ALARM_ENABLED,
+                    fullScreenPrefEnabled = triggerFullScreen,
+                    canUseFullScreenIntent = canUseFullScreenIntent(context),
+                    triggerFullScreen = triggerFullScreen,
+                    silent = silent,
+                    onlyAlertOnce = onlyAlertOnce,
+                )
+            if (!qualifies) return false
+            CriticalAlarmCoordinator.notifyAlertFired(note.id)
+            if (!CriticalAlarmCoordinator.tryClaimFullScreenIntent(System.currentTimeMillis())) {
+                return false
+            }
+            builder.setFullScreenIntent(fullScreenAlarmPendingIntent(context, note.id), true)
+            return true
+        }
+
+        private fun fullScreenAlarmPendingIntent(
+            context: Context,
+            noteId: Long,
+        ): PendingIntent =
+            PendingIntent.getActivity(
+                context,
+                ReminderScheduler.pendingRequestCodeForNote(noteId) xor CriticalAlarmActivity.FULL_SCREEN_REQUEST_CODE,
+                CriticalAlarmActivity.createIntent(context, noteId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+
         private fun openNotePendingIntent(
             context: Context,
             noteId: Long,
@@ -929,6 +979,23 @@ class ReminderReceiver : BroadcastReceiver() {
         }
 
         private const val NOTIFICATION_ACTION_ICON_SIZE_PX = 96
+        private val criticalDeliveryMutex = Mutex()
+        private var lastCriticalDeliveryAtMillis = 0L
+
+        /**
+         * Serializes simultaneous Critical alarms that land in the same millisecond so the first
+         * notification has time to present its heads-up banner before the second posts.
+         */
+        private suspend fun staggerSimultaneousCriticalDelivery() {
+            criticalDeliveryMutex.withLock {
+                val now = System.currentTimeMillis()
+                val elapsed = now - lastCriticalDeliveryAtMillis
+                if (elapsed in 0L until CRITICAL_NOTIFICATION_BURST_STAGGER_MILLIS) {
+                    delay(CRITICAL_NOTIFICATION_BURST_STAGGER_MILLIS - elapsed)
+                }
+                lastCriticalDeliveryAtMillis = System.currentTimeMillis()
+            }
+        }
     }
 }
 

@@ -1,6 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+
+    <!--
+      If Google Play rejects USE_FULL_SCREEN_INTENT, uncomment the removal below
+      and flip FULL_SCREEN_CRITICAL_ALARM_ENABLED to false in app/build.gradle.kts:
+      <uses-permission
+          android:name="android.permission.USE_FULL_SCREEN_INTENT"
+          tools:node="remove" />
+    -->
 
 </manifest>

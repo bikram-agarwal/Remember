@@ -103,6 +103,7 @@ import dev.bikram.remember.data.UpdatePreferencesState
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.di.SettingsDependenciesEntryPoint
 import dev.bikram.remember.diagnostics.DiagnosticLog
+import dev.bikram.remember.notifications.canUseFullScreenIntent
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
@@ -566,6 +567,9 @@ fun SettingsRoute(
     var canScheduleExactAlarms by remember {
         mutableStateOf(alarmManager.canScheduleExactAlarms())
     }
+    var canUseFullScreenIntent by remember {
+        mutableStateOf(canUseFullScreenIntent(context))
+    }
     var isIgnoringBatteryOptimizations by remember {
         mutableStateOf(powerManager.isIgnoringBatteryOptimizations(context.packageName))
     }
@@ -584,6 +588,7 @@ fun SettingsRoute(
                 if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                     notificationsGranted = NotificationManagerCompat.from(context).areNotificationsEnabled()
                     canScheduleExactAlarms = alarmManager.canScheduleExactAlarms()
+                    canUseFullScreenIntent = canUseFullScreenIntent(context)
                     isIgnoringBatteryOptimizations = powerManager.isIgnoringBatteryOptimizations(context.packageName)
                 }
             }
@@ -835,6 +840,7 @@ fun SettingsRoute(
                                 notificationPermissionLauncher = notificationPermissionLauncher,
                                 permissionLinked = permissionLinked,
                                 canScheduleExactAlarms = canScheduleExactAlarms,
+                                canUseFullScreenIntent = canUseFullScreenIntent,
                                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                                 scope = scope,
                                 highlightItemKey = activeHighlightItem,

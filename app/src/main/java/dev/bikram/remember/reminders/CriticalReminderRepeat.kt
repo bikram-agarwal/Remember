@@ -17,6 +17,7 @@ import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.di.ApplicationScope
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -133,7 +134,12 @@ class CriticalReminderRepeatReceiver : BroadcastReceiver() {
             return
         }
         val prefs = reminderPrefs.snapshot()
-        notes.forEach { noteWithItems ->
+        notes.forEachIndexed { noteIndex, noteWithItems ->
+            if (noteIndex > 0) {
+                // Stagger follow-up posts slightly so Android SystemUI renders the first
+                // heads-up banner cleanly instead of collapsing a same-millisecond burst.
+                delay(CRITICAL_NOTIFICATION_BURST_STAGGER_MILLIS)
+            }
             val note = noteWithItems.note
             ReminderReceiver.showNotification(
                 context = context,
@@ -142,6 +148,7 @@ class CriticalReminderRepeatReceiver : BroadcastReceiver() {
                 reminderIndex = latestDueReminderIndex(note, now) ?: 0,
                 keepUntilDone = prefs.keepReminderNotificationsUntilDone,
                 ringCritical = prefs.criticalRingDuration.ringsLikeAlarm,
+                triggerFullScreen = prefs.criticalFullScreenAlarmEnabled && noteIndex == 0,
             )
         }
         prefs.criticalRingDuration.ringMillis?.let { ringMillis ->
@@ -159,32 +166,59 @@ class CriticalReminderRepeatReceiver : BroadcastReceiver() {
         context: Context,
         now: Long,
     ) {
-        val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val ringing =
-            runCatching {
-                notificationManager.activeNotifications.filter { active ->
-                    active.notification.flags and Notification.FLAG_INSISTENT != 0
-                }
-            }.getOrDefault(emptyList())
-        if (ringing.isEmpty()) return
         val keepUntilDone = reminderPrefs.snapshot().keepReminderNotificationsUntilDone
-        ringing.forEach { active ->
-            val noteId = active.notification.extras.getLong(ReminderReceiver.NOTIFICATION_EXTRA_NOTE_ID, -1L)
-            val noteWithItems = noteId.takeIf { it > 0L }?.let { id -> noteRepository.get(id) }
-            val reminderIndex = noteWithItems?.let { row -> latestDueReminderIndex(row.note, now) }
-            if (noteWithItems == null || reminderIndex == null) {
-                notificationManager.cancel(active.id)
-                return@forEach
-            }
-            ReminderReceiver.showNotification(
-                context = context,
-                note = noteWithItems.note,
-                items = noteWithItems.items,
-                reminderIndex = reminderIndex,
-                keepUntilDone = keepUntilDone,
-                onlyAlertOnce = true,
-                silent = true,
-            )
-        }
+        quietRingingCriticalNotifications(
+            context = context,
+            noteRepository = noteRepository,
+            keepUntilDone = keepUntilDone,
+            now = now,
+        )
+        CriticalAlarmCoordinator.requestDismiss()
     }
 }
+
+/**
+ * Re-posts every currently ringing (`FLAG_INSISTENT`) Critical notification silently so it stays
+ * in the notification shade without continuing to sound. Used both by the scheduled ring-stop
+ * alarm and by user silence actions in [CriticalAlarmActivity].
+ */
+internal suspend fun quietRingingCriticalNotifications(
+    context: Context,
+    noteRepository: NoteRepository,
+    keepUntilDone: Boolean,
+    excludeNoteIds: Set<Long> = emptySet(),
+    now: Long = System.currentTimeMillis(),
+) {
+    val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+    val ringing =
+        runCatching {
+            notificationManager.activeNotifications.filter { active ->
+                active.notification.flags and Notification.FLAG_INSISTENT != 0
+            }
+        }.getOrDefault(emptyList())
+    if (ringing.isEmpty()) return
+    ringing.forEach { active ->
+        val noteId = active.notification.extras.getLong(ReminderReceiver.NOTIFICATION_EXTRA_NOTE_ID, -1L)
+        if (noteId in excludeNoteIds) {
+            notificationManager.cancel(active.id)
+            return@forEach
+        }
+        val noteWithItems = noteId.takeIf { it > 0L }?.let { id -> noteRepository.get(id) }
+        val reminderIndex = noteWithItems?.let { row -> latestDueReminderIndex(row.note, now) }
+        if (noteWithItems == null || reminderIndex == null) {
+            notificationManager.cancel(active.id)
+            return@forEach
+        }
+        ReminderReceiver.showNotification(
+            context = context,
+            note = noteWithItems.note,
+            items = noteWithItems.items,
+            reminderIndex = reminderIndex,
+            keepUntilDone = keepUntilDone,
+            onlyAlertOnce = true,
+            silent = true,
+        )
+    }
+}
+
+internal const val CRITICAL_NOTIFICATION_BURST_STAGGER_MILLIS = 250L

@@ -28,6 +28,7 @@ import dev.bikram.remember.data.QuickCapturePrefs
 import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.ThemePrefs
 import dev.bikram.remember.data.UpdatePrefs
+import dev.bikram.remember.notifications.canUseFullScreenIntent
 import dev.bikram.remember.ui.common.MIN_MULTI_PANE_WIDTH_DP
 import dev.bikram.remember.widget.NotesWidgetReceiver
 import dev.bikram.remember.widget.QuickCaptureWidgetReceiver
@@ -197,6 +198,14 @@ object DiagnosticLog {
                 alarmManager.canScheduleExactAlarms().toString(),
             ),
         )
+        if (BuildConfig.FULL_SCREEN_CRITICAL_ALARM_ENABLED) {
+            appendLine(
+                context.getString(
+                    R.string.diagnostics_full_screen_intent_allowed_format,
+                    canUseFullScreenIntent(context).toString(),
+                ),
+            )
+        }
         appendLine()
         appendNotificationChannels(context)
         appendLine()
@@ -266,6 +275,14 @@ object DiagnosticLog {
         appendLine(context.getString(R.string.diagnostics_reminder_summary_enabled_format, snapshot.reminder.reminderSummaryNotificationEnabled.toString()))
         appendLine(context.getString(R.string.diagnostics_snooze_type_format, snapshot.reminder.snoozeType.toString()))
         appendLine(context.getString(R.string.diagnostics_critical_ring_duration_format, snapshot.reminder.criticalRingDuration.toString()))
+        if (BuildConfig.FULL_SCREEN_CRITICAL_ALARM_ENABLED) {
+            appendLine(
+                context.getString(
+                    R.string.diagnostics_critical_full_screen_alarm_format,
+                    snapshot.reminder.criticalFullScreenAlarmEnabled.toString(),
+                ),
+            )
+        }
 
         // Note defaults.
         appendLine(context.getString(R.string.diagnostics_default_visibility_format, snapshot.defaultNote.defaultVisibility.toString()))
