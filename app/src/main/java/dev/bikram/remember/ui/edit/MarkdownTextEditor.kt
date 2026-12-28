@@ -83,6 +83,7 @@ internal fun MarkdownTextEditor(
     modifier: Modifier = Modifier,
     scrollState: ScrollState? = null,
     displayMode: MarkdownEditorDisplayMode = MarkdownEditorDisplayMode.LivePreview,
+    searchHighlight: TextSearchHighlight? = null,
     assignedTags: List<String> = emptyList(),
     knownTags: List<String> = emptyList(),
     onStylusInput: () -> Unit = {},
@@ -118,6 +119,34 @@ internal fun MarkdownTextEditor(
                 null
             }
         }
+    val rawSearchOutputTransformation =
+        remember(displayMode) {
+            if (displayMode == MarkdownEditorDisplayMode.MarkdownCode) {
+                SearchHighlightOutputTransformation()
+            } else {
+                null
+            }
+        }
+    val activeBodyMatch =
+        searchHighlight
+            ?.activeMatch
+            ?.takeIf { it.target is FindMatchTarget.NoteBody }
+    val activeBodyMatchRange = activeBodyMatch?.range
+    val activeBodyOccurrenceIndex = activeBodyMatch?.occurrenceInTarget ?: -1
+    if (outputTransformation != null) {
+        outputTransformation.searchQuery = searchHighlight?.query.orEmpty()
+        outputTransformation.searchFallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        outputTransformation.searchActiveRange = activeBodyMatchRange
+        outputTransformation.searchActiveOccurrenceIndex = activeBodyOccurrenceIndex
+        outputTransformation.searchColors = searchHighlight?.colors
+    }
+    if (rawSearchOutputTransformation != null) {
+        rawSearchOutputTransformation.query = searchHighlight?.query.orEmpty()
+        rawSearchOutputTransformation.fallbackToWordTokens = searchHighlight?.fallbackToWordTokens == true
+        rawSearchOutputTransformation.activeRange = activeBodyMatchRange
+        rawSearchOutputTransformation.activeOccurrenceIndex = activeBodyOccurrenceIndex
+        rawSearchOutputTransformation.colors = searchHighlight?.colors
+    }
 
     // For bodies at/above LIVE_PREVIEW_DEBOUNCE_THRESHOLD_CHARS, only refresh highlighting once
     // typing has paused for LIVE_PREVIEW_DEBOUNCE_DELAY_MS, instead of re-parsing on every
@@ -262,6 +291,30 @@ internal fun MarkdownTextEditor(
         }
     }
 
+    LaunchedEffect(activeBodyOccurrenceIndex, activeBodyMatchRange, searchHighlight?.query, textLayoutResult, scrollState) {
+        if (activeBodyOccurrenceIndex < 0 && activeBodyMatchRange == null) return@LaunchedEffect
+        val layout = textLayoutResult ?: return@LaunchedEffect
+        val targetScrollState = scrollState ?: return@LaunchedEffect
+        val layoutText = layout.layoutInput.text.text
+        val resolvedRange =
+            if (activeBodyOccurrenceIndex >= 0 && searchHighlight != null && searchHighlight.query.isNotBlank()) {
+                findMatchRanges(
+                    text = layoutText,
+                    query = searchHighlight.query,
+                    fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
+                ).getOrNull(activeBodyOccurrenceIndex)
+            } else {
+                activeBodyMatchRange
+            } ?: return@LaunchedEffect
+        val boundedStart = resolvedRange.start.coerceIn(0, (layoutText.length - 1).coerceAtLeast(0))
+        val matchRect = runCatching { layout.getBoundingBox(boundedStart) }.getOrNull() ?: return@LaunchedEffect
+        val targetY = (matchRect.top - keyboardMarginPx).roundToInt().coerceIn(0, targetScrollState.maxValue)
+        targetScrollState.animateScrollTo(
+            value = targetY,
+            animationSpec = scrollAnimationSpec,
+        )
+    }
+
     // The editor history also records formatting-only commands. Do not retain a second native
     // text-only history; the field's shortcuts and toolbar both use MarkdownEditorState.
     SideEffect { state.textFieldState.undoState.clearHistory() }
@@ -283,7 +336,7 @@ internal fun MarkdownTextEditor(
                         state.inputTransformation(livePreview = displayMode == MarkdownEditorDisplayMode.LivePreview)
                     },
                 textStyle = editorTextStyle,
-                outputTransformation = outputTransformation,
+                outputTransformation = outputTransformation ?: rawSearchOutputTransformation,
                 // capitalization is intentionally constant: switching it at runtime (it used to
                 // flip to Words while state.shouldCapitalizeNextInputInEmptyInlineWrapper was true)
                 // forces Compose to renegotiate the IME session, which visibly hid and reshowed the

@@ -337,12 +337,14 @@ fun RememberNavGraph(
         note: NoteWithItems,
         forceEdit: Boolean = false,
         externalLaunch: Boolean = false,
+        searchQuery: String? = null,
     ) {
         val editorScreen =
             RememberScreen.EditContent(
                 id = note.note.id,
                 type = note.note.kind,
                 forceEdit = forceEdit,
+                searchQuery = searchQuery?.trim()?.takeIf { it.isNotEmpty() },
             )
         if (externalLaunch) {
             replaceRootWith(RememberScreen.Notes, editorScreen)
@@ -522,8 +524,8 @@ fun RememberNavGraph(
                                         closeRevealRequest = closeNotesRevealRequest.value,
                                         onOpenIntro = { pushSingleTop(RememberScreen.OnboardingTitle) },
                                         onImportGoogleTasks = { pushSingleTop(RememberScreen.GoogleTasksImport) },
-                                        onOpenNoteInSinglePane = { note, forceEdit ->
-                                            openEditRouteFor(note, forceEdit)
+                                        onOpenNoteInSinglePane = { note, forceEdit, searchQuery ->
+                                            openEditRouteFor(note, forceEdit, searchQuery = searchQuery)
                                         },
                                         onCreateNoteInSinglePane = {
                                             pushSingleTop(RememberScreen.EditContent(type = NoteKind.NOTE))
@@ -538,7 +540,9 @@ fun RememberNavGraph(
                                     HomeRoute(
                                         interactionPrefs = interactionPrefs,
                                         closeRevealRequest = closeNotesRevealRequest.value,
-                                        onOpenNote = { note, forceEdit -> openEditRouteFor(note, forceEdit) },
+                                        onOpenNote = { note, forceEdit, searchQuery ->
+                                            openEditRouteFor(note, forceEdit, searchQuery = searchQuery)
+                                        },
                                         onCreateNote = {
                                             pushSingleTop(RememberScreen.EditContent(type = NoteKind.NOTE))
                                         },
@@ -677,6 +681,7 @@ fun RememberNavGraph(
                                             appScope = appScope,
                                             noteId = entryNoteId,
                                             forceEdit = key.forceEdit,
+                                            initialSearchQuery = key.searchQuery?.takeIf { it.isNotBlank() },
                                             onConvertedToNote = { convertedId ->
                                                 replaceTopConvertedEditor(convertedId, NoteKind.NOTE)
                                             },
@@ -689,6 +694,7 @@ fun RememberNavGraph(
                                             noteId = entryNoteId,
                                             prefillBody = key.prefill,
                                             forceEdit = key.forceEdit,
+                                            initialSearchQuery = key.searchQuery?.takeIf { it.isNotBlank() },
                                             onConvertedToList = { convertedId ->
                                                 replaceTopConvertedEditor(convertedId, NoteKind.LIST)
                                             },

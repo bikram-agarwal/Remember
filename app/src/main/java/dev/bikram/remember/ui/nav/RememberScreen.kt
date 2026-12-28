@@ -30,6 +30,7 @@ sealed interface RememberScreen : NavKey {
         val type: NoteKind? = null,
         val prefill: String = "",
         val forceEdit: Boolean = false,
+        val searchQuery: String? = null,
     ) : RememberScreen
 
     @Serializable

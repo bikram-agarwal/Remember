@@ -150,7 +150,7 @@ fun NotesTwoPaneRoute(
     closeRevealRequest: Int,
     onOpenIntro: () -> Unit,
     onImportGoogleTasks: () -> Unit,
-    onOpenNoteInSinglePane: (NoteWithItems, Boolean) -> Unit,
+    onOpenNoteInSinglePane: (NoteWithItems, Boolean, String?) -> Unit,
     onCreateNoteInSinglePane: () -> Unit,
     onCreateListInSinglePane: () -> Unit,
     onRegisterCreateNoteInPane: ((() -> Unit)?) -> Unit,
@@ -180,6 +180,7 @@ fun NotesTwoPaneRoute(
     var activeDetailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var activeDetailKind by rememberSaveable { mutableStateOf(NoteKind.NOTE) }
     var activeDetailForceEdit by rememberSaveable { mutableStateOf(false) }
+    var activeDetailSearchQuery by rememberSaveable { mutableStateOf<String?>(null) }
     var previousDetailIdBeforeNew by rememberSaveable { mutableStateOf<Long?>(null) }
     var pendingSavedNoteId by rememberSaveable { mutableStateOf<Long?>(null) }
     var tagSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -204,10 +205,12 @@ fun NotesTwoPaneRoute(
     fun showNoteInDetailPane(
         note: NoteWithItems,
         forceEdit: Boolean = false,
+        searchQuery: String? = null,
     ) {
         activeDetailId = note.note.id
         activeDetailKind = note.note.kind
         activeDetailForceEdit = forceEdit
+        activeDetailSearchQuery = searchQuery?.trim()?.takeIf { it.isNotEmpty() }
         previousDetailIdBeforeNew = null
         pendingSavedNoteId = null
         scope.launch {
@@ -219,6 +222,7 @@ fun NotesTwoPaneRoute(
         previousDetailIdBeforeNew = activeDetailId
         activeDetailKind = kind
         activeDetailForceEdit = false
+        activeDetailSearchQuery = null
         activeDetailId =
             when (kind) {
                 NoteKind.NOTE -> NEW_NOTE_DETAIL_ID
@@ -257,6 +261,14 @@ fun NotesTwoPaneRoute(
                 navigator.navigateTo(ListDetailPaneScaffoldRole.Detail, fallbackId)
             }
         }
+    }
+
+    val liveSearchQuery =
+        state.filter.text
+            .trim()
+            .takeIf { it.isNotEmpty() }
+    LaunchedEffect(liveSearchQuery) {
+        activeDetailSearchQuery = liveSearchQuery
     }
 
     // No event collector here: the HomeRoute hosted in the list pane shares this
@@ -321,7 +333,7 @@ fun NotesTwoPaneRoute(
                         HomeRoute(
                             interactionPrefs = interactionPrefs,
                             closeRevealRequest = closeRevealRequest,
-                            onOpenNote = { note, forceEdit -> showNoteInDetailPane(note, forceEdit) },
+                            onOpenNote = { note, forceEdit, searchQuery -> showNoteInDetailPane(note, forceEdit, searchQuery) },
                             onCreateNote = { showNewDetailPane(NoteKind.NOTE) },
                             onCreateList = { showNewDetailPane(NoteKind.LIST) },
                             activeNoteId = activeDetailId?.takeIf { it > 0L },
@@ -424,6 +436,7 @@ fun NotesTwoPaneRoute(
                             detailId = selectedDetailId,
                             detailKind = activeDetailKind,
                             forceEdit = activeDetailForceEdit,
+                            initialSearchQuery = activeDetailSearchQuery,
                             appScope = appScope,
                             onPersistedNoteId = { noteId, kind ->
                                 if (activeDetailId == NEW_NOTE_DETAIL_ID ||
@@ -961,9 +974,12 @@ private fun NoteDetailPaneHost(
     appScope: CoroutineScope,
     onPersistedNoteId: (Long, NoteKind) -> Unit,
     onBack: () -> Unit,
+    initialSearchQuery: String? = null,
 ) {
     // forceEdit joins the key so a swipe-Edit on the already-selected note reopens its
     // host in edit mode; unsaved edits are flushed by the editors' dispose autosave.
+    // Keep initialSearchQuery out of detailKey so live typing in the list pane's search box
+    // updates the highlight query in place without tearing down the detail editor's ViewModel.
     val detailKey =
         RememberScreen.EditContent(
             id = detailId,
@@ -1006,6 +1022,7 @@ private fun NoteDetailPaneHost(
                                     showNavigateBack = false,
                                     allowInitialTitleFocus = false,
                                     interceptBack = entryNoteId == null,
+                                    initialSearchQuery = initialSearchQuery,
                                     onPersistedNoteIdChanged = { persistedNoteId ->
                                         onPersistedNoteId(persistedNoteId, NoteKind.NOTE)
                                     },
@@ -1023,6 +1040,7 @@ private fun NoteDetailPaneHost(
                                     showNavigateBack = false,
                                     allowInitialTitleFocus = false,
                                     interceptBack = entryNoteId == null,
+                                    initialSearchQuery = initialSearchQuery,
                                     onPersistedNoteIdChanged = { persistedNoteId ->
                                         onPersistedNoteId(persistedNoteId, NoteKind.LIST)
                                     },
