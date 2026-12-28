@@ -19,7 +19,7 @@ import dev.bikram.remember.ui.common.MarkdownBlockKind
 import dev.bikram.remember.ui.common.MarkdownInlineProjection
 import dev.bikram.remember.ui.common.parseMarkdownLines
 
-internal enum class FindBarMode {
+internal enum class SearchBarMode {
     NONE,
     GLOBAL_SEARCH,
     IN_NOTE,
@@ -60,32 +60,32 @@ internal data class TextMatchRange(
 )
 
 @Immutable
-internal sealed interface FindMatchTarget {
-    data object Title : FindMatchTarget
+internal sealed interface SearchMatchTarget {
+    data object Title : SearchMatchTarget
 
     data class NoteBody(
         val segmentOffset: Int = 0,
-    ) : FindMatchTarget
+    ) : SearchMatchTarget
 
     data class ChecklistItemTitle(
         val itemLocalId: Long,
-    ) : FindMatchTarget
+    ) : SearchMatchTarget
 
     data class ChecklistItemDetails(
         val itemLocalId: Long,
-    ) : FindMatchTarget
+    ) : SearchMatchTarget
 }
 
 @Immutable
-internal data class FindMatch(
-    val target: FindMatchTarget,
+internal data class SearchMatch(
+    val target: SearchMatchTarget,
     val range: TextMatchRange,
     val occurrenceInTarget: Int = 0,
 )
 
 @Immutable
-internal data class FindMatchResult(
-    val matches: List<FindMatch>,
+internal data class SearchMatchResult(
+    val matches: List<SearchMatch>,
     val usedWordTokenFallback: Boolean,
 )
 
@@ -99,7 +99,7 @@ internal data class VisibleMarkdownSegment(
 internal data class TextSearchHighlight(
     val query: String,
     val fallbackToWordTokens: Boolean,
-    val activeMatch: FindMatch?,
+    val activeMatch: SearchMatch?,
     val colors: SearchHighlightColors,
 )
 
@@ -123,7 +123,7 @@ internal fun extractSearchTokens(rawQuery: String): List<String> {
  * Search) and the full query has no contiguous substring match, falls back to matching each
  * individual word token so notes matched by non-adjacent terms still highlight cleanly.
  */
-internal fun findMatchRanges(
+internal fun searchMatchRanges(
     text: String,
     query: String,
     fallbackToWordTokens: Boolean = false,
@@ -131,7 +131,7 @@ internal fun findMatchRanges(
     val trimmed = query.trim()
     if (trimmed.isEmpty() || text.isEmpty()) return emptyList()
 
-    val exactMatches = findExactMatches(text, trimmed)
+    val exactMatches = searchExactMatches(text, trimmed)
     if (exactMatches.isNotEmpty() || !fallbackToWordTokens) {
         return exactMatches
     }
@@ -142,13 +142,13 @@ internal fun findMatchRanges(
         return if (singleToken.equals(trimmed, ignoreCase = true)) {
             emptyList()
         } else {
-            findExactMatches(text, singleToken)
+            searchExactMatches(text, singleToken)
         }
     }
 
     val candidates =
         tokens
-            .flatMap { token -> findExactMatches(text, token) }
+            .flatMap { token -> searchExactMatches(text, token) }
             .sortedWith(compareBy<TextMatchRange> { it.start }.thenByDescending { it.end - it.start })
 
     val merged = mutableListOf<TextMatchRange>()
@@ -162,7 +162,7 @@ internal fun findMatchRanges(
     return merged
 }
 
-private fun findExactMatches(
+private fun searchExactMatches(
     text: String,
     needle: String,
 ): List<TextMatchRange> {
@@ -266,21 +266,21 @@ internal fun extractVisibleMarkdownSegments(markdown: String): List<VisibleMarkd
     return segments
 }
 
-internal fun findMatchesInNote(
+internal fun searchMatchesInNote(
     title: String,
     bodySegments: List<VisibleMarkdownSegment>,
     query: String,
     fallbackToWordTokens: Boolean,
-): FindMatchResult {
+): SearchMatchResult {
     val trimmed = query.trim()
-    if (trimmed.isEmpty()) return FindMatchResult(emptyList(), usedWordTokenFallback = false)
+    if (trimmed.isEmpty()) return SearchMatchResult(emptyList(), usedWordTokenFallback = false)
 
     val exactMatches = collectNoteMatches(title, bodySegments, trimmed, fallbackToWordTokens = false)
     if (exactMatches.isNotEmpty() || !fallbackToWordTokens) {
-        return FindMatchResult(exactMatches, usedWordTokenFallback = false)
+        return SearchMatchResult(exactMatches, usedWordTokenFallback = false)
     }
     val tokenMatches = collectNoteMatches(title, bodySegments, trimmed, fallbackToWordTokens = true)
-    return FindMatchResult(tokenMatches, usedWordTokenFallback = tokenMatches.isNotEmpty())
+    return SearchMatchResult(tokenMatches, usedWordTokenFallback = tokenMatches.isNotEmpty())
 }
 
 private fun collectNoteMatches(
@@ -288,16 +288,16 @@ private fun collectNoteMatches(
     bodySegments: List<VisibleMarkdownSegment>,
     query: String,
     fallbackToWordTokens: Boolean,
-): List<FindMatch> {
-    val matches = mutableListOf<FindMatch>()
-    findMatchRanges(title, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
-        matches.add(FindMatch(target = FindMatchTarget.Title, range = range, occurrenceInTarget = occurrence))
+): List<SearchMatch> {
+    val matches = mutableListOf<SearchMatch>()
+    searchMatchRanges(title, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
+        matches.add(SearchMatch(target = SearchMatchTarget.Title, range = range, occurrenceInTarget = occurrence))
     }
     bodySegments.forEach { segment ->
-        findMatchRanges(segment.text, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
+        searchMatchRanges(segment.text, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
             matches.add(
-                FindMatch(
-                    target = FindMatchTarget.NoteBody(segment.sourceOffset),
+                SearchMatch(
+                    target = SearchMatchTarget.NoteBody(segment.sourceOffset),
                     range = range,
                     occurrenceInTarget = occurrence,
                 ),
@@ -307,21 +307,21 @@ private fun collectNoteMatches(
     return matches
 }
 
-internal fun findMatchesInChecklist(
+internal fun searchMatchesInChecklist(
     title: String,
     orderedItems: List<EditableItem>,
     query: String,
     fallbackToWordTokens: Boolean,
-): FindMatchResult {
+): SearchMatchResult {
     val trimmed = query.trim()
-    if (trimmed.isEmpty()) return FindMatchResult(emptyList(), usedWordTokenFallback = false)
+    if (trimmed.isEmpty()) return SearchMatchResult(emptyList(), usedWordTokenFallback = false)
 
     val exactMatches = collectChecklistMatches(title, orderedItems, trimmed, fallbackToWordTokens = false)
     if (exactMatches.isNotEmpty() || !fallbackToWordTokens) {
-        return FindMatchResult(exactMatches, usedWordTokenFallback = false)
+        return SearchMatchResult(exactMatches, usedWordTokenFallback = false)
     }
     val tokenMatches = collectChecklistMatches(title, orderedItems, trimmed, fallbackToWordTokens = true)
-    return FindMatchResult(tokenMatches, usedWordTokenFallback = tokenMatches.isNotEmpty())
+    return SearchMatchResult(tokenMatches, usedWordTokenFallback = tokenMatches.isNotEmpty())
 }
 
 private fun collectChecklistMatches(
@@ -329,26 +329,26 @@ private fun collectChecklistMatches(
     orderedItems: List<EditableItem>,
     query: String,
     fallbackToWordTokens: Boolean,
-): List<FindMatch> {
-    val matches = mutableListOf<FindMatch>()
-    findMatchRanges(title, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
-        matches.add(FindMatch(target = FindMatchTarget.Title, range = range, occurrenceInTarget = occurrence))
+): List<SearchMatch> {
+    val matches = mutableListOf<SearchMatch>()
+    searchMatchRanges(title, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
+        matches.add(SearchMatch(target = SearchMatchTarget.Title, range = range, occurrenceInTarget = occurrence))
     }
     orderedItems.forEach { item ->
-        findMatchRanges(item.text, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
+        searchMatchRanges(item.text, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
             matches.add(
-                FindMatch(
-                    target = FindMatchTarget.ChecklistItemTitle(item.localId),
+                SearchMatch(
+                    target = SearchMatchTarget.ChecklistItemTitle(item.localId),
                     range = range,
                     occurrenceInTarget = occurrence,
                 ),
             )
         }
         if (item.details.isNotBlank()) {
-            findMatchRanges(item.details, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
+            searchMatchRanges(item.details, query, fallbackToWordTokens).forEachIndexed { occurrence, range ->
                 matches.add(
-                    FindMatch(
-                        target = FindMatchTarget.ChecklistItemDetails(item.localId),
+                    SearchMatch(
+                        target = SearchMatchTarget.ChecklistItemDetails(item.localId),
                         range = range,
                         occurrenceInTarget = occurrence,
                     ),
@@ -416,7 +416,7 @@ internal fun String.withSearchHighlights(
     colors: SearchHighlightColors,
     activeOccurrenceIndex: Int = -1,
 ): AnnotatedString {
-    val matches = findMatchRanges(this, query, fallbackToWordTokens)
+    val matches = searchMatchRanges(this, query, fallbackToWordTokens)
     return AnnotatedString(this).withSearchHighlights(matches, activeRange, colors, activeOccurrenceIndex)
 }
 
@@ -429,7 +429,7 @@ internal fun TextFieldBuffer.applySearchHighlights(
 ) {
     if (query.isBlank() || length == 0) return
     val text = toString()
-    val matches = findMatchRanges(text, query, fallbackToWordTokens)
+    val matches = searchMatchRanges(text, query, fallbackToWordTokens)
     if (matches.isEmpty()) return
     matches.forEachIndexed { index, range ->
         val start = range.start.coerceIn(0, length)

@@ -7,6 +7,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.toColorInt
 import com.materialkolor.Contrast
 import com.materialkolor.material3.rememberDynamicColorScheme
@@ -38,6 +39,7 @@ internal fun rememberResolvedColorScheme(
     contrastLevel: Double = Contrast.Default.value,
     wallpaperSeedColors: WallpaperSeedColors? = null,
 ): RememberColorResolution {
+    val configuration = LocalConfiguration.current
     val spec = colorSourceSpecFor(themeState.colorSource)
     val materialYouAvailable = spec.source == ColorSource.MATERIAL_YOU
     val useNativeMaterialYou =
@@ -57,13 +59,14 @@ internal fun rememberResolvedColorScheme(
         }
     val base =
         when {
-            useNativeMaterialYou -> {
-                if (darkTheme) {
-                    dynamicDarkColorScheme(context)
-                } else {
-                    dynamicLightColorScheme(context)
+            useNativeMaterialYou ->
+                remember(context, configuration, darkTheme) {
+                    if (darkTheme) {
+                        dynamicDarkColorScheme(context)
+                    } else {
+                        dynamicLightColorScheme(context)
+                    }
                 }
-            }
             materialYouAvailable && wallpaperSeedColors != null ->
                 rememberDynamicColorScheme(
                     seedColor = wallpaperSeedColors.primary,
@@ -76,44 +79,48 @@ internal fun rememberResolvedColorScheme(
             appliedTriplet != null -> rememberCuratedColorScheme(appliedTriplet, themeState, darkTheme, black, contrastLevel)
             else -> rememberSeededColorScheme(spec, themeState, darkTheme, black, contrastLevel)
         }
-    val oledAdjusted = if (black) base.toOled() else base
     val isCmf = themeState.paletteStyle == PaletteStyleOpt.CMF
     val effectiveShading =
         themeState.effectiveShadingIntensity(black) * if (isCmf) CMF_SHADING_SCALE else 1f
-    val tinted =
-        if (!black) {
-            oledAdjusted.tintSurfacesTowardPrimary(darkTheme, effectiveShading)
-        } else {
-            oledAdjusted
-        }
-    val themed =
-        when {
-            useNativeMaterialYou -> {
-                tinted.separateMaterialYouSecondaryContainerWhenNeeded(dark = darkTheme)
+    // Memoize the derived ColorSchemes so animateColorScheme's updateTransition sees the same
+    // ColorScheme reference across recompositions (ColorScheme uses reference equality).
+    return remember(base, darkTheme, black, effectiveShading, useNativeMaterialYou, isCmf) {
+        val oledAdjusted = if (black) base.toOled() else base
+        val tinted =
+            if (!black) {
+                oledAdjusted.tintSurfacesTowardPrimary(darkTheme, effectiveShading)
+            } else {
+                oledAdjusted
             }
+        val themed =
+            when {
+                useNativeMaterialYou -> {
+                    tinted.separateMaterialYouSecondaryContainerWhenNeeded(dark = darkTheme)
+                }
 
-            isCmf -> {
-                tinted.boostOutlineForVisibility(darkTheme)
-            }
+                isCmf -> {
+                    tinted.boostOutlineForVisibility(darkTheme)
+                }
 
-            else -> {
-                tinted
-                    .boostOutlineForVisibility(darkTheme)
-                    .boostContainersForSeedThemes(darkTheme)
+                else -> {
+                    tinted
+                        .boostOutlineForVisibility(darkTheme)
+                        .boostContainersForSeedThemes(darkTheme)
+                }
             }
-        }
-    // CMF primaryContainer sits at mid-bright tone (~47-64) even in dark mode; use its calmer
-    // secondaryContainer for the full-page gradient wash while keeping UI containers intact.
-    val backgroundScheme =
-        if (isCmf) {
-            oledAdjusted.copy(primaryContainer = oledAdjusted.secondaryContainer)
-        } else {
-            oledAdjusted
-        }
-    return RememberColorResolution(
-        colorScheme = themed,
-        backgroundScheme = backgroundScheme,
-    )
+        // CMF primaryContainer sits at mid-bright tone (~47-64) even in dark mode; use its calmer
+        // secondaryContainer for the full-page gradient wash while keeping UI containers intact.
+        val backgroundScheme =
+            if (isCmf) {
+                oledAdjusted.copy(primaryContainer = oledAdjusted.secondaryContainer)
+            } else {
+                oledAdjusted
+            }
+        RememberColorResolution(
+            colorScheme = themed,
+            backgroundScheme = backgroundScheme,
+        )
+    }
 }
 
 @Composable

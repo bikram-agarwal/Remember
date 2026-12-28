@@ -180,6 +180,7 @@ class WebCompanionService : Service() {
                 viewOptionsProvider = { viewOptionsPrefs.state.first() },
                 accentProvider = { webAccentHex(themePrefs.state.first(), ::wallpaperPrimaryOrNull) },
                 pureBlackProvider = { webPureBlack(themePrefs.state.first()) },
+                liquidGlassProvider = { themePrefs.state.first().liquidGlass },
                 presetsProvider = { nowMillis -> buildWebPresets(this@WebCompanionService, reminderPrefs.state.first().snoozeType, nowMillis) },
                 actionIconProvider = { action -> actionIcons.png(action) },
                 iconListingProvider = { query -> withContext(Dispatchers.Default) { iconSearch.listing(query) } },
@@ -240,7 +241,7 @@ class WebCompanionService : Service() {
                         noteRepository.observeArchived().drop(1),
                         noteRepository.observeTrashed().drop(1),
                         viewOptionsPrefs.state.drop(1),
-                        // A new accent colour (or pure black) on the phone reaches open pages the same way note edits do.
+                        // A new accent colour, pure black, or liquid glass setting on the phone reaches open pages like note edits do.
                         themePrefs.state.drop(1),
                     ).debounce(BROADCAST_DEBOUNCE_MS)
                         .collect {

@@ -61,6 +61,18 @@
     0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
     0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent),
     0 0 3.2rem color-mix(in srgb, var(--primary) 10%, transparent);
+
+  /* Liquid Glass tokens (used when :root[data-glass] is active from the phone's setting). */
+  --glass-tint: color-mix(in srgb, var(--surface) 56%, transparent);
+  --glass-tint-strong: color-mix(in srgb, var(--surface) 74%, transparent);
+  --glass-border: rgb(255 255 255 / 58%);
+  --glass-inner-top: rgb(255 255 255 / 85%);
+  --glass-inner-bottom: rgb(0 0 0 / 7%);
+  --glass-shadow:
+    0 10px 30px -10px rgb(0 0 0 / 16%),
+    0 2px 8px rgb(0 0 0 / 7%),
+    inset 0 1px 0 var(--glass-inner-top),
+    inset 0 -1px 0 var(--glass-inner-bottom);
 }
 
 :root[data-theme="dark"] {
@@ -105,6 +117,17 @@
     0 0 0 1px color-mix(in srgb, var(--primary) 16%, transparent),
     0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent),
     0 0 3.2rem color-mix(in srgb, var(--primary) 10%, transparent);
+
+  --glass-tint: color-mix(in srgb, var(--surface) 44%, transparent);
+  --glass-tint-strong: color-mix(in srgb, var(--surface) 64%, transparent);
+  --glass-border: rgb(255 255 255 / 16%);
+  --glass-inner-top: rgb(255 255 255 / 26%);
+  --glass-inner-bottom: rgb(255 255 255 / 6%);
+  --glass-shadow:
+    0 16px 38px -10px rgb(0 0 0 / 55%),
+    0 2px 10px rgb(0 0 0 / 30%),
+    inset 0 1px 0 var(--glass-inner-top),
+    inset 0 -1px 0 var(--glass-inner-bottom);
 }
 
 @supports (color: oklch(from red l c h)) {
@@ -154,6 +177,11 @@
   --modal-fill: #1a1a1a;
   --card-fill: #111;
   --card-fill-hover: #1a1a1a;
+  --glass-tint: rgb(22 22 22 / 56%);
+  --glass-tint-strong: rgb(24 24 24 / 76%);
+  --glass-border: rgb(255 255 255 / 14%);
+  --glass-inner-top: rgb(255 255 255 / 20%);
+  --glass-inner-bottom: rgb(255 255 255 / 5%);
 }
 
 :root[data-theme="dark"][data-black] body {
@@ -887,15 +915,113 @@ a.btn svg {
   color: var(--text-muted);
 }
 
-.toolbar-select-wrap select {
-  padding: 5px 10px;
+.dropdown-wrap {
+  position: relative;
+}
+
+.dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px 5px 12px;
   border-radius: 999px;
   border: 1px solid var(--outline);
   background: var(--surface);
   color: var(--text);
   font: inherit;
   font-size: 13px;
+  font-weight: 500;
   cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.dropdown-trigger:hover {
+  background: var(--surface-container-high);
+}
+
+.dropdown-trigger:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.dropdown-chevron {
+  width: 17px;
+  height: 17px;
+  fill: currentColor;
+  color: var(--text-muted);
+  transition: transform 0.18s ease;
+}
+
+.dropdown-trigger[aria-expanded="true"] .dropdown-chevron {
+  transform: rotate(180deg);
+}
+
+.dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 30;
+  min-width: 172px;
+  padding: 6px;
+  border-radius: 16px;
+  border: 1px solid color-mix(in srgb, var(--outline) 65%, transparent);
+  background: color-mix(in srgb, var(--primary) 8%, var(--modal-fill));
+  box-shadow:
+    0 12px 32px rgb(0 0 0 / 24%),
+    0 2px 8px rgb(0 0 0 / 12%);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: popover-in 0.14s ease-out;
+}
+
+.dropdown-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.dropdown-option:hover,
+.dropdown-option:focus-visible {
+  outline: none;
+  background: color-mix(in srgb, var(--primary) 14%, transparent);
+}
+
+.dropdown-option[aria-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 18%, transparent);
+  color: var(--tonal-text);
+  font-weight: 600;
+}
+
+.dropdown-check {
+  font-size: 17px;
+  color: var(--primary);
+  opacity: 0;
+}
+
+.dropdown-option[aria-selected="true"] .dropdown-check {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dropdown-menu,
+  .dropdown-chevron {
+    animation: none;
+    transition: none;
+  }
 }
 
 .chip-btn {
@@ -4729,5 +4855,411 @@ option {
   .picker-panel,
   .picker-panel.has-rail {
     width: auto;
+  }
+}
+
+/* ===============================================================================================
+   Liquid Glass (follows the phone's "Liquid glass" setting via :root[data-glass]).
+   Full Refractive Liquid Glass chrome (SDF <feDisplacementMap> on Chromium via [data-glass-refract],
+   specular backdrop-filter fallback elsewhere) + tinted specular glass cards & panels.
+   =============================================================================================== */
+
+:root[data-glass] .topbar {
+  top: 12px;
+  margin: 12px 20px 4px;
+  padding: 10px 16px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 22%) 0%, transparent 42%, rgb(255 255 255 / 9%) 100%),
+    color-mix(in srgb, var(--surface) 34%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.9) contrast(1.04);
+  backdrop-filter: blur(14px) saturate(1.9) contrast(1.04);
+  box-shadow: var(--glass-shadow);
+}
+
+:root[data-glass][data-glass-refract] .topbar {
+  backdrop-filter: url(#lg-topbar) blur(4px) saturate(2.0) brightness(1.05);
+}
+
+:root[data-glass] .topbar .search-wrap input {
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+  border-color: color-mix(in srgb, var(--glass-border) 80%, transparent);
+}
+
+:root[data-glass] .topbar .search-wrap input:focus {
+  background: color-mix(in srgb, var(--surface) 74%, transparent);
+  border-color: var(--primary);
+}
+
+:root[data-glass] .toast {
+  border-radius: 999px;
+  border: 1px solid var(--glass-border);
+  color: var(--text);
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 24%) 0%, transparent 45%, rgb(255 255 255 / 9%) 100%),
+    color-mix(in srgb, var(--surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.9) contrast(1.04);
+  backdrop-filter: blur(14px) saturate(1.9) contrast(1.04);
+  box-shadow: var(--glass-shadow);
+}
+
+:root[data-glass][data-glass-refract] .toast {
+  backdrop-filter: url(#lg-toast) blur(3px) saturate(2.05) brightness(1.06);
+}
+
+:root[data-glass] .toast-undo {
+  color: var(--primary);
+}
+
+:root[data-glass] .toast-undo:hover,
+:root[data-glass] .toast-undo:focus-visible {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+:root[data-glass] .note-card {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 14%) 0%, transparent 44%, color-mix(in srgb, var(--primary) 8%, transparent) 100%),
+    color-mix(in srgb, var(--surface) 44%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.75);
+  backdrop-filter: blur(14px) saturate(1.75);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    inset 0 1px 0 var(--glass-inner-top),
+    0 10px 26px -10px rgb(0 0 0 / 28%);
+}
+
+:root[data-glass] .note-card:hover {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 22%) 0%, transparent 48%, color-mix(in srgb, var(--primary) 12%, transparent) 100%),
+    color-mix(in srgb, var(--surface) 56%, transparent);
+  box-shadow:
+    inset 0 1px 0 var(--glass-inner-top),
+    0 16px 36px -8px rgb(0 0 0 / 34%),
+    0 0 0 1px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+:root[data-glass] .note-card.selected,
+:root[data-glass] .note-card.selected:hover {
+  border-color: var(--primary);
+  box-shadow:
+    inset 0 1px 0 var(--glass-inner-top),
+    0 0 0 2px var(--primary),
+    0 12px 28px -8px rgb(0 0 0 / 32%);
+}
+
+:root[data-glass] .sidebar {
+  background:
+    linear-gradient(175deg, rgb(255 255 255 / 12%) 0%, transparent 36%),
+    color-mix(in srgb, var(--surface) 48%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  backdrop-filter: blur(18px) saturate(1.8);
+  border-right-color: var(--glass-border);
+}
+
+:root[data-glass] .filter-bar {
+  border-bottom-color: color-mix(in srgb, var(--glass-border) 55%, transparent);
+}
+
+:root[data-glass] .segmented-group,
+:root[data-glass] .dropdown-trigger,
+:root[data-glass] .chip-btn,
+:root[data-glass] .byline-pill {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 16%) 0%, transparent 55%),
+    var(--glass-tint);
+  border: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(10px) saturate(1.7);
+  backdrop-filter: blur(10px) saturate(1.7);
+  box-shadow: inset 0 1px 0 var(--glass-inner-top);
+}
+
+:root[data-glass] .dropdown-trigger:hover {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 24%) 0%, transparent 55%),
+    var(--glass-tint-strong);
+}
+
+:root[data-glass] .dropdown-menu,
+:root[data-glass] .editor-menu {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 22%) 0%, transparent 45%, rgb(255 255 255 / 8%) 100%),
+    color-mix(in srgb, var(--surface) 44%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.95) contrast(1.04);
+  backdrop-filter: blur(16px) saturate(1.95) contrast(1.04);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 18px 44px rgb(0 0 0 / 34%);
+}
+
+:root[data-glass][data-glass-refract] .dropdown-menu,
+:root[data-glass][data-glass-refract] .editor-menu {
+  backdrop-filter: url(#lg-menu) blur(6px) saturate(2.0) brightness(1.05);
+}
+
+:root[data-glass] .dropdown-option[aria-selected="true"] {
+  background: color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+:root[data-glass] .section-header-btn {
+  background: color-mix(in srgb, var(--surface) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--glass-border) 60%, transparent);
+  -webkit-backdrop-filter: blur(10px) saturate(1.5);
+  backdrop-filter: blur(10px) saturate(1.5);
+}
+
+:root[data-glass] .section-header-btn:hover {
+  background: color-mix(in srgb, var(--surface) 52%, transparent);
+}
+
+:root[data-glass] .auth-card {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 18%) 0%, transparent 45%),
+    var(--glass-tint-strong);
+  -webkit-backdrop-filter: blur(22px) saturate(1.9);
+  backdrop-filter: blur(22px) saturate(1.9);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 24px 56px rgb(0 0 0 / 28%);
+}
+
+:root[data-glass] .editor-modal:not(.photo-modal) {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 16%) 0%, transparent 42%),
+    color-mix(in srgb, var(--modal-fill) 66%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.95);
+  backdrop-filter: blur(24px) saturate(1.95);
+  border: 1px solid var(--glass-border);
+  box-shadow:
+    var(--glass-shadow),
+    0 28px 70px rgb(0 0 0 / 48%),
+    0 0 1.5rem color-mix(in srgb, var(--primary) 22%, transparent);
+}
+
+:root[data-glass] .sheet,
+:root[data-glass] .popover,
+:root[data-glass] .alert-banner {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 14%) 0%, transparent 45%),
+    color-mix(in srgb, var(--modal-fill) 72%, transparent);
+  -webkit-backdrop-filter: blur(20px) saturate(1.85);
+  backdrop-filter: blur(20px) saturate(1.85);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow), 0 18px 44px rgb(0 0 0 / 34%);
+}
+
+/* Note options panel + tiles + bottom bar: mirrors Android OptionsPanel's corner glint and directional rim. */
+:root[data-glass] .options-card {
+  background:
+    radial-gradient(
+      circle 190px at 4% -10%,
+      rgb(255 255 255 / 55%) 0%,
+      rgb(255 255 255 / 12%) 55%,
+      transparent 100%
+    ),
+    color-mix(in srgb, var(--surface) 58%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.8);
+  backdrop-filter: blur(16px) saturate(1.8);
+  box-shadow:
+    0 10px 28px -10px rgb(0 0 0 / 18%),
+    0 2px 8px rgb(0 0 0 / 7%);
+}
+
+:root[data-theme="dark"][data-glass] .options-card {
+  background:
+    radial-gradient(
+      circle 190px at 4% -10%,
+      rgb(255 255 255 / 16%) 0%,
+      rgb(255 255 255 / 3.5%) 55%,
+      transparent 100%
+    ),
+    color-mix(in srgb, var(--surface) 46%, transparent);
+  box-shadow:
+    0 14px 32px -10px rgb(0 0 0 / 42%),
+    0 2px 10px rgb(0 0 0 / 24%);
+}
+
+:root[data-glass] .options-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  background: radial-gradient(
+    circle 180px at 4% -10%,
+    rgb(255 255 255 / 87%) 0%,
+    color-mix(in srgb, var(--outline) 42%, transparent) 100%
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+:root[data-theme="dark"][data-glass] .options-card::after {
+  background: radial-gradient(
+    circle 180px at 4% -10%,
+    rgb(255 255 255 / 50%) 0%,
+    color-mix(in srgb, var(--outline) 42%, transparent) 100%
+  );
+}
+
+:root[data-glass] .option-cell {
+  border-color: transparent;
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 16%) 0%, transparent 55%),
+    color-mix(in srgb, var(--primary) 13%, var(--glass-tint));
+  box-shadow:
+    inset 0 1px 0 var(--glass-inner-top),
+    0 3px 10px -4px rgb(0 0 0 / 16%);
+}
+
+:root[data-glass] .option-cell:hover {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 24%) 0%, transparent 55%),
+    color-mix(in srgb, var(--primary) 20%, var(--glass-tint-strong));
+}
+
+:root[data-glass] .editor-bottombar {
+  border-top: 1px solid var(--glass-border);
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 10%) 0%, transparent 100%),
+    color-mix(in srgb, var(--surface) 44%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.75);
+  backdrop-filter: blur(14px) saturate(1.75);
+}
+
+/* Pure Black OLED + Liquid Glass: keep deep neutral dark glass over #000 with crisp specular edges. */
+:root[data-theme="dark"][data-black][data-glass] .topbar,
+:root[data-theme="dark"][data-black][data-glass] .toast {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 14%) 0%, transparent 45%, rgb(255 255 255 / 5%) 100%),
+    rgb(18 18 18 / 64%);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .note-card {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 9%) 0%, transparent 46%),
+    var(--glass-tint);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .note-card:hover {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 14%) 0%, transparent 50%),
+    var(--glass-tint-strong);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .sidebar {
+  background:
+    linear-gradient(175deg, rgb(255 255 255 / 8%) 0%, transparent 36%),
+    rgb(12 12 12 / 78%);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .editor-modal:not(.photo-modal),
+:root[data-theme="dark"][data-black][data-glass] .dropdown-menu,
+:root[data-theme="dark"][data-black][data-glass] .sheet,
+:root[data-theme="dark"][data-black][data-glass] .popover,
+:root[data-theme="dark"][data-black][data-glass] .editor-menu,
+:root[data-theme="dark"][data-black][data-glass] .alert-banner {
+  background:
+    linear-gradient(160deg, rgb(255 255 255 / 10%) 0%, transparent 42%),
+    rgb(18 18 18 / 82%);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .options-card {
+  background:
+    radial-gradient(
+      circle 190px at 4% -10%,
+      rgb(255 255 255 / 14%) 0%,
+      rgb(255 255 255 / 3%) 55%,
+      transparent 100%
+    ),
+    rgb(16 16 16 / 74%);
+}
+
+:root[data-theme="dark"][data-black][data-glass] .option-cell {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 10%) 0%, transparent 55%),
+    color-mix(in srgb, var(--primary) 12%, rgb(28 28 28 / 76%));
+}
+
+:root[data-theme="dark"][data-black][data-glass] .option-cell:hover {
+  background:
+    linear-gradient(155deg, rgb(255 255 255 / 16%) 0%, transparent 55%),
+    color-mix(in srgb, var(--primary) 18%, rgb(34 34 34 / 84%));
+}
+
+:root[data-theme="dark"][data-black][data-glass] .editor-bottombar {
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 7%) 0%, transparent 100%),
+    rgb(14 14 14 / 80%);
+}
+
+@media (max-width: 820px) {
+  :root[data-glass] .topbar {
+    margin: 10px 12px 4px;
+    border-radius: 24px;
+    flex-wrap: wrap;
+  }
+
+  :root[data-glass] .sidebar {
+    border-bottom-color: var(--glass-border);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-glass] .topbar,
+  :root[data-glass][data-glass-refract] .topbar,
+  :root[data-glass] .toast,
+  :root[data-glass][data-glass-refract] .toast,
+  :root[data-glass] .note-card,
+  :root[data-glass] .sidebar,
+  :root[data-glass] .auth-card,
+  :root[data-glass] .editor-modal:not(.photo-modal),
+  :root[data-glass] .sheet,
+  :root[data-glass] .popover,
+  :root[data-glass] .dropdown-menu,
+  :root[data-glass][data-glass-refract] .dropdown-menu,
+  :root[data-glass] .editor-menu,
+  :root[data-glass][data-glass-refract] .editor-menu,
+  :root[data-glass] .alert-banner,
+  :root[data-glass] .options-card,
+  :root[data-glass] .editor-bottombar,
+  :root[data-glass] .segmented-group,
+  :root[data-glass] .dropdown-trigger,
+  :root[data-glass] .chip-btn,
+  :root[data-glass] .byline-pill,
+  :root[data-glass] .section-header-btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  :root[data-glass] .topbar,
+  :root[data-glass] .sidebar,
+  :root[data-glass] .auth-card {
+    background: var(--surface);
+  }
+
+  :root[data-glass] .toast {
+    background: var(--toast-bg);
+    color: var(--toast-text);
+  }
+
+  :root[data-glass] .toast-undo {
+    color: var(--toast-action);
+  }
+
+  :root[data-glass] .note-card {
+    background: var(--surface);
+  }
+
+  :root[data-glass] .editor-modal:not(.photo-modal),
+  :root[data-glass] .dropdown-menu,
+  :root[data-glass] .sheet,
+  :root[data-glass] .popover,
+  :root[data-glass] .editor-menu,
+  :root[data-glass] .alert-banner,
+  :root[data-glass] .options-card,
+  :root[data-glass] .editor-bottombar {
+    background: var(--modal-fill);
   }
 }

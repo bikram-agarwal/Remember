@@ -1,56 +1,51 @@
-Remember is built around one simple idea: if you dismiss a reminder without finishing the task, it comes back. No important item disappears just because you accidentally swiped away a notification.
-
-Mark the note done, and the reminder is gone for good.
+Remember is built around one simple idea: if you dismiss a reminder without finishing the task, it comes back. No important item disappears just because you accidentally swiped away a notification. Mark it done, and it's gone for good.
 
 <b>━━ 📌 REMINDERS THAT STICK ━━</b>
-* Automatically restore accidentally dismissed reminder notifications until they are actually done. 
-* Check off checklist items directly from expanded reminder notifications, and read rich multi-line Markdown notes (with cover images) right in your notification shade.
+* Automatically restore accidentally dismissed reminder notifications until marked done.
+* Check off checklist items directly from expanded notifications, and read formatted multi-line Markdown notes (with cover images) right in your notification shade.
 * Add up to three reminders per note.
-* Choose from normal reminders, high-importance reminders with heads-up alerts, critical reminders that ring like an alarm every 15 minutes until done, or a quiet summary notification that keeps overdue and upcoming items pinned in your notification shade.
+* Choose normal reminders, high-importance heads-up alerts, critical reminders that ring like an alarm every 15 minutes until done, or a quiet summary notification pinned in your shade.
 
 <b>━━ 🔔 NOTIFICATION ACTIONS ━━</b>
-Add useful one-tap actions directly to reminder notifications so you can act without opening the app:
+Add one-tap actions directly to reminder notifications so you can act without opening the app:
 * Call, Message, or Email
 * Get Directions
 * Open a link, app, or shortcut
 * Copy text or Share content
 
 <b>━━ 💤 NATURAL REMINDER PRESETS ━━</b>
-Set reminders and snooze with Timing (named times such as soon, later today, this evening etc.) or Duration (lengths of time such as 30 mins, 6 hours etc.). A custom date and time are always available.
+Set reminders and snooze with Timing (soon, later today, this evening) or Duration (30 mins, 6 hours), plus custom dates and times.
 
 <b>━━ 📅 RECURRING SCHEDULES ━━</b>
-* Create hourly, daily, weekly, monthly, or yearly reminders. 
-* Supports calendar-style patterns like "the last Friday of every month", with end dates, repeat counts, and auto-reset checklists.
+* Hourly, daily, weekly, monthly, or yearly reminders.
+* Calendar patterns like "the last Friday of every month", with end dates, repeat counts, and auto-reset checklists.
 
 <b>━━ 📝 MARKDOWN NOTES AND CHECKLISTS ━━</b>
-* Write rich markdown notes with headings, bold, italics, underline, links, and code blocks
-* Text pasted from web pages, emails, or documents keeps its formatting. 
-* Add pictures, attachments, and an icon from hundreds of symbols or the full emoji set. 
-* Build nested checklists for groceries, packing lists, project steps, or anything else that benefits from structure. 
-* Easily convert between notes and interactive checklists, or export notes as .md files (individually or in bulk as a ZIP).
+* Rich Markdown notes with headings, bold, italics, underline, links, and code blocks; pasted web or document text keeps its formatting.
+* Add cover pictures, attachments, and icons from hundreds of symbols or the full emoji set.
+* Nested checklists for groceries, packing lists, or project steps.
+* Convert between notes and checklists, or export as .md files (individually or bulk ZIP).
 
 <b>━━ 🔍 ORGANIZE AND FIND THINGS ━━</b>
-Use tags, stars, archive, trash, full-text search, filters, sorting, and bulk actions to keep your notes manageable.
+Use tags, stars, archive, trash, full-text search (across all notes or inside a single note, with highlighted matches), filters, sorting, and bulk actions.
 
 <b>━━ 💻 OPEN IT ON YOUR COMPUTER ━━</b>
-Pair Remember with any device on your local network — no account or cloud needed. Secure by default. Create/edit notes/lists, add media, set reminders, and get desktop alerts with actions. Changes sync instantly.
+Pair Remember with any device on your local network — no account or cloud needed. Secure by default. Edit notes/lists, add media, set reminders, and get desktop alerts with actions, synced instantly.
 
 <b>━━ 📱 WIDGETS AND QUICK CAPTURE ━━</b>
-* Home screen widgets for upcoming reminders, starred/pinned/tagged notes, live interactive notes/checklists (check off items right on your home screen), and quick capture. 
-* A persistent notification or the quick setting tiles can keep note creation one tap away at all times.
-* Share text, links, images, or files from any app straight into a new note.
+* Home screen widgets for upcoming reminders, starred/pinned/tagged notes, live interactive notes/checklists, and quick capture.
+* Persistent quick-capture notification, Quick Settings tiles, and Share to Remember from any app.
 
 <b>━━ ☁️ IMPORT FROM GOOGLE TASKS, TASKS.ORG & MARKDOWN ━━</b>
-Move into Remember from Google Tasks (connected account or Takeout JSON), Tasks.org backups, or .md, .txt, and .zip files. Drag and drop files onto the Remember window. Task imports are read-only; Remember never modifies or deletes your external data.
+Import from Google Tasks (account or Takeout JSON), Tasks.org backups, or .md, .txt, and .zip files — or drag and drop onto Remember. Task imports are strictly read-only.
 
 <b>━━ 💾 BACKUP AND RESTORE ━━</b>
-Export notes and settings to password protected local or cloud backups, optionally including attached media. Restore on a new device or import to merge into your current collection.
+Export notes and settings to password-protected local or cloud backups, optionally including media. Restore or merge anytime.
 
 <b>━━ 🎨 MAKE IT YOURS ━━</b>
-Choose Material You wallpaper colors, hand-tuned color presets, your own custom colors & fonts, palette styles, gradient backgrounds, black OLED mode, cover images, and more. Theming is deep - the app can look and feel very different from any other notes app on your phone.
+Material You wallpaper colors, hand-tuned presets, custom colors & fonts, palette styles, Liquid Glass, progressive blur, gradients, black OLED mode, cover images, and more.
 
 <b>━━ 🔒 PRIVATE BY DEFAULT ━━</b>
-* Your notes are stored entirely locally. Zero tracking, analytics, or automated background telemetry. 
-* No data leaves your phone without your explicit action (such as optional update checks or manually exporting a backup). 
-* Lock the app with your screen lock or biometrics
-* Mark notes Private (notification text hidden) or Secret (nothing shown in notifications or widgets), or hide note content on home tab.
+* Notes stay local with zero tracking, analytics, or background telemetry.
+* Lock with screen lock or biometrics.
+* Mark notes Private (hides notification text) or Secret (hidden from notifications and widgets), or hide note content on cards.

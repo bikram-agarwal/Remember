@@ -69,9 +69,9 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
-import dev.bikram.remember.ui.edit.FindMatchTarget
+import dev.bikram.remember.ui.edit.SearchMatchTarget
 import dev.bikram.remember.ui.edit.TextSearchHighlight
-import dev.bikram.remember.ui.edit.findMatchRanges
+import dev.bikram.remember.ui.edit.searchMatchRanges
 import dev.bikram.remember.ui.edit.withSearchHighlights
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
@@ -657,11 +657,11 @@ private fun MarkdownInlineText(
     val activeMatchForBlock =
         searchHighlight
             ?.activeMatch
-            ?.takeIf { it.target == FindMatchTarget.NoteBody(sourceOffset) }
+            ?.takeIf { it.target == SearchMatchTarget.NoteBody(sourceOffset) }
     val activeOccurrence = activeMatchForBlock?.occurrenceInTarget ?: -1
     val matchRanges =
         if (searchHighlight != null && searchHighlight.query.isNotBlank()) {
-            findMatchRanges(
+            searchMatchRanges(
                 text = displayContent.text.text,
                 query = searchHighlight.query,
                 fallbackToWordTokens = searchHighlight.fallbackToWordTokens,
@@ -990,7 +990,7 @@ private fun MarkdownCodeBlock(
     val activeMatchForBlock =
         searchHighlight
             ?.activeMatch
-            ?.takeIf { it.target == FindMatchTarget.NoteBody(sourceOffset) }
+            ?.takeIf { it.target == SearchMatchTarget.NoteBody(sourceOffset) }
     val activeOccurrence = activeMatchForBlock?.occurrenceInTarget ?: -1
     val activeRange = activeMatchForBlock?.range
     val displayCode =

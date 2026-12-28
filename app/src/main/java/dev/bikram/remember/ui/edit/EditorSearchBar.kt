@@ -43,17 +43,17 @@ import dev.bikram.remember.ui.components.RememberIconButton
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-private val FIND_BAR_HEIGHT = 64.dp
-private val FIND_BAR_PILL_HEIGHT = 46.dp
-private val FIND_BAR_BUTTON_WIDTH = 44.dp
-private val FIND_BAR_BUTTON_HEIGHT = 48.dp
+private val SEARCH_BAR_HEIGHT = 64.dp
+private val SEARCH_BAR_PILL_HEIGHT = 46.dp
+private val SEARCH_BAR_BUTTON_WIDTH = 44.dp
+private val SEARCH_BAR_BUTTON_HEIGHT = 48.dp
 
 /**
- * Standalone in-note Find bar that replaces the editor's top bar row while open.
- * Auto-focuses the search field and intercepts system Back to dismiss Find first.
+ * Standalone in-note Search bar that replaces the editor's top bar row while open.
+ * Auto-focuses the search field and intercepts system Back to dismiss Search first.
  */
 @Composable
-internal fun EditorFindBar(
+internal fun EditorSearchBar(
     contentKind: NoteKind,
     query: String,
     activeMatchIndex: Int,
@@ -70,9 +70,9 @@ internal fun EditorFindBar(
     val placeholder =
         stringResource(
             if (contentKind == NoteKind.LIST) {
-                R.string.editor_find_list_placeholder
+                R.string.editor_search_list_placeholder
             } else {
-                R.string.editor_find_note_placeholder
+                R.string.editor_search_note_placeholder
             },
         )
 
@@ -106,7 +106,7 @@ internal fun EditorFindBar(
             modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(FIND_BAR_HEIGHT)
+                .height(SEARCH_BAR_HEIGHT)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -121,7 +121,7 @@ internal fun EditorFindBar(
             modifier =
                 Modifier
                     .weight(1f)
-                    .height(FIND_BAR_PILL_HEIGHT),
+                    .height(SEARCH_BAR_PILL_HEIGHT),
         ) {
             Box(
                 contentAlignment = Alignment.CenterStart,
@@ -158,7 +158,7 @@ internal fun EditorFindBar(
                 )
             }
         }
-        FindMatchControls(
+        SearchMatchControls(
             showCount = query.isNotBlank(),
             activeMatchIndex = activeMatchIndex,
             totalMatches = totalMatches,
@@ -182,7 +182,7 @@ internal fun EditorGlobalSearchMatchControls(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FindMatchControls(
+    SearchMatchControls(
         showCount = true,
         activeMatchIndex = activeMatchIndex,
         totalMatches = totalMatches,
@@ -194,7 +194,7 @@ internal fun EditorGlobalSearchMatchControls(
 }
 
 @Composable
-private fun FindMatchControls(
+private fun SearchMatchControls(
     showCount: Boolean,
     activeMatchIndex: Int,
     totalMatches: Int,
@@ -203,9 +203,9 @@ private fun FindMatchControls(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val previousCd = stringResource(R.string.editor_find_previous_cd)
-    val nextCd = stringResource(R.string.editor_find_next_cd)
-    val closeCd = stringResource(R.string.editor_find_close_cd)
+    val previousCd = stringResource(R.string.editor_search_previous_cd)
+    val nextCd = stringResource(R.string.editor_search_next_cd)
+    val closeCd = stringResource(R.string.cd_close_search)
     val hasMatches = totalMatches > 0
     val navTint =
         if (hasMatches) {
@@ -249,7 +249,7 @@ private fun FindMatchControls(
             enabled = hasMatches,
             modifier =
                 Modifier
-                    .size(width = FIND_BAR_BUTTON_WIDTH, height = FIND_BAR_BUTTON_HEIGHT)
+                    .size(width = SEARCH_BAR_BUTTON_WIDTH, height = SEARCH_BAR_BUTTON_HEIGHT)
                     .semantics { contentDescription = previousCd },
         ) {
             RememberMaterialRoundedSymbol(
@@ -264,7 +264,7 @@ private fun FindMatchControls(
             enabled = hasMatches,
             modifier =
                 Modifier
-                    .size(width = FIND_BAR_BUTTON_WIDTH, height = FIND_BAR_BUTTON_HEIGHT)
+                    .size(width = SEARCH_BAR_BUTTON_WIDTH, height = SEARCH_BAR_BUTTON_HEIGHT)
                     .semantics { contentDescription = nextCd },
         ) {
             RememberMaterialRoundedSymbol(
@@ -278,7 +278,7 @@ private fun FindMatchControls(
             onClick = onClose,
             modifier =
                 Modifier
-                    .size(width = FIND_BAR_BUTTON_WIDTH, height = FIND_BAR_BUTTON_HEIGHT)
+                    .size(width = SEARCH_BAR_BUTTON_WIDTH, height = SEARCH_BAR_BUTTON_HEIGHT)
                     .semantics { contentDescription = closeCd },
         ) {
             RememberMaterialRoundedSymbol(

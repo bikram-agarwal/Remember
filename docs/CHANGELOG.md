@@ -1,16 +1,16 @@
-## v1.33.0 - Material 3 Expressive upgrades
+## v1.33.0 — Liquid Glass, Material 3 Upgrades & Search Highlighting
 
 ### ✨ New Features
-- **Resizable split view:** On tablets and unfolded foldables, drag the vertical divider handle between the list and detail/editor panes to resize them freely.
+- **Liquid Glass:** Turn on **Liquid Glass** in Settings → Appearance for refractive glass styling throughout the phone and web apps.
+- **In-note search highlighting:** Open the `⋮` menu inside any note or checklist and choose **Search** to search within it with live match counts and next/previous navigation. Opening a note or checklist from Home or History search also highlights matching terms automatically.
+- **Jump to top & bottom:** Long notes and checklists now display quick **Jump to top** and **Jump to bottom** controls while scrolling so you can reach either end in one tap.
 
-### 🛠 Improved Features
-- **New scroll-wheel time picker:** Alongside the refreshed clock dial and keyboard input, you can now quickly tap and drag a scroll wheel when setting reminder and snooze times. Remember remembers whichever style you used last.
-- **Expandable side menu:** On tablets, foldables, and landscape screens, use the menu button to expand or collapse the side navigation bar so you can see full labels alongside icons.
-- **Cleaner pop-up menus:** Dropdown and pop-up menus now feature rounded, grouped styling that makes the selected option easier to spot.
-- **Frosted glass dialogs:** On Android 12+, confirmation and scheduling pop-ups now softly blur the background when blur effects are turned on.
-- **Smoother scrolling:** Improved the blur effect behind the top and bottom bars so scrolling feels smoother and uses less battery.
+### 🛠 Improvements
+- **Better tablet & large-screen layout:** On tablets, unfolded foldables, and landscape screens, you can now drag the vertical divider to resize split-view panes and use the menu button to expand or collapse the side navigation bar.
+- **New scroll-wheel time picker:** Alongside the refreshed clock dial and keyboard input, you can now tap and drag a scroll wheel when setting reminder and snooze times. Your last-used style is saved automatically.
+- **Material 3 Expressive polish:** Updated fonts, rounded shapes, button animations, and cleaner grouped pop-up menus, plus soft background blur on confirmation and scheduling dialogs.
+- **Smoother scrolling & large-note performance:** Reduced stutter when opening and scrolling long notes (with updated content length limits to keep performance snappy).
 - **Better keyboard & controller navigation:** Using a physical keyboard, Chromebook, DeX, or controller now clearly highlights whichever button or control is selected.
-- **More consistent look & feel:** Updated fonts, rounded shapes, and subtle button animations across the app to match the latest Material 3 design.
 
 ---
 

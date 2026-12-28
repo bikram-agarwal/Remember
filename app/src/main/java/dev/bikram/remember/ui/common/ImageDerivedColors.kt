@@ -154,7 +154,7 @@ fun NoteAdaptiveTheme(
     content: @Composable () -> Unit,
 ) {
     if (resolution != null) {
-        val motionScheme = MotionScheme.expressive()
+        val motionScheme = remember { MotionScheme.expressive() }
         val reducedMotion = LocalReducedMotion.current
         val colorAnimationSpec =
             remember(reducedMotion, motionScheme) {

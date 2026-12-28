@@ -580,8 +580,8 @@ fun EditListScreen(
             },
         )
 
-    val checklistFindController =
-        rememberChecklistFindController(
+    val checklistSearchController =
+        rememberChecklistSearchController(
             editorNoteKey = editorNoteKey,
             initialSearchQuery = initialSearchQuery,
             title = title,
@@ -601,8 +601,8 @@ fun EditListScreen(
             onExpandActiveParent = ::expandActiveParentChildren,
             onExpandCompletedParent = ::expandCompletedParentChildren,
         )
-    val findUiState = checklistFindController.findUiState
-    val activeSearchHighlight = checklistFindController.activeHighlight
+    val searchUiState = checklistSearchController.searchUiState
+    val activeSearchHighlight = checklistSearchController.activeHighlight
     val checklistItemLimitMessage =
         stringResource(R.string.toast_checklist_item_count_limit_reached, ContentLimits.MAX_CHECKLIST_ITEMS)
     val handleAddItemAfter: (EditableItem, (Long) -> Unit) -> Unit = { item, expandParent ->
@@ -663,7 +663,7 @@ fun EditListScreen(
                         titleCollapseProgress = titleCollapseProgress,
                         onSave = saveAndExitEditMode,
                         onOpenIcon = { iconPickerOpen = true },
-                        findUiState = findUiState,
+                        searchUiState = searchUiState,
                         overflowActions = {
                             EditListTopBarOverflowActions(
                                 readOnly = readOnly,
@@ -671,7 +671,7 @@ fun EditListScreen(
                                 canExportMarkdown = canExportMarkdown,
                                 title = title,
                                 untitledName = untitledName,
-                                onFind = checklistFindController.onOpenInNoteFind,
+                                onSearch = checklistSearchController.onOpenInNoteSearch,
                                 onLaunchImportMarkdown = {
                                     importMarkdownLauncher.launch(
                                         arrayOf("text/markdown", "text/x-markdown", "text/plain", "*/*"),
@@ -1186,14 +1186,14 @@ fun EditListScreen(
     }
 }
 
-private data class ChecklistFindController(
-    val findUiState: EditorFindBarUiState?,
+private data class ChecklistSearchController(
+    val searchUiState: EditorSearchBarUiState?,
     val activeHighlight: TextSearchHighlight?,
-    val onOpenInNoteFind: () -> Unit,
+    val onOpenInNoteSearch: () -> Unit,
 )
 
 @Composable
-private fun rememberChecklistFindController(
+private fun rememberChecklistSearchController(
     editorNoteKey: Long,
     initialSearchQuery: String?,
     title: String,
@@ -1212,14 +1212,14 @@ private fun rememberChecklistFindController(
     onExpandCheckedSection: () -> Unit,
     onExpandActiveParent: (Long) -> Unit,
     onExpandCompletedParent: (Long) -> Unit,
-): ChecklistFindController {
+): ChecklistSearchController {
     val highlightColors = rememberSearchHighlightColors()
     val trimmedInitialQuery = remember(initialSearchQuery) { initialSearchQuery?.trim().orEmpty() }
-    var findBarMode by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(FindBarMode.NONE) }
-    var findQuery by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf("") }
-    var findActiveMatchIndex by remember(editorNoteKey, trimmedInitialQuery) { mutableIntStateOf(0) }
+    var searchBarMode by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(SearchBarMode.NONE) }
+    var searchQuery by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf("") }
+    var searchActiveMatchIndex by remember(editorNoteKey, trimmedInitialQuery) { mutableIntStateOf(0) }
     var initialGlobalSearchDismissed by remember(editorNoteKey, trimmedInitialQuery) { mutableStateOf(false) }
-    val findFallbackToWordTokens = findBarMode == FindBarMode.GLOBAL_SEARCH
+    val searchFallbackToWordTokens = searchBarMode == SearchBarMode.GLOBAL_SEARCH
     val orderedSearchItems =
         remember(activeEntries, completedEntries) {
             buildList {
@@ -1232,52 +1232,52 @@ private fun rememberChecklistFindController(
             }
         }
     LaunchedEffect(isEditMode) {
-        if (isEditMode && findBarMode == FindBarMode.GLOBAL_SEARCH) {
+        if (isEditMode && searchBarMode == SearchBarMode.GLOBAL_SEARCH) {
             initialGlobalSearchDismissed = true
-            findBarMode = FindBarMode.NONE
-            findQuery = ""
-            findActiveMatchIndex = 0
+            searchBarMode = SearchBarMode.NONE
+            searchQuery = ""
+            searchActiveMatchIndex = 0
         }
     }
     LaunchedEffect(editorNoteKey, trimmedInitialQuery, title, orderedSearchItems, isEditMode) {
-        if (trimmedInitialQuery.isNotEmpty() && findBarMode == FindBarMode.NONE && !initialGlobalSearchDismissed && !isEditMode) {
+        if (trimmedInitialQuery.isNotEmpty() && searchBarMode == SearchBarMode.NONE && !initialGlobalSearchDismissed && !isEditMode) {
             val initialResult =
-                findMatchesInChecklist(
+                searchMatchesInChecklist(
                     title = title,
                     orderedItems = orderedSearchItems,
                     query = trimmedInitialQuery,
                     fallbackToWordTokens = true,
                 )
             if (initialResult.matches.isNotEmpty()) {
-                findQuery = trimmedInitialQuery
-                findBarMode = FindBarMode.GLOBAL_SEARCH
-                findActiveMatchIndex = 0
+                searchQuery = trimmedInitialQuery
+                searchBarMode = SearchBarMode.GLOBAL_SEARCH
+                searchActiveMatchIndex = 0
             }
         }
     }
-    val findResult =
-        remember(findBarMode, findQuery, findFallbackToWordTokens, title, orderedSearchItems) {
-            if (findBarMode == FindBarMode.NONE || findQuery.isBlank()) {
-                FindMatchResult(emptyList(), usedWordTokenFallback = false)
+    val searchResult =
+        remember(searchBarMode, searchQuery, searchFallbackToWordTokens, title, orderedSearchItems) {
+            if (searchBarMode == SearchBarMode.NONE || searchQuery.isBlank()) {
+                SearchMatchResult(emptyList(), usedWordTokenFallback = false)
             } else {
-                findMatchesInChecklist(
+                searchMatchesInChecklist(
                     title = title,
                     orderedItems = orderedSearchItems,
-                    query = findQuery,
-                    fallbackToWordTokens = findFallbackToWordTokens,
+                    query = searchQuery,
+                    fallbackToWordTokens = searchFallbackToWordTokens,
                 )
             }
         }
-    val findMatches = findResult.matches
-    val clampedFindActiveIndex =
-        if (findMatches.isEmpty()) 0 else findActiveMatchIndex.coerceIn(0, findMatches.lastIndex)
-    val activeFindMatch = findMatches.getOrNull(clampedFindActiveIndex)
+    val searchMatches = searchResult.matches
+    val clampedSearchActiveIndex =
+        if (searchMatches.isEmpty()) 0 else searchActiveMatchIndex.coerceIn(0, searchMatches.lastIndex)
+    val activeSearchMatch = searchMatches.getOrNull(clampedSearchActiveIndex)
     val activeSearchHighlight =
-        if (findBarMode != FindBarMode.NONE && findQuery.isNotBlank()) {
+        if (searchBarMode != SearchBarMode.NONE && searchQuery.isNotBlank()) {
             TextSearchHighlight(
-                query = findQuery,
-                fallbackToWordTokens = findResult.usedWordTokenFallback,
-                activeMatch = activeFindMatch,
+                query = searchQuery,
+                fallbackToWordTokens = searchResult.usedWordTokenFallback,
+                activeMatch = activeSearchMatch,
                 colors = highlightColors,
             )
         } else {
@@ -1285,15 +1285,15 @@ private fun rememberChecklistFindController(
         }
     val density = LocalDensity.current
     val checklistTopClearancePx = with(density) { 132.dp.roundToPx() }
-    val checklistImeBottomPx = if (activeFindMatch != null) WindowInsets.ime.getBottom(density) else 0
+    val checklistImeBottomPx = if (activeSearchMatch != null) WindowInsets.ime.getBottom(density) else 0
     val checklistBottomClearancePx =
         maxOf(
             with(density) { 148.dp.roundToPx() },
             checklistImeBottomPx + with(density) { 48.dp.roundToPx() },
         )
-    LaunchedEffect(activeFindMatch, visibleActiveEntries, visibleCompletedEntries, showChecked) {
-        val match = activeFindMatch ?: return@LaunchedEffect
-        scrollToChecklistFindMatch(
+    LaunchedEffect(activeSearchMatch, visibleActiveEntries, visibleCompletedEntries, showChecked) {
+        val match = activeSearchMatch ?: return@LaunchedEffect
+        scrollToChecklistSearchMatch(
             match = match,
             orderedSearchItems = orderedSearchItems,
             visibleActiveEntries = visibleActiveEntries,
@@ -1312,46 +1312,46 @@ private fun rememberChecklistFindController(
             onExpandCompletedParent = onExpandCompletedParent,
         )
     }
-    val findUiState =
-        if (findBarMode != FindBarMode.NONE) {
-            EditorFindBarUiState(
-                mode = findBarMode,
-                query = findQuery,
-                activeMatchIndex = clampedFindActiveIndex,
-                totalMatches = findMatches.size,
+    val searchUiState =
+        if (searchBarMode != SearchBarMode.NONE) {
+            EditorSearchBarUiState(
+                mode = searchBarMode,
+                query = searchQuery,
+                activeMatchIndex = clampedSearchActiveIndex,
+                totalMatches = searchMatches.size,
                 highlight = activeSearchHighlight,
                 onQueryChange = { updated ->
-                    findQuery = updated
-                    findActiveMatchIndex = 0
+                    searchQuery = updated
+                    searchActiveMatchIndex = 0
                 },
                 onPrevious = {
-                    findActiveMatchIndex = previousMatchIndex(clampedFindActiveIndex, findMatches.size)
+                    searchActiveMatchIndex = previousMatchIndex(clampedSearchActiveIndex, searchMatches.size)
                 },
                 onNext = {
-                    findActiveMatchIndex = nextMatchIndex(clampedFindActiveIndex, findMatches.size)
+                    searchActiveMatchIndex = nextMatchIndex(clampedSearchActiveIndex, searchMatches.size)
                 },
                 onClose = {
                     initialGlobalSearchDismissed = true
-                    findBarMode = FindBarMode.NONE
-                    findQuery = ""
-                    findActiveMatchIndex = 0
+                    searchBarMode = SearchBarMode.NONE
+                    searchQuery = ""
+                    searchActiveMatchIndex = 0
                 },
             )
         } else {
             null
         }
-    return ChecklistFindController(
-        findUiState = findUiState,
+    return ChecklistSearchController(
+        searchUiState = searchUiState,
         activeHighlight = activeSearchHighlight,
-        onOpenInNoteFind = {
-            findBarMode = FindBarMode.IN_NOTE
-            findActiveMatchIndex = 0
+        onOpenInNoteSearch = {
+            searchBarMode = SearchBarMode.IN_NOTE
+            searchActiveMatchIndex = 0
         },
     )
 }
 
-private suspend fun scrollToChecklistFindMatch(
-    match: FindMatch,
+private suspend fun scrollToChecklistSearchMatch(
+    match: SearchMatch,
     orderedSearchItems: List<EditableItem>,
     visibleActiveEntries: List<ActiveEntry>,
     visibleCompletedEntries: List<CompletedEntry>,
@@ -1370,13 +1370,13 @@ private suspend fun scrollToChecklistFindMatch(
 ) {
     val targetItemId =
         when (val target = match.target) {
-            FindMatchTarget.Title -> {
+            SearchMatchTarget.Title -> {
                 lazyListState.animateScrollToItem(0)
                 return
             }
-            is FindMatchTarget.ChecklistItemTitle -> target.itemLocalId
-            is FindMatchTarget.ChecklistItemDetails -> target.itemLocalId
-            is FindMatchTarget.NoteBody -> return
+            is SearchMatchTarget.ChecklistItemTitle -> target.itemLocalId
+            is SearchMatchTarget.ChecklistItemDetails -> target.itemLocalId
+            is SearchMatchTarget.NoteBody -> return
         }
     val matchedItem = orderedSearchItems.firstOrNull { it.localId == targetItemId } ?: return
     if (matchedItem.checked && !showChecked) {
@@ -1459,7 +1459,7 @@ private fun EditListTopBarOverflowActions(
     canExportMarkdown: Boolean,
     title: String,
     untitledName: String,
-    onFind: () -> Unit,
+    onSearch: () -> Unit,
     onLaunchImportMarkdown: () -> Unit,
     onLaunchExportMarkdown: (String) -> Unit,
     onConvertToNote: (String) -> Unit,
@@ -1473,7 +1473,7 @@ private fun EditListTopBarOverflowActions(
         onExportMarkdown = {
             onLaunchExportMarkdown(buildMarkdownExportFileName(title, untitledName))
         },
-        onFind = onFind,
+        onSearch = onSearch,
         convertActionLabel =
             if (canConvertToNote) {
                 stringResource(R.string.note_menu_convert_to_note)

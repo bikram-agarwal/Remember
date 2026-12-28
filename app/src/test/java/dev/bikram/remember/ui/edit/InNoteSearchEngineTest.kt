@@ -8,10 +8,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class InNoteFindEngineTest {
+class InNoteSearchEngineTest {
     @Test
-    fun findMatchRangesFindsCaseInsensitiveNonOverlappingMatches() {
-        val matches = findMatchRanges("Milk, milk, MILK, and oatmilk", "milk")
+    fun searchMatchRangesFindsCaseInsensitiveNonOverlappingMatches() {
+        val matches = searchMatchRanges("Milk, milk, MILK, and oatmilk", "milk")
         assertEquals(
             listOf(
                 TextMatchRange(0, 4),
@@ -24,30 +24,30 @@ class InNoteFindEngineTest {
     }
 
     @Test
-    fun findMatchRangesHandlesBlankQueryAndRepeatedPatterns() {
-        assertTrue(findMatchRanges("hello world", "   ").isEmpty())
+    fun searchMatchRangesHandlesBlankQueryAndRepeatedPatterns() {
+        assertTrue(searchMatchRanges("hello world", "   ").isEmpty())
         assertEquals(
             listOf(TextMatchRange(0, 2), TextMatchRange(2, 4)),
-            findMatchRanges("aaaaa", "aa"),
+            searchMatchRanges("aaaaa", "aa"),
         )
     }
 
     @Test
-    fun findMatchRangesFallsBackToWordTokensOnlyWhenEnabled() {
+    fun searchMatchRangesFallsBackToWordTokensOnlyWhenEnabled() {
         val text = "Buy some oat milk tomorrow"
-        assertTrue(findMatchRanges(text, "buy milk", fallbackToWordTokens = false).isEmpty())
+        assertTrue(searchMatchRanges(text, "buy milk", fallbackToWordTokens = false).isEmpty())
         assertEquals(
             listOf(TextMatchRange(0, 3), TextMatchRange(13, 17)),
-            findMatchRanges(text, "buy milk", fallbackToWordTokens = true),
+            searchMatchRanges(text, "buy milk", fallbackToWordTokens = true),
         )
     }
 
     @Test
-    fun findMatchRangesPrefersExactPhraseOverWordTokens() {
+    fun searchMatchRangesPrefersExactPhraseOverWordTokens() {
         val text = "buy milk before buying more milk"
         assertEquals(
             listOf(TextMatchRange(0, 8)),
-            findMatchRanges(text, "buy milk", fallbackToWordTokens = true),
+            searchMatchRanges(text, "buy milk", fallbackToWordTokens = true),
         )
     }
 
@@ -61,10 +61,10 @@ class InNoteFindEngineTest {
     }
 
     @Test
-    fun findMatchesInNoteOrdersTitleBeforeBodySegments() {
+    fun searchMatchesInNoteOrdersTitleBeforeBodySegments() {
         val segments = extractVisibleMarkdownSegments("First line with milk\nSecond line with MILK")
         val result =
-            findMatchesInNote(
+            searchMatchesInNote(
                 title = "Milk run",
                 bodySegments = segments,
                 query = "milk",
@@ -72,16 +72,16 @@ class InNoteFindEngineTest {
             )
         assertEquals(3, result.matches.size)
         assertEquals(false, result.usedWordTokenFallback)
-        assertEquals(FindMatchTarget.Title, result.matches[0].target)
-        assertEquals(FindMatchTarget.NoteBody(0), result.matches[1].target)
-        assertTrue(result.matches[2].target is FindMatchTarget.NoteBody)
+        assertEquals(SearchMatchTarget.Title, result.matches[0].target)
+        assertEquals(SearchMatchTarget.NoteBody(0), result.matches[1].target)
+        assertTrue(result.matches[2].target is SearchMatchTarget.NoteBody)
     }
 
     @Test
-    fun findMatchesInNoteDisablesTokenFallbackNoteWideWhenExactPhraseExists() {
+    fun searchMatchesInNoteDisablesTokenFallbackNoteWideWhenExactPhraseExists() {
         val segments = extractVisibleMarkdownSegments("Practice essay and precis writing daily")
         val exactInTitle =
-            findMatchesInNote(
+            searchMatchesInNote(
                 title = "rc, precis, essay sci jca",
                 bodySegments = segments,
                 query = "rc, precis, essay sci jca",
@@ -91,7 +91,7 @@ class InNoteFindEngineTest {
         assertEquals(false, exactInTitle.usedWordTokenFallback)
 
         val nonAdjacentOnly =
-            findMatchesInNote(
+            searchMatchesInNote(
                 title = "Writing notes",
                 bodySegments = segments,
                 query = "essay daily",
@@ -102,7 +102,7 @@ class InNoteFindEngineTest {
     }
 
     @Test
-    fun findMatchesInChecklistOrdersTitleThenItemTextThenDetails() {
+    fun searchMatchesInChecklistOrdersTitleThenItemTextThenDetails() {
         val items =
             listOf(
                 EditableItem(localId = 1L, text = "Buy milk", details = "Whole milk only", checked = false, sortOrder = 0.0),
@@ -110,7 +110,7 @@ class InNoteFindEngineTest {
                 EditableItem(localId = 3L, text = "Almond milk", details = "", checked = true, sortOrder = 2.0),
             )
         val result =
-            findMatchesInChecklist(
+            searchMatchesInChecklist(
                 title = "Milk list",
                 orderedItems = items,
                 query = "milk",
@@ -118,10 +118,10 @@ class InNoteFindEngineTest {
             )
         assertEquals(
             listOf(
-                FindMatch(FindMatchTarget.Title, TextMatchRange(0, 4)),
-                FindMatch(FindMatchTarget.ChecklistItemTitle(1L), TextMatchRange(4, 8)),
-                FindMatch(FindMatchTarget.ChecklistItemDetails(1L), TextMatchRange(6, 10)),
-                FindMatch(FindMatchTarget.ChecklistItemTitle(3L), TextMatchRange(7, 11)),
+                SearchMatch(SearchMatchTarget.Title, TextMatchRange(0, 4)),
+                SearchMatch(SearchMatchTarget.ChecklistItemTitle(1L), TextMatchRange(4, 8)),
+                SearchMatch(SearchMatchTarget.ChecklistItemDetails(1L), TextMatchRange(6, 10)),
+                SearchMatch(SearchMatchTarget.ChecklistItemTitle(3L), TextMatchRange(7, 11)),
             ),
             result.matches,
         )
@@ -172,13 +172,13 @@ class InNoteFindEngineTest {
         assertEquals(bufferText.toString(), projectedText)
 
         val noteMatches =
-            findMatchesInNote(
+            searchMatchesInNote(
                 title = "Milk",
                 bodySegments = listOf(VisibleMarkdownSegment(0, projectedText)),
                 query = "milk",
                 fallbackToWordTokens = false,
-            ).matches.filter { match -> match.target is FindMatchTarget.NoteBody }
-        val renderedMatches = findMatchRanges(bufferText.toString(), "milk")
+            ).matches.filter { match -> match.target is SearchMatchTarget.NoteBody }
+        val renderedMatches = searchMatchRanges(bufferText.toString(), "milk")
         assertEquals(renderedMatches.size, noteMatches.size)
         renderedMatches.forEachIndexed { index, expectedRange ->
             assertEquals(expectedRange, noteMatches[index].range)

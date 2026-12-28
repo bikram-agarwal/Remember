@@ -165,7 +165,7 @@ fun RememberTheme(
         }
     }
 
-    val motionScheme = MotionScheme.expressive()
+    val motionScheme = remember { MotionScheme.expressive() }
     val themeColorAnimationSpec =
         remember(reducedMotion, motionScheme) {
             if (reducedMotion) {

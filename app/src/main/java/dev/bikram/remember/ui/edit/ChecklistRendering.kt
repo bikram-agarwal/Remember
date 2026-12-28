@@ -909,12 +909,12 @@ private fun rememberChecklistRowSearchState(
     val activeTitleMatchRange =
         searchHighlight
             ?.activeMatch
-            ?.takeIf { it.target == FindMatchTarget.ChecklistItemTitle(itemLocalId) }
+            ?.takeIf { it.target == SearchMatchTarget.ChecklistItemTitle(itemLocalId) }
             ?.range
     val activeDetailsMatchRange =
         searchHighlight
             ?.activeMatch
-            ?.takeIf { it.target == FindMatchTarget.ChecklistItemDetails(itemLocalId) }
+            ?.takeIf { it.target == SearchMatchTarget.ChecklistItemDetails(itemLocalId) }
             ?.range
     val titleTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }
     val detailsTransformation = remember(itemLocalId) { SearchHighlightOutputTransformation() }

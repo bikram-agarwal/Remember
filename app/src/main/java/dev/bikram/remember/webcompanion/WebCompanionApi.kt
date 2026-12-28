@@ -224,6 +224,8 @@ data class WebNotesResponse(
     val accent: String? = null,
     /** The phone's "Use pure black dark theme" (see [webPureBlack]); the page applies it while it is in dark mode. */
     val pureBlack: Boolean = false,
+    /** The phone's "Liquid glass" setting; the page enables refractive liquid glass chrome and glass cards when on. */
+    val liquidGlass: Boolean = false,
     /** The largest picture or file the browser may upload (bytes); the page checks it before sending anything. */
     val maxUploadBytes: Long = WebCompanionApi.MAX_UPLOAD_BYTES,
     val serverTime: Long,
@@ -317,6 +319,7 @@ class WebCompanionApi(
     private val viewOptionsProvider: suspend () -> ViewOptions = { ViewOptions() },
     private val accentProvider: suspend () -> String? = { null },
     private val pureBlackProvider: suspend () -> Boolean = { false },
+    private val liquidGlassProvider: suspend () -> Boolean = { false },
     private val headerLabelResolver: (HomeListItem.Header) -> String = { header -> header.label.ifBlank { header.stableKey } },
     private val clock: () -> Long = System::currentTimeMillis,
     private val mediaSigner: MediaUrlSigner = MediaUrlSigner(clock = clock),
@@ -712,6 +715,7 @@ class WebCompanionApi(
                 tagColors = resolveTagColors(visibleNotes.flatMap { note -> note.tags } + tags),
                 accent = accentProvider(),
                 pureBlack = pureBlackProvider(),
+                liquidGlass = liquidGlassProvider(),
                 serverTime = clock(),
             )
         return HttpResponse.json(json.encodeToString(payload))

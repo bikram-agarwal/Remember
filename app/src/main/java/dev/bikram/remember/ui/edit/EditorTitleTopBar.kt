@@ -77,8 +77,8 @@ import kotlin.math.roundToInt
 
 private const val EDITOR_TITLE_MAX_LINES = 2
 
-internal data class EditorFindBarUiState(
-    val mode: FindBarMode,
+internal data class EditorSearchBarUiState(
+    val mode: SearchBarMode,
     val query: String,
     val activeMatchIndex: Int,
     val totalMatches: Int,
@@ -115,7 +115,7 @@ internal fun EditorTitleTopBar(
     titleCollapseProgress: Float = 0f,
     markdownDisplayMode: MarkdownEditorDisplayMode? = null,
     onToggleMarkdownDisplayMode: (() -> Unit)? = null,
-    findUiState: EditorFindBarUiState? = null,
+    searchUiState: EditorSearchBarUiState? = null,
     overflowActions: (@Composable () -> Unit)? = null,
 ) {
     val titleFocusRequester = remember { FocusRequester() }
@@ -181,16 +181,16 @@ internal fun EditorTitleTopBar(
                     },
             )
         Column {
-            if (findUiState != null && findUiState.mode == FindBarMode.IN_NOTE) {
-                EditorFindBar(
+            if (searchUiState != null && searchUiState.mode == SearchBarMode.IN_NOTE) {
+                EditorSearchBar(
                     contentKind = contentKind,
-                    query = findUiState.query,
-                    activeMatchIndex = findUiState.activeMatchIndex,
-                    totalMatches = findUiState.totalMatches,
-                    onQueryChange = findUiState.onQueryChange,
-                    onPrevious = findUiState.onPrevious,
-                    onNext = findUiState.onNext,
-                    onClose = findUiState.onClose,
+                    query = searchUiState.query,
+                    activeMatchIndex = searchUiState.activeMatchIndex,
+                    totalMatches = searchUiState.totalMatches,
+                    onQueryChange = searchUiState.onQueryChange,
+                    onPrevious = searchUiState.onPrevious,
+                    onNext = searchUiState.onNext,
+                    onClose = searchUiState.onClose,
                 )
             } else {
                 TopAppBar(
@@ -224,13 +224,13 @@ internal fun EditorTitleTopBar(
                         }
                     },
                     actions = {
-                        if (findUiState != null && findUiState.mode == FindBarMode.GLOBAL_SEARCH) {
+                        if (searchUiState != null && searchUiState.mode == SearchBarMode.GLOBAL_SEARCH) {
                             EditorGlobalSearchMatchControls(
-                                activeMatchIndex = findUiState.activeMatchIndex,
-                                totalMatches = findUiState.totalMatches,
-                                onPrevious = findUiState.onPrevious,
-                                onNext = findUiState.onNext,
-                                onClose = findUiState.onClose,
+                                activeMatchIndex = searchUiState.activeMatchIndex,
+                                totalMatches = searchUiState.totalMatches,
+                                onPrevious = searchUiState.onPrevious,
+                                onNext = searchUiState.onNext,
+                                onClose = searchUiState.onClose,
                             )
                         } else {
                             val mode = markdownDisplayMode
@@ -372,14 +372,14 @@ internal fun EditorTitleTopBar(
                             }
                         }
                     val titleSearchTransformation = remember { SearchHighlightOutputTransformation() }
-                    val titleHighlight = findUiState?.highlight
+                    val titleHighlight = searchUiState?.highlight
                     SideEffect {
                         titleSearchTransformation.query = titleHighlight?.query.orEmpty()
                         titleSearchTransformation.fallbackToWordTokens = titleHighlight?.fallbackToWordTokens == true
                         titleSearchTransformation.activeRange =
                             titleHighlight
                                 ?.activeMatch
-                                ?.takeIf { it.target == FindMatchTarget.Title }
+                                ?.takeIf { it.target == SearchMatchTarget.Title }
                                 ?.range
                         titleSearchTransformation.colors = titleHighlight?.colors
                     }
@@ -440,7 +440,7 @@ internal fun EditorTitleTopBar(
                                     fallbackToWordTokens = titleHighlight.fallbackToWordTokens,
                                     activeRange =
                                         titleHighlight.activeMatch
-                                            ?.takeIf { it.target == FindMatchTarget.Title }
+                                            ?.takeIf { it.target == SearchMatchTarget.Title }
                                             ?.range,
                                     colors = titleHighlight.colors,
                                 )
@@ -621,19 +621,19 @@ internal fun EditorMarkdownOverflowMenu(
     canExportMarkdown: Boolean,
     onImportMarkdown: () -> Unit,
     onExportMarkdown: () -> Unit,
-    onFind: (() -> Unit)? = null,
+    onSearch: (() -> Unit)? = null,
     convertActionLabel: String? = null,
     convertActionIconName: String = "checklist",
     onConvert: (() -> Unit)? = null,
 ) {
     val canConvert = convertActionLabel != null && onConvert != null
-    val hasFindAction = onFind != null
+    val hasSearchAction = onSearch != null
     val hasMarkdownActions = canImportMarkdown || canExportMarkdown
-    if (!hasFindAction && !hasMarkdownActions && !canConvert) return
+    if (!hasSearchAction && !hasMarkdownActions && !canConvert) return
     var expanded by remember { mutableStateOf(false) }
     val moreOptionsCd = stringResource(R.string.cd_note_more_options)
-    val groupCount = (if (hasFindAction) 1 else 0) + (if (hasMarkdownActions) 1 else 0) + (if (canConvert) 1 else 0)
-    val markdownGroupIndex = if (hasFindAction) 1 else 0
+    val groupCount = (if (hasSearchAction) 1 else 0) + (if (hasMarkdownActions) 1 else 0) + (if (canConvert) 1 else 0)
+    val markdownGroupIndex = if (hasSearchAction) 1 else 0
     Box {
         RememberIconButton(
             onClick = { expanded = true },
@@ -654,16 +654,16 @@ internal fun EditorMarkdownOverflowMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            if (onFind != null) {
+            if (onSearch != null) {
                 RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = groupCount)) {
                     DropdownMenuItem(
                         onClick = {
                             expanded = false
-                            onFind()
+                            onSearch()
                         },
                         text = {
                             Text(
-                                text = stringResource(R.string.note_menu_find),
+                                text = stringResource(R.string.note_menu_search),
                                 maxLines = 1,
                                 softWrap = false,
                             )

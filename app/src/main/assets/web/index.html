@@ -6,7 +6,7 @@
   <title>Remember: Notes &amp; Reminders</title>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="icon" href="/icon.png" type="image/png" />
-  <!-- Apply the saved theme and the last-seen phone accent and pure-black setting before first paint (no flash of the wrong colours). -->
+  <!-- Apply the saved theme and the last-seen phone accent, pure-black, and liquid-glass settings before first paint (no flash of the wrong colours). -->
   <script>
     (function () {
       try {
@@ -18,12 +18,31 @@
         var accent = localStorage.getItem("remember_companion_accent");
         if (accent) document.documentElement.style.setProperty("--accent", accent);
         if (localStorage.getItem("remember_companion_black") === "1") document.documentElement.setAttribute("data-black", "");
+        if (localStorage.getItem("remember_companion_glass") === "1") document.documentElement.setAttribute("data-glass", "");
       } catch (e) {}
     })();
   </script>
   <link rel="stylesheet" href="/styles.css" />
 </head>
 <body>
+  <!-- Hidden SVG filters for Liquid Glass optical refraction on Chromium (SDF convex-lens normal maps populated by app.js). -->
+  <svg width="0" height="0" style="position:fixed;pointer-events:none" aria-hidden="true">
+    <defs>
+      <filter id="lg-topbar" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage id="lg-topbar-map" result="dispMap" preserveAspectRatio="none" />
+        <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="22" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="lg-toast" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage id="lg-toast-map" result="dispMap" preserveAspectRatio="none" />
+        <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="26" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="lg-menu" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+        <feImage id="lg-menu-map" result="dispMap" preserveAspectRatio="none" />
+        <feDisplacementMap in="SourceGraphic" in2="dispMap" scale="24" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
   <div id="auth-screen" class="auth-screen hidden">
     <div class="auth-center">
       <div class="auth-card">
@@ -216,29 +235,53 @@
           <button type="button" class="seg-btn" data-type="LIST">Lists</button>
         </div>
 
-        <label class="toolbar-select-wrap">
-          <span>Group</span>
-          <select id="group-by-select" aria-label="Group by">
-            <option value="DATE">Date</option>
-            <option value="NONE">None</option>
-            <option value="TAG">Tag</option>
-            <option value="TYPE">Type</option>
-            <option value="IMPORTANCE">Importance</option>
-          </select>
-        </label>
+        <div class="toolbar-select-wrap dropdown-wrap" id="group-by-dropdown">
+          <span id="group-by-label">Group</span>
+          <button
+            id="group-by-btn"
+            type="button"
+            class="dropdown-trigger"
+            aria-labelledby="group-by-label group-by-value"
+            aria-haspopup="listbox"
+            aria-expanded="false"
+            aria-controls="group-by-menu"
+          >
+            <span id="group-by-value">Date</span>
+            <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" /></svg>
+          </button>
+          <div id="group-by-menu" class="dropdown-menu hidden" role="listbox" aria-labelledby="group-by-label">
+            <button type="button" class="dropdown-option" role="option" data-value="DATE" aria-selected="true"><span class="dropdown-option-label">Date</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+            <button type="button" class="dropdown-option" role="option" data-value="NONE" aria-selected="false"><span class="dropdown-option-label">None</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+            <button type="button" class="dropdown-option" role="option" data-value="TAG" aria-selected="false"><span class="dropdown-option-label">Tag</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+            <button type="button" class="dropdown-option" role="option" data-value="TYPE" aria-selected="false"><span class="dropdown-option-label">Type</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+            <button type="button" class="dropdown-option" role="option" data-value="IMPORTANCE" aria-selected="false"><span class="dropdown-option-label">Importance</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+          </div>
+        </div>
 
         <div class="toolbar-sort-wrap">
-          <label class="toolbar-select-wrap">
-            <span>Sort</span>
-            <select id="sort-by-select" aria-label="Sort by">
-              <option value="REMINDER">Reminder</option>
-              <option value="CREATED">Created</option>
-              <option value="LAST_MODIFIED">Last modified</option>
-              <option value="IMPORTANCE">Importance</option>
-              <option value="TAG">Tags</option>
-              <option value="ALPHABETICAL">Title</option>
-            </select>
-          </label>
+          <div class="toolbar-select-wrap dropdown-wrap" id="sort-by-dropdown">
+            <span id="sort-by-label">Sort</span>
+            <button
+              id="sort-by-btn"
+              type="button"
+              class="dropdown-trigger"
+              aria-labelledby="sort-by-label sort-by-value"
+              aria-haspopup="listbox"
+              aria-expanded="false"
+              aria-controls="sort-by-menu"
+            >
+              <span id="sort-by-value">Reminder</span>
+              <svg class="dropdown-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" /></svg>
+            </button>
+            <div id="sort-by-menu" class="dropdown-menu hidden" role="listbox" aria-labelledby="sort-by-label">
+              <button type="button" class="dropdown-option" role="option" data-value="REMINDER" aria-selected="true"><span class="dropdown-option-label">Reminder</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+              <button type="button" class="dropdown-option" role="option" data-value="CREATED" aria-selected="false"><span class="dropdown-option-label">Created</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+              <button type="button" class="dropdown-option" role="option" data-value="LAST_MODIFIED" aria-selected="false"><span class="dropdown-option-label">Last modified</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+              <button type="button" class="dropdown-option" role="option" data-value="IMPORTANCE" aria-selected="false"><span class="dropdown-option-label">Importance</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+              <button type="button" class="dropdown-option" role="option" data-value="TAG" aria-selected="false"><span class="dropdown-option-label">Tags</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+              <button type="button" class="dropdown-option" role="option" data-value="ALPHABETICAL" aria-selected="false"><span class="dropdown-option-label">Title</span><span class="dropdown-check sym" aria-hidden="true">check</span></button>
+            </div>
+          </div>
           <button id="sort-dir-btn" type="button" class="chip-btn" title="Toggle sort direction" aria-label="Toggle sort direction">&#8593;</button>
         </div>
       </div>

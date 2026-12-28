@@ -141,7 +141,7 @@ internal fun MarkdownTextEditor(
     val activeBodyMatch =
         searchHighlight
             ?.activeMatch
-            ?.takeIf { it.target is FindMatchTarget.NoteBody }
+            ?.takeIf { it.target is SearchMatchTarget.NoteBody }
     val activeBodyMatchRange = activeBodyMatch?.range
     val activeBodyOccurrenceIndex = activeBodyMatch?.occurrenceInTarget ?: -1
     SideEffect {
@@ -311,7 +311,7 @@ internal fun MarkdownTextEditor(
         val layoutText = layout.layoutInput.text.text
         val resolvedRange =
             if (activeBodyOccurrenceIndex >= 0 && searchHighlight != null && searchHighlight.query.isNotBlank()) {
-                findMatchRanges(
+                searchMatchRanges(
                     text = layoutText,
                     query = searchHighlight.query,
                     fallbackToWordTokens = searchHighlight.fallbackToWordTokens,

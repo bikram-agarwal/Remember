@@ -1,7 +1,8 @@
-v1.33.0 - Material 3 Expressive upgrades
+v1.33.0 — Liquid Glass, In-note search & M3E upgrades
 
-- 3-mode time picker (dial, scroll wheel, keyboard) that remembers your last-used mode
-- Draggable divider handle in tablet/foldable two-pane view
-- Expandable side navigation rail on large screens
-- Shape-morphing settings lists, expressive grouped menus, and frosted dialog blur
-- Smoother progressive blur and crisp keyboard/controller focus rings
+- Liquid Glass for floating bars, sheets, menus & dialogs (Android 13+), synced to paired browsers
+- In-note search with match counts, navigation & result highlighting
+- Jump to top/bottom buttons on long notes & checklists
+- 3-mode time picker (dial, scroll wheel, keyboard)
+- Resizable tablet split view & expandable side rail
+- Content length limits, faster large notes & Material 3 Expressive polish

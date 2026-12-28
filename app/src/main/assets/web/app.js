@@ -11,6 +11,9 @@
   const FIRED_ALERTS_KEY = "remember_companion_fired_alerts";
   const ACCENT_KEY = "remember_companion_accent";
   const BLACK_KEY = "remember_companion_black";
+  const GLASS_KEY = "remember_companion_glass";
+  const SUPPORTS_REFRACTIVE_GLASS = Boolean(window.chrome) && Boolean(window.CSS && CSS.supports("backdrop-filter", "blur(1px)"));
+  const liquidGlassMapCache = new Map();
 
   const BASE_TITLE = document.title;
   const MAX_REMINDERS = 3; // same cap as the phone (MAX_REMINDERS_PER_NOTE)
@@ -184,8 +187,14 @@
     bulkSelectAllBtn: $("bulk-select-all-btn"),
     bulkClearBtn: $("bulk-clear-btn"),
     typeFilterBtns: Array.from(document.querySelectorAll(".seg-btn[data-type]")),
-    groupBySelect: $("group-by-select"),
-    sortBySelect: $("sort-by-select"),
+    groupByDropdown: $("group-by-dropdown"),
+    groupByBtn: $("group-by-btn"),
+    groupByValue: $("group-by-value"),
+    groupByMenu: $("group-by-menu"),
+    sortByDropdown: $("sort-by-dropdown"),
+    sortByBtn: $("sort-by-btn"),
+    sortByValue: $("sort-by-value"),
+    sortByMenu: $("sort-by-menu"),
     sortDirBtn: $("sort-dir-btn"),
     filterItems: Array.from(document.querySelectorAll(".filter-item[data-filter]")), // the Tags rows share the class but are built later
     clearFiltersBtn: $("clear-filters-btn"),
@@ -470,6 +479,129 @@
     syncTitleBarColor();
   }
 
+  // Convex-lens SDF normal map PNG (mirrors sdRoundedBox + sdfNormal in Android LiquidGlass.kt) for SVG <feDisplacementMap>.
+  function buildSdfDisplacementDataUrl(width, height, cornerRadius, rimBand) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    const image = context.createImageData(width, height);
+    const pixels = image.data;
+    const halfWidth = width * 0.5;
+    const halfHeight = height * 0.5;
+    const radius = Math.min(cornerRadius, halfWidth, halfHeight);
+
+    function signedBoxDistance(pointX, pointY) {
+      const edgeX = Math.abs(pointX) - halfWidth + radius;
+      const edgeY = Math.abs(pointY) - halfHeight + radius;
+      const outsideLength = Math.hypot(Math.max(edgeX, 0), Math.max(edgeY, 0));
+      return outsideLength + Math.min(Math.max(edgeX, edgeY), 0) - radius;
+    }
+
+    for (let row = 0; row < height; row++) {
+      const pointY = row + 0.5 - halfHeight;
+      for (let col = 0; col < width; col++) {
+        const pointX = col + 0.5 - halfWidth;
+        const signedDist = signedBoxDistance(pointX, pointY);
+        const edgeDepth = Math.max(-signedDist, 0);
+        const rimFactor = 1.0 - Math.min(edgeDepth / rimBand, 1.0);
+        const bend = rimFactor * rimFactor * (3.0 - 2.0 * rimFactor);
+
+        let dispX = 0;
+        let dispY = 0;
+        if (bend > 0.001 && signedDist <= 1) {
+          const gradX = signedBoxDistance(pointX + 1, pointY) - signedBoxDistance(pointX - 1, pointY);
+          const gradY = signedBoxDistance(pointX, pointY + 1) - signedBoxDistance(pointX, pointY - 1);
+          const gradLen = Math.hypot(gradX, gradY) || 1;
+          dispX = -(gradX / gradLen) * bend;
+          dispY = -(gradY / gradLen) * bend;
+        }
+
+        const pixelOffset = (row * width + col) * 4;
+        pixels[pixelOffset] = Math.round(128 + dispX * 127);
+        pixels[pixelOffset + 1] = Math.round(128 + dispY * 127);
+        pixels[pixelOffset + 2] = 128;
+        pixels[pixelOffset + 3] = 255;
+      }
+    }
+    context.putImageData(image, 0, 0);
+    return canvas.toDataURL("image/png");
+  }
+
+  function updateLiquidGlassMap(targetId, rectWidth, rectHeight, cornerRadius, rimBand) {
+    const feImage = document.getElementById(targetId);
+    if (!feImage || rectWidth <= 0 || rectHeight <= 0) return false;
+    const mapWidth = Math.max(48, Math.min(360, Math.round(rectWidth * 0.5)));
+    const mapHeight = Math.max(28, Math.min(120, Math.round(rectHeight * 0.5)));
+    const scaledRadius = Math.round(cornerRadius * 0.5);
+    const scaledRim = Math.max(4, Math.round(rimBand * 0.5));
+    const cacheKey = `${mapWidth}x${mapHeight}x${scaledRadius}x${scaledRim}`;
+    if (liquidGlassMapCache.get(targetId) === cacheKey) return true;
+    feImage.setAttribute("href", buildSdfDisplacementDataUrl(mapWidth, mapHeight, scaledRadius, scaledRim));
+    liquidGlassMapCache.set(targetId, cacheKey);
+    return true;
+  }
+
+  function refreshMenuGlassMap(menuElement) {
+    if (!SUPPORTS_REFRACTIVE_GLASS || !document.documentElement.hasAttribute("data-glass") || !menuElement) return;
+    const menuRect = menuElement.getBoundingClientRect();
+    if (menuRect.width > 0 && menuRect.height > 0) {
+      updateLiquidGlassMap("lg-menu-map", menuRect.width, menuRect.height, 16, 16);
+    }
+  }
+
+  function updateLiquidGlassMaps() {
+    if (!SUPPORTS_REFRACTIVE_GLASS || !document.documentElement.hasAttribute("data-glass")) return;
+    const topbarRect = elements.topbar.getBoundingClientRect();
+    const topbarReady =
+      topbarRect.width > 0 && topbarRect.height > 0
+        ? updateLiquidGlassMap("lg-topbar-map", topbarRect.width, topbarRect.height, Math.min(topbarRect.height * 0.5, 30), 18)
+        : updateLiquidGlassMap("lg-topbar-map", 720, 60, 30, 18);
+    const toastRect = elements.toast.classList.contains("hidden") ? null : elements.toast.getBoundingClientRect();
+    const toastReady =
+      toastRect && toastRect.width > 0 && toastRect.height > 0
+        ? updateLiquidGlassMap("lg-toast-map", toastRect.width, toastRect.height, Math.min(toastRect.height * 0.5, 28), 18)
+        : updateLiquidGlassMap("lg-toast-map", 360, 52, 26, 18);
+    const openMenu = document.querySelector(".dropdown-menu:not(.hidden), .editor-menu:not(.hidden)");
+    const menuRect = openMenu ? openMenu.getBoundingClientRect() : null;
+    const menuReady =
+      menuRect && menuRect.width > 0 && menuRect.height > 0
+        ? updateLiquidGlassMap("lg-menu-map", menuRect.width, menuRect.height, 16, 16)
+        : updateLiquidGlassMap("lg-menu-map", 200, 210, 16, 16);
+    if (topbarReady && toastReady && menuReady) {
+      document.documentElement.setAttribute("data-glass-refract", "");
+    }
+  }
+
+  // The phone's "Liquid glass" setting: enables full refractive liquid glass chrome + tinted glass cards.
+  function applyLiquidGlass(enabled) {
+    const active = Boolean(enabled);
+    document.documentElement.toggleAttribute("data-glass", active);
+    localStorage.setItem(GLASS_KEY, active ? "1" : "0");
+    if (active) {
+      updateLiquidGlassMaps();
+    } else {
+      document.documentElement.removeAttribute("data-glass-refract");
+    }
+  }
+
+  function initLiquidGlass() {
+    if (!SUPPORTS_REFRACTIVE_GLASS) return;
+    let resizeTimer = null;
+    const scheduleRefresh = () => {
+      if (!document.documentElement.hasAttribute("data-glass")) return;
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(updateLiquidGlassMaps, 100);
+    };
+    if (typeof ResizeObserver === "function") {
+      new ResizeObserver(scheduleRefresh).observe(elements.topbar);
+    }
+    window.addEventListener("resize", scheduleRefresh);
+    if (document.documentElement.hasAttribute("data-glass")) {
+      updateLiquidGlassMaps();
+    }
+  }
+
   // The sun | moon switch always shows the theme actually in effect (the OS choice until you pick one).
   function syncThemeSwitch() {
     const current = isDarkMode() ? "dark" : "light";
@@ -543,6 +675,12 @@
       elements.toast.appendChild(undoBtn);
     }
     elements.toast.classList.remove("hidden");
+    if (SUPPORTS_REFRACTIVE_GLASS && document.documentElement.hasAttribute("data-glass")) {
+      const toastRect = elements.toast.getBoundingClientRect();
+      if (toastRect.width > 0 && toastRect.height > 0) {
+        updateLiquidGlassMap("lg-toast-map", toastRect.width, toastRect.height, Math.min(toastRect.height * 0.5, 28), 18);
+      }
+    }
     clearTimeout(appState.toastTimer);
     // A long message (what failed to upload, say) needs time to be read.
     appState.toastTimer = setTimeout(hideToast, onUndo ? 7000 : Math.min(8000, Math.max(2600, message.length * 70)));
@@ -1217,12 +1355,41 @@
     return appState.typeFilter !== "ALL" || appState.selectedTags.length > 0 || Object.values(NOTE_FILTERS).some(([key]) => appState[key]);
   }
 
+  function setDropdownValue(valueElement, menuElement, selectedValue) {
+    let matchedLabel = null;
+    menuElement.querySelectorAll(".dropdown-option").forEach((optionBtn) => {
+      const isMatch = optionBtn.dataset.value === selectedValue;
+      optionBtn.setAttribute("aria-selected", String(isMatch));
+      if (isMatch) {
+        const labelNode = optionBtn.querySelector(".dropdown-option-label");
+        matchedLabel = labelNode ? labelNode.textContent : optionBtn.textContent;
+      }
+    });
+    if (matchedLabel !== null) valueElement.textContent = matchedLabel;
+  }
+
+  function closeToolbarDropdowns(restoreFocus) {
+    let closedAny = false;
+    [
+      [elements.groupByBtn, elements.groupByMenu],
+      [elements.sortByBtn, elements.sortByMenu],
+    ].forEach(([triggerBtn, menuElement]) => {
+      if (!menuElement.classList.contains("hidden")) {
+        menuElement.classList.add("hidden");
+        triggerBtn.setAttribute("aria-expanded", "false");
+        closedAny = true;
+        if (restoreFocus) triggerBtn.focus();
+      }
+    });
+    return closedAny;
+  }
+
   function syncToolbarUi() {
     elements.typeFilterBtns.forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.type === appState.typeFilter);
     });
-    if (appState.groupBy) elements.groupBySelect.value = appState.groupBy;
-    if (appState.sortKey) elements.sortBySelect.value = appState.sortKey;
+    if (appState.groupBy) setDropdownValue(elements.groupByValue, elements.groupByMenu, appState.groupBy);
+    if (appState.sortKey) setDropdownValue(elements.sortByValue, elements.sortByMenu, appState.sortKey);
     const isDesc = appState.sortDir === "DESC";
     elements.sortDirBtn.textContent = isDesc ? "↓" : "↑";
     elements.sortDirBtn.title = isDesc ? "Descending (click for ascending)" : "Ascending (click for descending)";
@@ -1272,6 +1439,7 @@
       }
       applyAccent(data.accent);
       applyPureBlack(data.pureBlack);
+      applyLiquidGlass(data.liquidGlass);
       if (data.maxUploadBytes) appState.maxUploadBytes = data.maxUploadBytes;
       if (data.viewOptions) {
         if (!appState.groupBy) appState.groupBy = data.viewOptions.groupBy;
@@ -1938,6 +2106,7 @@
     elements.viewerMenuBtn.addEventListener("click", () => {
       const open = elements.viewerMenu.classList.toggle("hidden") === false;
       elements.viewerMenuBtn.setAttribute("aria-expanded", String(open));
+      if (open) refreshMenuGlassMap(elements.viewerMenu);
     });
     elements.viewerModal.addEventListener("click", (event) => {
       if (!event.target.closest(".editor-menu-wrap")) closeViewerMenu();
@@ -3282,6 +3451,7 @@
       if (opening) fillEditorMenu();
       elements.editorMenu.classList.toggle("hidden", !opening);
       elements.editorMenuBtn.setAttribute("aria-expanded", String(opening));
+      if (opening) refreshMenuGlassMap(elements.editorMenu);
     });
     elements.editorModal.addEventListener("click", (event) => {
       if (!event.target.closest(".editor-menu-wrap")) closeEditorMenu();
@@ -4900,16 +5070,78 @@
       });
     });
 
-    elements.groupBySelect.addEventListener("change", () => {
-      appState.groupBy = elements.groupBySelect.value;
+    function wireToolbarDropdown(triggerBtn, valueElement, menuElement, onSelect) {
+      const optionButtons = Array.from(menuElement.querySelectorAll(".dropdown-option"));
+      const openMenu = (focusFirstOrSelected) => {
+        closeToolbarDropdowns(false);
+        menuElement.classList.remove("hidden");
+        triggerBtn.setAttribute("aria-expanded", "true");
+        refreshMenuGlassMap(menuElement);
+        if (focusFirstOrSelected) {
+          const selectedOption = optionButtons.find((optionBtn) => optionBtn.getAttribute("aria-selected") === "true") || optionButtons[0];
+          if (selectedOption) selectedOption.focus();
+        }
+      };
+
+      triggerBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        if (menuElement.classList.contains("hidden")) {
+          openMenu(false);
+        } else {
+          closeToolbarDropdowns(false);
+        }
+      });
+
+      triggerBtn.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          openMenu(true);
+        }
+      });
+
+      menuElement.addEventListener("click", (event) => {
+        const optionBtn = event.target.closest(".dropdown-option");
+        if (!optionBtn) return;
+        const chosenValue = optionBtn.dataset.value;
+        setDropdownValue(valueElement, menuElement, chosenValue);
+        closeToolbarDropdowns(true);
+        onSelect(chosenValue);
+      });
+
+      menuElement.addEventListener("keydown", (event) => {
+        const currentIndex = optionButtons.indexOf(document.activeElement);
+        if (event.key === "ArrowDown") {
+          event.preventDefault();
+          optionButtons[(currentIndex + 1 + optionButtons.length) % optionButtons.length].focus();
+        } else if (event.key === "ArrowUp") {
+          event.preventDefault();
+          optionButtons[(currentIndex - 1 + optionButtons.length) % optionButtons.length].focus();
+        } else if (event.key === "Home") {
+          event.preventDefault();
+          optionButtons[0].focus();
+        } else if (event.key === "End") {
+          event.preventDefault();
+          optionButtons[optionButtons.length - 1].focus();
+        } else if (event.key === "Tab") {
+          closeToolbarDropdowns(false);
+        }
+      });
+    }
+
+    wireToolbarDropdown(elements.groupByBtn, elements.groupByValue, elements.groupByMenu, (chosenValue) => {
+      appState.groupBy = chosenValue;
       saveViewPrefs();
       loadNotes();
     });
 
-    elements.sortBySelect.addEventListener("change", () => {
-      appState.sortKey = elements.sortBySelect.value;
+    wireToolbarDropdown(elements.sortByBtn, elements.sortByValue, elements.sortByMenu, (chosenValue) => {
+      appState.sortKey = chosenValue;
       saveViewPrefs();
       loadNotes();
+    });
+
+    document.addEventListener("click", (event) => {
+      if (!event.target.closest(".dropdown-wrap")) closeToolbarDropdowns(false);
     });
 
     elements.sortDirBtn.addEventListener("click", () => {
@@ -5086,8 +5318,9 @@
       if (!appState.token) return;
       const tag = document.activeElement && document.activeElement.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (event.key === "Escape" && appState.selected.size > 0) {
-        clearSelection();
+      if (event.key === "Escape") {
+        if (closeToolbarDropdowns(true)) return;
+        if (appState.selected.size > 0) clearSelection();
       } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "a") {
         event.preventDefault();
         selectAllVisible();
@@ -5183,6 +5416,7 @@
   wireEvents();
   initSlidingSegments();
   initAlertPlacement();
+  initLiquidGlass();
   const pinFromAddress = takePinFromAddress();
   if (appState.token) {
     enterApp();
