@@ -1,8 +1,9 @@
-v1.33.0 — Liquid Glass, In-note search & M3E upgrades
+v1.33.0 — Liquid Glass, Critical Alarms & PDF/Text Exports
 
-- Liquid Glass for floating bars, sheets, menus & dialogs (Android 13+), synced to paired browsers
+- Liquid Glass theme throughout the phone & web app
+- Opt-in full-screen alarms for critical reminders
+- Export notes & checklists as PDF, plain text, or Markdown
 - In-note search with match counts, navigation & result highlighting
 - Jump to top/bottom buttons on long notes & checklists
 - 3-mode time picker (dial, scroll wheel, keyboard)
-- Resizable tablet split view & expandable side rail
-- Content length limits, faster large notes & Material 3 Expressive polish
+- Smoother scrolling & card swipes, resizable tablet split view & M3E polish

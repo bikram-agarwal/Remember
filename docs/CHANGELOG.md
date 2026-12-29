@@ -1,16 +1,18 @@
-## v1.33.0 — Liquid Glass, Material 3 Upgrades & Search Highlighting
+## v1.33.0 — Liquid Glass, Full-Screen Critical Alarms & PDF/Text Exports
 
 ### ✨ New Features
 - **Liquid Glass:** Turn on **Liquid Glass** in Settings → Appearance for refractive glass styling throughout the phone and web apps.
+- **Full-screen critical alarms:** Optional full-screen alert that stays front and center until you snooze, silence, or mark it done — instead of getting buried in your notification shade (Settings → Notifications).
+- **PDF & plain-text export:** now you can export notes and checklists to `.txt`, or `.pdf` too, in addition to `.md`.
 - **In-note search highlighting:** Open the `⋮` menu inside any note or checklist and choose **Search** to search within it with live match counts and next/previous navigation. Opening a note or checklist from Home or History search also highlights matching terms automatically.
 - **Jump to top & bottom:** Long notes and checklists now display quick **Jump to top** and **Jump to bottom** controls while scrolling so you can reach either end in one tap.
 
 ### 🛠 Improvements
-- **Better tablet & large-screen layout:** On tablets, unfolded foldables, and landscape screens, you can now drag the vertical divider to resize split-view panes and use the menu button to expand or collapse the side navigation bar.
+- **Cleaner multi-select actions:** Selecting notes now replaces the bottom nav bar with 4 labeled quick actions (Done, Pin, Archive, Trash), and places Tags, Star, and Export into the FAB menu.
+- **Better tablet & landscape layout:** On tablets, unfolded foldables, and landscape screens, you can drag the vertical divider to resize split-view panes, expand or collapse the side navigation bar, and use an adaptive Liquid Glass navigation pill.
 - **New scroll-wheel time picker:** Alongside the refreshed clock dial and keyboard input, you can now tap and drag a scroll wheel when setting reminder and snooze times. Your last-used style is saved automatically.
-- **Material 3 Expressive polish:** Updated fonts, rounded shapes, button animations, and cleaner grouped pop-up menus, plus soft background blur on confirmation and scheduling dialogs.
-- **Smoother scrolling & large-note performance:** Reduced stutter when opening and scrolling long notes (with updated content length limits to keep performance snappy).
-- **Better keyboard & controller navigation:** Using a physical keyboard, Chromebook, DeX, or controller now clearly highlights whichever button or control is selected.
+- **Smoother scrolling, swipes & large-note performance:** Reduced stutter when scrolling/swiping notes, and opening or editing long notes (with updated content length limits to keep performance snappy).
+- **Material 3 Expressive polish:** Updated fonts, rounded shapes, button animations, cleaner grouped pop-up menus, soft background blur on confirmation and scheduling dialogs, and clearer focus highlights for keyboards and controllers.
 
 ---
 

@@ -52,6 +52,10 @@ alarm tone -> Importance: Low, Normal, High, and Critical
 keeps ringing -> Importance: Low, Normal, High, and Critical
 single chime -> Importance: Low, Normal, High, and Critical
 alert style -> Importance: Low, Normal, High, and Critical
+full screen -> Importance: Low, Normal, High, and Critical
+full-screen -> Importance: Low, Normal, High, and Critical
+lock screen alarm -> Importance: Low, Normal, High, and Critical
+wake screen -> Importance: Low, Normal, High, and Critical
 
 # --- Restore notifications / persistent reminders ---
 keep reminding -> Restore notifications
@@ -136,7 +140,12 @@ google tasks -> Importing from Google Tasks
 takeout -> Importing from Google Tasks
 tasks.json -> Importing from Google Tasks
 tasks.org -> Importing from Tasks.org
-markdown -> Importing and exporting Markdown
+markdown -> Importing and exporting notes
+export pdf -> Importing and exporting notes
+export txt -> Importing and exporting notes
+plain text -> Importing and exporting notes
+export note -> Importing and exporting notes
+print note -> Importing and exporting notes
 drag and drop -> Drag and drop files
 convert to checklist -> Converting between notes and checklists
 convert to note -> Converting between notes and checklists
@@ -158,8 +167,8 @@ share image -> Share or open a file with Remember
 share file -> Share or open a file with Remember | Troubleshooting sharing and file imports
 attach file -> Share or open a file with Remember | Drag and drop files
 attachment -> Share or open a file with Remember
-pdf -> Share or open a file with Remember
-open md -> Share or open a file with Remember | Importing and exporting Markdown
+pdf -> Share or open a file with Remember | Importing and exporting notes
+open md -> Share or open a file with Remember | Importing and exporting notes
 share not working -> Troubleshooting sharing and file imports
 remember not in share -> Troubleshooting sharing and file imports
 
