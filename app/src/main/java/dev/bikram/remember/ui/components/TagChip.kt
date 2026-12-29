@@ -1,5 +1,6 @@
 package dev.bikram.remember.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import dev.bikram.remember.data.TagPalette
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.tags.LocalTagColors
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
 
 /** Parse "#RRGGBB" into a Compose Color. Returns null if invalid. */
 fun parseHexColor(hex: String): Color? =
@@ -136,13 +138,38 @@ fun TagChipFilled(
     onClick: (() -> Unit)? = null,
     onRemove: (() -> Unit)? = null,
     compact: Boolean = false,
+    frostedOverHero: Boolean = false,
+    frostedScrimColor: Color = Color.Black,
+    frostedContentColor: Color = Color.White,
 ) {
     val cdRemoveTag = stringResource(R.string.remove_tag_cd, tag)
-    val contentColor = MaterialTheme.colorScheme.onSurface
-    val containerColor = MaterialTheme.colorScheme.surfaceVariant
+    val useFrostedHeroGlass = frostedOverHero && LocalLiquidGlass.current
+    val contentColor =
+        if (useFrostedHeroGlass) {
+            frostedContentColor
+        } else {
+            MaterialTheme.colorScheme.onSurface
+        }
+    val containerColor =
+        if (useFrostedHeroGlass) {
+            frostedScrimColor.copy(alpha = 0.42f)
+        } else {
+            MaterialTheme.colorScheme.surfaceVariant
+        }
     val horizontal = if (compact) 8.dp else 12.dp
     val vertical = if (compact) 3.dp else 6.dp
-    val shape = if (compact) MaterialTheme.shapes.small else MaterialTheme.shapes.medium
+    val shape =
+        when {
+            useFrostedHeroGlass -> CircleShape
+            compact -> MaterialTheme.shapes.small
+            else -> MaterialTheme.shapes.medium
+        }
+    val borderStroke =
+        if (highlighted) {
+            BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+        } else {
+            null
+        }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -150,10 +177,12 @@ fun TagChipFilled(
             modifier
                 .alpha(if (faded) 0.4f else 1f)
                 .background(containerColor, shape)
-                .border(
-                    width = if (highlighted) 2.dp else 0.dp,
-                    color = if (highlighted) MaterialTheme.colorScheme.primary else Color.Transparent,
-                    shape = shape,
+                .then(
+                    if (borderStroke != null) {
+                        Modifier.border(borderStroke, shape)
+                    } else {
+                        Modifier
+                    },
                 )
                 // .clip(shape) before the clickable bounds the ripple to the chip's pill
                 // outline. Without it the ripple draws as a rectangle that bleeds past

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,7 +34,7 @@ import dev.bikram.remember.data.RecurrenceUnit
 import dev.bikram.remember.data.labelRes
 import dev.bikram.remember.domain.formatTimeOfDay
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
@@ -71,38 +70,18 @@ internal fun DefaultsSection(
             expanded = visibilityExpanded,
             onExpandedChange = { expanded -> visibilityExpanded = expanded },
         ) {
-            val visibilityOptions = NoteVisibility.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            visibilityOptions.forEachIndexed { index, option ->
-                SelectableDropdownMenuItem(
-                    selected = defaultsState.defaultVisibility == option,
-                    onClick = {
-                        scope.launch { defaultNotePrefs.setDefaultVisibility(option) }
-                        visibilityExpanded = false
-                    },
-                    text = {
-                        Text(
-                            text = stringResource(option.labelRes()),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    shapes = rememberDropdownMenuItemShapes(index = index, count = visibilityOptions.size),
-                    colors = itemColors,
-                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                    selectedLeadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = 20.dp,
-                            weight = FontWeight.Medium,
-                        )
-                    },
-                )
-            }
+            val visibilityOptions =
+                NoteVisibility.entries.map { option ->
+                    option to stringResource(option.labelRes())
+                }
+            RememberSlidingSelectableDropdownMenuGroup(
+                options = visibilityOptions,
+                selectedValue = defaultsState.defaultVisibility,
+                onSelect = { option ->
+                    scope.launch { defaultNotePrefs.setDefaultVisibility(option) }
+                    visibilityExpanded = false
+                },
+            )
         }
         DefaultsDropdownRow(
             position = GroupPosition.MIDDLE,
@@ -113,38 +92,18 @@ internal fun DefaultsSection(
             expanded = importanceExpanded,
             onExpandedChange = { expanded -> importanceExpanded = expanded },
         ) {
-            val importanceOptions = Importance.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            importanceOptions.forEachIndexed { index, option ->
-                SelectableDropdownMenuItem(
-                    selected = defaultsState.defaultImportance == option,
-                    onClick = {
-                        scope.launch { defaultNotePrefs.setDefaultImportance(option) }
-                        importanceExpanded = false
-                    },
-                    text = {
-                        Text(
-                            text = stringResource(option.labelRes()),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    shapes = rememberDropdownMenuItemShapes(index = index, count = importanceOptions.size),
-                    colors = itemColors,
-                    leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                    selectedLeadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = "check",
-                            size = 20.dp,
-                            weight = FontWeight.Medium,
-                        )
-                    },
-                )
-            }
+            val importanceOptions =
+                Importance.entries.map { option ->
+                    option to stringResource(option.labelRes())
+                }
+            RememberSlidingSelectableDropdownMenuGroup(
+                options = importanceOptions,
+                selectedValue = defaultsState.defaultImportance,
+                onSelect = { option ->
+                    scope.launch { defaultNotePrefs.setDefaultImportance(option) }
+                    importanceExpanded = false
+                },
+            )
         }
         DefaultsReminderTimeRow(
             position = GroupPosition.MIDDLE,
@@ -226,9 +185,7 @@ private fun DefaultsDropdownRow(
                 expanded = expanded,
                 onExpandedChange = onExpandedChange,
             ) {
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    content()
-                }
+                content()
             }
         }
     }
@@ -336,40 +293,18 @@ private fun DefaultsRecurrenceRow(
                 expanded = expanded,
                 onExpandedChange = { isOpen -> expanded = isOpen },
             ) {
-                val presets = DefaultRecurrencePreset.entries
-                val itemColors =
-                    MenuDefaults.selectableItemColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    )
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    presets.forEachIndexed { index, preset ->
-                        SelectableDropdownMenuItem(
-                            selected = selectedPreset == preset,
-                            onClick = {
-                                onSelect(preset.toRule())
-                                expanded = false
-                            },
-                            text = {
-                                Text(
-                                    text = stringResource(preset.labelRes),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            shapes = rememberDropdownMenuItemShapes(index = index, count = presets.size),
-                            colors = itemColors,
-                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                            selectedLeadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 20.dp,
-                                    weight = FontWeight.Medium,
-                                )
-                            },
-                        )
+                val presets =
+                    DefaultRecurrencePreset.entries.map { preset ->
+                        preset to stringResource(preset.labelRes)
                     }
-                }
+                RememberSlidingSelectableDropdownMenuGroup(
+                    options = presets,
+                    selectedValue = selectedPreset,
+                    onSelect = { preset ->
+                        onSelect(preset.toRule())
+                        expanded = false
+                    },
+                )
             }
         }
     }

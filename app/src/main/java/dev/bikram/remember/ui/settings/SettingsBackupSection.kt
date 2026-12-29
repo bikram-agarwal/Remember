@@ -10,9 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
@@ -31,6 +29,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
+import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 
@@ -137,7 +137,7 @@ internal fun SettingsInfoDropdown(
     // (and the row) beyond a plain one. PARITY: FilePipe's SettingsInfoDropdown does the same.
     val buttonSize = settingsInlineIconButtonSize()
     Box(modifier = modifier) {
-        IconButton(
+        RememberIconButton(
             onClick = {
                 menuExpanded = true
             },
@@ -152,7 +152,7 @@ internal fun SettingsInfoDropdown(
                 modifier = Modifier.semantics { this.contentDescription = contentDescription },
             )
         }
-        DropdownMenuPopup(
+        RememberDropdownMenuPopup(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
             modifier = Modifier.widthIn(max = 260.dp),

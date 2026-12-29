@@ -49,6 +49,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -85,6 +86,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
 import dev.bikram.remember.data.InteractionState
@@ -121,8 +123,11 @@ import dev.bikram.remember.ui.modifiers.rememberContentOverflowScrollEnabled
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalSnackbarHostState
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import kotlinx.collections.immutable.persistentListOf
 import kotlinx.coroutines.launch
 
@@ -858,6 +863,9 @@ fun HomeScreen(
                 placement = itemPlacementSpec,
             )
 
+        val liquidGlass = LocalLiquidGlass.current
+        val homeTopBarBackdrop = rememberScreenLiquidGlassBackdrop()
+
         BoxWithConstraints(
             Modifier.fillMaxSize(),
         ) {
@@ -876,128 +884,139 @@ fun HomeScreen(
                 }
             val useMosaicLayout = effectiveNoteLayoutMode == NoteLayoutMode.MOSAIC
             val layoutToggleEnabled = mosaicColumnCount > 1
-            if (useMosaicLayout) {
-                LazyVerticalStaggeredGrid(
-                    columns = StaggeredGridCells.Fixed(mosaicColumnCount),
-                    state = mosaicGridState,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (showEmptyState) {
-                                    Modifier
-                                } else {
-                                    blurMod
-                                },
-                            ),
-                    contentPadding = listContentPadding,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalItemSpacing = 6.dp,
-                ) {
-                    mosaicListContent(
-                        homeListDisplay,
-                        homeListActions,
-                        homeListSectionState,
-                        homeListReveal,
-                        homeListAnimSpecs,
-                        interaction,
-                        showFilterControls,
-                        showEmptyState,
-                        emptyStateMinHeight,
-                    )
-                }
-            } else {
-                LazyColumn(
-                    state = listState,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(
-                                if (showEmptyState) {
-                                    Modifier
-                                } else {
-                                    blurMod
-                                },
-                            ),
-                    contentPadding = listContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    userScrollEnabled = listScrollEnabled,
-                ) {
-                    linearListContent(
-                        homeListDisplay,
-                        homeListActions,
-                        homeListSectionState,
-                        homeListReveal,
-                        homeListAnimSpecs,
-                        interaction,
-                        showFilterControls,
-                        showEmptyState,
-                        emptyStateMinHeight,
-                    )
-                }
-            }
             Box(
                 modifier =
                     Modifier
-                        .align(Alignment.TopEnd)
-                        .fillMaxWidth()
-                        .statusBarsPadding()
-                        .padding(start = 16.dp, top = 8.dp, end = 16.dp)
-                        .then(topBarOverlayModifier),
-                contentAlignment = Alignment.TopEnd,
+                        .fillMaxSize()
+                        .then(if (liquidGlass) Modifier.layerBackdrop(homeTopBarBackdrop) else Modifier),
             ) {
-                // In pane mode (showSelectionActionBar = false) the detail pane owns
-                // Select all / Cancel selection, so only selection chrome stays out.
-                if (!state.inSelectionMode) {
-                    SearchableTopBarTitle(
-                        searchOpen = searchOpen,
-                        searchFocusRequestKey = searchFocusRequestKey,
-                        query = state.filter.text,
-                        noteLayoutMode = effectiveNoteLayoutMode,
-                        showLayoutToggle = true,
-                        layoutToggleEnabled = layoutToggleEnabled,
-                        showExpandCollapseAllToggle = collapsibleSectionKeys.isNotEmpty(),
-                        allSectionsCollapsed = allSectionsCollapsed,
-                        onQueryChange = onQueryChange,
-                        onToggleLayout = {
-                            onViewOptionsChange(
-                                state.viewOptions.copy(
-                                    noteLayoutMode =
-                                        if (effectiveNoteLayoutMode == NoteLayoutMode.LIST) {
-                                            NoteLayoutMode.MOSAIC
-                                        } else {
-                                            NoteLayoutMode.LIST
-                                        },
+                if (useMosaicLayout) {
+                    LazyVerticalStaggeredGrid(
+                        columns = StaggeredGridCells.Fixed(mosaicColumnCount),
+                        state = mosaicGridState,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (showEmptyState) {
+                                        Modifier
+                                    } else {
+                                        blurMod
+                                    },
                                 ),
-                            )
-                        },
-                        onToggleExpandCollapseAll = {
-                            onCollapsedSectionKeysChange(
-                                if (allSectionsCollapsed) {
-                                    collapsedSectionKeys - collapsibleSectionKeys
-                                } else {
-                                    collapsedSectionKeys + collapsibleSectionKeys
-                                },
-                            )
-                        },
-                        onToggleSearch = {
-                            if (searchOpen && state.filter.text.isNotEmpty()) {
-                                onQueryChange("")
-                            }
-                            val nextSearchOpen = !searchOpen
-                            searchOpen = nextSearchOpen
-                            if (nextSearchOpen) {
-                                searchFocusRequestKey += 1
-                            }
-                        },
-                    )
-                } else if (showSelectionActionBar) {
-                    SelectionTopBarControls(
-                        selectedCount = state.selectedIds.size,
-                        selectAllEnabled = selectableVisibleIds.isNotEmpty(),
-                        onSelectAll = { onSelectAllVisible(selectableVisibleIds) },
-                        onClearSelection = onClearSelection,
-                    )
+                        contentPadding = listContentPadding,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalItemSpacing = 6.dp,
+                    ) {
+                        mosaicListContent(
+                            homeListDisplay,
+                            homeListActions,
+                            homeListSectionState,
+                            homeListReveal,
+                            homeListAnimSpecs,
+                            interaction,
+                            showFilterControls,
+                            showEmptyState,
+                            emptyStateMinHeight,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        modifier =
+                            Modifier
+                                .fillMaxSize()
+                                .then(
+                                    if (showEmptyState) {
+                                        Modifier
+                                    } else {
+                                        blurMod
+                                    },
+                                ),
+                        contentPadding = listContentPadding,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        userScrollEnabled = listScrollEnabled,
+                    ) {
+                        linearListContent(
+                            homeListDisplay,
+                            homeListActions,
+                            homeListSectionState,
+                            homeListReveal,
+                            homeListAnimSpecs,
+                            interaction,
+                            showFilterControls,
+                            showEmptyState,
+                            emptyStateMinHeight,
+                        )
+                    }
+                }
+            }
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides if (liquidGlass) homeTopBarBackdrop else null,
+            ) {
+                Box(
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopEnd)
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                            .padding(start = 16.dp, top = 8.dp, end = 16.dp)
+                            .then(topBarOverlayModifier),
+                    contentAlignment = Alignment.TopEnd,
+                ) {
+                    // In pane mode (showSelectionActionBar = false) the detail pane owns
+                    // Select all / Cancel selection, so only selection chrome stays out.
+                    if (!state.inSelectionMode) {
+                        SearchableTopBarTitle(
+                            searchOpen = searchOpen,
+                            searchFocusRequestKey = searchFocusRequestKey,
+                            query = state.filter.text,
+                            noteLayoutMode = effectiveNoteLayoutMode,
+                            showLayoutToggle = true,
+                            layoutToggleEnabled = layoutToggleEnabled,
+                            showExpandCollapseAllToggle = collapsibleSectionKeys.isNotEmpty(),
+                            allSectionsCollapsed = allSectionsCollapsed,
+                            onQueryChange = onQueryChange,
+                            onToggleLayout = {
+                                onViewOptionsChange(
+                                    state.viewOptions.copy(
+                                        noteLayoutMode =
+                                            if (effectiveNoteLayoutMode == NoteLayoutMode.LIST) {
+                                                NoteLayoutMode.MOSAIC
+                                            } else {
+                                                NoteLayoutMode.LIST
+                                            },
+                                    ),
+                                )
+                            },
+                            onToggleExpandCollapseAll = {
+                                onCollapsedSectionKeysChange(
+                                    if (allSectionsCollapsed) {
+                                        collapsedSectionKeys - collapsibleSectionKeys
+                                    } else {
+                                        collapsedSectionKeys + collapsibleSectionKeys
+                                    },
+                                )
+                            },
+                            onToggleSearch = {
+                                if (searchOpen && state.filter.text.isNotEmpty()) {
+                                    onQueryChange("")
+                                }
+                                val nextSearchOpen = !searchOpen
+                                searchOpen = nextSearchOpen
+                                if (nextSearchOpen) {
+                                    searchFocusRequestKey += 1
+                                }
+                            },
+                        )
+                    } else if (showSelectionActionBar) {
+                        SelectionTopBarControls(
+                            selectedCount = state.selectedIds.size,
+                            selectAllEnabled = selectableVisibleIds.isNotEmpty(),
+                            onSelectAll = { onSelectAllVisible(selectableVisibleIds) },
+                            onClearSelection = onClearSelection,
+                        )
+                    }
                 }
             }
 

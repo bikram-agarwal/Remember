@@ -37,15 +37,14 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -74,6 +73,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
@@ -90,9 +90,11 @@ import dev.bikram.remember.reminders.ReminderReceiver
 import dev.bikram.remember.reminders.ReminderScheduler
 import dev.bikram.remember.trash.RememberTrashSweepWork
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberConfirmDialog
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.RememberSwitch
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -101,6 +103,9 @@ import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.DEV_OPTIONS_SHARED_BOUNDS_KEY
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import dev.bikram.remember.update.UpdateCheckWorkScheduler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -336,6 +341,9 @@ fun DevOptionsRoute(
         )
     }
 
+    val liquidGlass = LocalLiquidGlass.current
+    val devOptionsBackdrop = rememberScreenLiquidGlassBackdrop()
+
     Scaffold(
         modifier =
             sharedModifier
@@ -354,6 +362,7 @@ fun DevOptionsRoute(
                 modifier =
                     Modifier
                         .fillMaxSize()
+                        .then(if (liquidGlass) Modifier.layerBackdrop(devOptionsBackdrop) else Modifier)
                         .then(blurMod),
                 contentPadding =
                     PaddingValues(
@@ -745,7 +754,7 @@ fun DevOptionsRoute(
                             )
                         }
                         Spacer(Modifier.height(8.dp))
-                        Button(
+                        RememberButton(
                             onClick = { showResetPrefsConfirm = true },
                             modifier = Modifier.fillMaxWidth(),
                             colors =
@@ -765,39 +774,43 @@ fun DevOptionsRoute(
                 }
             }
 
-            DevDeveloperModeHeader(
-                developerOptionsEnabled = isEnabled,
-                topPadding = padding.calculateTopPadding(),
-                allSectionsCollapsed = allDevOptionsSectionsCollapsed,
-                showNavigateBack = showNavigateBack,
-                onNavigateBack = onBack,
-                onToggleAllSections = {
-                    val collapsed = !allDevOptionsSectionsCollapsed
-                    infoCollapsed = collapsed
-                    settingsCollapsed = collapsed
-                    mockOperationsCollapsed = collapsed
-                    workersCollapsed = collapsed
-                    diagnosticsCollapsed = collapsed
-                    resetCollapsed = collapsed
-                    DevOptionsScreenSessionState.infoCollapsed = collapsed
-                    DevOptionsScreenSessionState.settingsCollapsed = collapsed
-                    DevOptionsScreenSessionState.mockOperationsCollapsed = collapsed
-                    DevOptionsScreenSessionState.workersCollapsed = collapsed
-                    DevOptionsScreenSessionState.diagnosticsCollapsed = collapsed
-                    DevOptionsScreenSessionState.resetCollapsed = collapsed
-                },
-                onDeveloperOptionsEnabledChange = { enabled ->
-                    scope.launch { devModePrefs.setEnabled(enabled) }
-                    if (!enabled) onBack()
-                },
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .zIndex(1f)
-                        .onSizeChanged { size ->
-                            developerModeHeaderHeightPx = size.height
-                        },
-            )
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides if (liquidGlass) devOptionsBackdrop else null,
+            ) {
+                DevDeveloperModeHeader(
+                    developerOptionsEnabled = isEnabled,
+                    topPadding = padding.calculateTopPadding(),
+                    allSectionsCollapsed = allDevOptionsSectionsCollapsed,
+                    showNavigateBack = showNavigateBack,
+                    onNavigateBack = onBack,
+                    onToggleAllSections = {
+                        val collapsed = !allDevOptionsSectionsCollapsed
+                        infoCollapsed = collapsed
+                        settingsCollapsed = collapsed
+                        mockOperationsCollapsed = collapsed
+                        workersCollapsed = collapsed
+                        diagnosticsCollapsed = collapsed
+                        resetCollapsed = collapsed
+                        DevOptionsScreenSessionState.infoCollapsed = collapsed
+                        DevOptionsScreenSessionState.settingsCollapsed = collapsed
+                        DevOptionsScreenSessionState.mockOperationsCollapsed = collapsed
+                        DevOptionsScreenSessionState.workersCollapsed = collapsed
+                        DevOptionsScreenSessionState.diagnosticsCollapsed = collapsed
+                        DevOptionsScreenSessionState.resetCollapsed = collapsed
+                    },
+                    onDeveloperOptionsEnabledChange = { enabled ->
+                        scope.launch { devModePrefs.setEnabled(enabled) }
+                        if (!enabled) onBack()
+                    },
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(1f)
+                            .onSizeChanged { size ->
+                                developerModeHeaderHeightPx = size.height
+                            },
+                )
+            }
         }
     }
 }
@@ -911,7 +924,7 @@ private fun DevDeveloperModeCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                Switch(
+                RememberSwitch(
                     checked = developerOptionsEnabled,
                     onCheckedChange = onDeveloperOptionsEnabledChange,
                 )

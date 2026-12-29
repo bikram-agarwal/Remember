@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,7 +52,7 @@ import dev.bikram.remember.data.ReminderPrefs
 import dev.bikram.remember.data.SnoozeType
 import dev.bikram.remember.notifications.fullScreenIntentSettingsIntent
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
@@ -433,45 +432,23 @@ private fun SnoozeTypeRow(
                 expanded = expanded,
                 onExpandedChange = { isOpen -> expanded = isOpen },
             ) {
-                val snoozeTypes = SnoozeType.entries
-                val itemColors =
-                    MenuDefaults.selectableItemColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    )
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    snoozeTypes.forEachIndexed { index, option ->
+                val snoozeOptions =
+                    SnoozeType.entries.map { option ->
                         val optionLabelRes =
                             when (option) {
                                 SnoozeType.RELATIVE -> R.string.settings_preset_type_timing
                                 SnoozeType.ABSOLUTE -> R.string.settings_preset_type_duration
                             }
-                        SelectableDropdownMenuItem(
-                            selected = option == snoozeType,
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                            text = {
-                                Text(
-                                    text = stringResource(optionLabelRes),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            shapes = rememberDropdownMenuItemShapes(index = index, count = snoozeTypes.size),
-                            colors = itemColors,
-                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                            selectedLeadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 20.dp,
-                                    weight = FontWeight.Medium,
-                                )
-                            },
-                        )
+                        option to stringResource(optionLabelRes)
                     }
-                }
+                RememberSlidingSelectableDropdownMenuGroup(
+                    options = snoozeOptions,
+                    selectedValue = snoozeType,
+                    onSelect = { option ->
+                        onSelect(option)
+                        expanded = false
+                    },
+                )
             }
         }
     }
@@ -523,40 +500,18 @@ private fun CriticalRingDurationRow(
                 expanded = expanded,
                 onExpandedChange = { isOpen -> expanded = isOpen },
             ) {
-                val durations = CriticalRingDuration.entries
-                val itemColors =
-                    MenuDefaults.selectableItemColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    )
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    durations.forEachIndexed { index, option ->
-                        SelectableDropdownMenuItem(
-                            selected = option == duration,
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                            text = {
-                                Text(
-                                    text = stringResource(option.menuLabelRes()),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            shapes = rememberDropdownMenuItemShapes(index = index, count = durations.size),
-                            colors = itemColors,
-                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                            selectedLeadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 20.dp,
-                                    weight = FontWeight.Medium,
-                                )
-                            },
-                        )
+                val durationOptions =
+                    CriticalRingDuration.entries.map { option ->
+                        option to stringResource(option.menuLabelRes())
                     }
-                }
+                RememberSlidingSelectableDropdownMenuGroup(
+                    options = durationOptions,
+                    selectedValue = duration,
+                    onSelect = { option ->
+                        onSelect(option)
+                        expanded = false
+                    },
+                )
             }
         }
     }

@@ -24,6 +24,49 @@ import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
 import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 
 /**
+ * Resolved Liquid Glass container surface for card-style dialog windows ([RememberAlertDialog],
+ * `CalendarPickerDialog`, `ReminderTimePickerDialog`). Keeps cross-window dialog blur, refraction,
+ * tint, and fallback color in one single source of truth across the app.
+ */
+data class RememberDialogLiquidGlassChrome(
+    val modifier: Modifier,
+    val containerColor: Color,
+)
+
+@Composable
+fun rememberDialogLiquidGlassChrome(
+    shape: Shape,
+    baseContainerColor: Color,
+): RememberDialogLiquidGlassChrome {
+    val liquidGlass = LocalLiquidGlass.current
+    val windowBackdrop = LocalLiquidGlassWindowBackdrop.current
+    val useRealLiquidGlass = liquidGlass && windowBackdrop != null
+    val glassModifier =
+        if (useRealLiquidGlass) {
+            Modifier.rememberCrossWindowLiquidGlass(
+                shape = shape,
+                tintColor = liquidGlassSheetTint(baseContainerColor),
+                blurRadius = 16.dp,
+                refractionHeight = 16.dp,
+                refractionAmount = 26.dp,
+                windowBackdrop = windowBackdrop,
+            )
+        } else {
+            Modifier
+        }
+    val resolvedContainerColor =
+        when {
+            useRealLiquidGlass -> Color.Transparent
+            liquidGlass -> liquidGlassWindowContainerColor(baseContainerColor)
+            else -> baseContainerColor
+        }
+    return RememberDialogLiquidGlassChrome(
+        modifier = glassModifier,
+        containerColor = resolvedContainerColor,
+    )
+}
+
+/**
  * Shared app-wide [AlertDialog] wrapper that applies real cross-window AGSL Liquid Glass
  * refraction when Liquid Glass is enabled, while preserving standard Material 3 Expressive
  * dialog styling when off. Kept in parity with FilePipe's `FilePipeAlertDialog`.
@@ -46,37 +89,21 @@ fun RememberAlertDialog(
     properties: DialogProperties = rememberDialogProperties(),
 ) {
     val liquidGlass = LocalLiquidGlass.current
-    val windowBackdrop = LocalLiquidGlassWindowBackdrop.current
-    val useRealLiquidGlass = liquidGlass && windowBackdrop != null
-    val dialogModifier =
-        if (useRealLiquidGlass) {
-            modifier.rememberCrossWindowLiquidGlass(
-                shape = shape,
-                tintColor = liquidGlassSheetTint(containerColor),
-                blurRadius = 16.dp,
-                refractionHeight = 16.dp,
-                refractionAmount = 26.dp,
-                windowBackdrop = windowBackdrop,
-            )
-        } else {
-            modifier
-        }
-    val resolvedContainerColor =
-        when {
-            useRealLiquidGlass -> Color.Transparent
-            liquidGlass -> liquidGlassWindowContainerColor(containerColor)
-            else -> containerColor
-        }
+    val glassChrome =
+        rememberDialogLiquidGlassChrome(
+            shape = shape,
+            baseContainerColor = containerColor,
+        )
     AlertDialog(
         onDismissRequest = onDismissRequest,
         confirmButton = confirmButton,
-        modifier = dialogModifier,
+        modifier = modifier.then(glassChrome.modifier),
         dismissButton = dismissButton,
         icon = icon,
         title = title,
         text = text,
         shape = shape,
-        containerColor = resolvedContainerColor,
+        containerColor = glassChrome.containerColor,
         iconContentColor = iconContentColor,
         titleContentColor = titleContentColor,
         textContentColor = textContentColor,

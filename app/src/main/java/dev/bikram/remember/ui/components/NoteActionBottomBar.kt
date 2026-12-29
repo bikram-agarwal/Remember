@@ -316,9 +316,9 @@ fun NoteActionBottomBarContent(
             shape = barShape,
             modifier = modifier.fillMaxWidth().then(outerInsets),
             tintColor = defaultLiquidGlassTint(surfaceColor),
-            blurRadius = 10.dp,
-            refractionHeight = 14.dp,
-            refractionAmount = 26.dp,
+            blurRadius = 5.5.dp,
+            refractionHeight = 10.dp,
+            refractionAmount = 10.dp,
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),

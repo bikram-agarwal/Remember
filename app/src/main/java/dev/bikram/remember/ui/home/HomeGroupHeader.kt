@@ -9,12 +9,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberCircleBadge
+import dev.bikram.remember.ui.components.rememberCollapsedSectionContainerColor
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 
 /** Matches the tilt the pin badge has always had. Applies to the pin only. */
@@ -84,9 +84,15 @@ internal fun GroupHeader(
     // the header is the lighter wash and the enclosures the stronger one.
     val overdueHeaderWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
     val overdueEnclosureWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
-    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val collapsedSurfaceContainerHigh = rememberCollapsedSectionContainerColor()
     val primaryContainerWash = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
     val surfaceContainerHighest = MaterialTheme.colorScheme.surfaceContainerHighest
+    val collapsedGlassAlpha by collapseTransition.animateFloat(
+        transitionSpec = { reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec()) },
+        label = "home_group_header_glass_alpha",
+    ) { isCollapsed ->
+        if (isCollapsed) 1f else 0f
+    }
     val headerColor by collapseTransition.animateColor(
         transitionSpec = { colorSpec },
         label = "home_group_header_color",
@@ -94,7 +100,7 @@ internal fun GroupHeader(
         when {
             !isCollapsed -> Color.Transparent
             overdue -> overdueHeaderWash
-            else -> surfaceContainerHigh
+            else -> collapsedSurfaceContainerHigh
         }
     }
     val horizontalPadding by collapseTransition.animateDp(
@@ -197,13 +203,16 @@ internal fun GroupHeader(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         if (badgeSymbolName != null) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(badgeIconContainerSize)
-                        .clip(MaterialTheme.shapes.extraExtraLarge)
-                        .background(badgeIconContainerColor),
-                contentAlignment = Alignment.Center,
+            RememberCircleBadge(
+                size = badgeIconContainerSize,
+                containerColor = badgeIconContainerColor,
+                glassTintBaseColor =
+                    if (overdue) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
+                glassBackgroundAlpha = collapsedGlassAlpha,
             ) {
                 RememberMaterialRoundedSymbol(
                     name = badgeSymbolName,
@@ -247,13 +256,16 @@ internal fun GroupHeader(
             ) { isCollapsed ->
                 if (isCollapsed) 0f else 90f
             }
-            Box(
-                modifier =
-                    Modifier
-                        .size(chevronContainerSize)
-                        .clip(MaterialTheme.shapes.extraExtraLarge)
-                        .background(chevronContainerColor),
-                contentAlignment = Alignment.Center,
+            RememberCircleBadge(
+                size = chevronContainerSize,
+                containerColor = chevronContainerColor,
+                glassTintBaseColor =
+                    if (overdue) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        surfaceContainerHighest
+                    },
+                glassBackgroundAlpha = collapsedGlassAlpha,
             ) {
                 RememberMaterialRoundedSymbol(
                     name = "chevron_right",

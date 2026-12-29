@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -44,6 +43,7 @@ import dev.bikram.remember.data.normalizeCustomSeed
 import dev.bikram.remember.data.normalizeHex
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberFilterChip
+import dev.bikram.remember.ui.components.rememberRememberFilterChipColors
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.theme.ColorSourceSpec
@@ -342,7 +342,7 @@ fun ThemePaletteStyleRow(
                         )
                     },
                     colors =
-                        FilterChipDefaults.filterChipColors(
+                        rememberRememberFilterChipColors(
                             disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
                             disabledLabelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
                         ),

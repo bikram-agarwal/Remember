@@ -97,7 +97,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.graphics.shapes.Morph
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.data.NoteRepository
 import dev.bikram.remember.notifications.appNotificationSettingsIntent
@@ -132,6 +131,7 @@ import dev.bikram.remember.ui.theme.MorphPolygonShape
 import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import dev.bikram.remember.ui.theme.rememberLiquidGlass
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -222,17 +222,7 @@ fun MainTabScaffold(
     }
     val useAdaptiveNavigationRail = useDualPaneMode
     val liquidGlass = LocalLiquidGlass.current
-    val backdropSurfaceColor =
-        if (LocalUseGradient.current) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.background
-        }
-    val tabBackdrop =
-        rememberLayerBackdrop {
-            drawRect(backdropSurfaceColor)
-            drawContent()
-        }
+    val tabBackdrop = rememberScreenLiquidGlassBackdrop()
     val mainContent: @Composable () -> Unit = {
         Box(modifier = Modifier.fillMaxSize()) {
             Box(
@@ -612,17 +602,7 @@ private fun RememberLiquidGlassNavRail(
 ) {
     val useGradient = LocalUseGradient.current
     val gradientColors = LocalGradientBackgroundColors.current
-    val backdropBaseColor =
-        if (useGradient) {
-            gradientColors.gradientBase
-        } else {
-            gradientColors.pageBackground
-        }
-    val railBackdrop =
-        rememberLayerBackdrop {
-            drawRect(backdropBaseColor)
-            drawContent()
-        }
+    val railBackdrop = rememberScreenLiquidGlassBackdrop()
     Box(modifier = modifier.fillMaxHeight()) {
         Box(
             modifier =
@@ -780,9 +760,9 @@ private fun RememberBulkActionBar(
             shape = barShape,
             modifier = barModifier,
             tintColor = defaultLiquidGlassTint(surfaceColor),
-            blurRadius = 6.dp,
-            refractionHeight = 14.dp,
-            refractionAmount = 28.dp,
+            blurRadius = 4.5.dp,
+            refractionHeight = 10.dp,
+            refractionAmount = 10.dp,
         ) {
             rowContent()
         }
@@ -1295,16 +1275,23 @@ private fun SpeedDialFabMenu(
                                 clip = false,
                             ).clip(fabShape)
                     }
+                val fabGlassAlpha =
+                    if (expanded) {
+                        if (isDark) 0.46f else 0.50f
+                    } else {
+                        if (isDark) 0.22f else 0.24f
+                    }
                 LiquidGlassBackdropHost(
                     shape = fabShape,
                     modifier = Modifier.padding(end = shadowHorizontalMargin),
-                    tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
-                    blurRadius = 6.dp,
-                    refractionHeight = 12.dp,
-                    refractionAmount = 24.dp,
+                    tintColor = containerColor.copy(alpha = fabGlassAlpha),
+                    blurRadius = 4.5.dp,
+                    refractionHeight = 9.dp,
+                    refractionAmount = 8.dp,
                 ) {
                     RememberFloatingActionButton(
                         onClick = onToggle,
+                        shape = fabShape,
                         containerColor = if (liquidGlass) Color.Transparent else containerColor,
                         elevation =
                             if (liquidGlass) {
@@ -1447,9 +1434,9 @@ private fun SpeedDialFabMenu(
                                         Modifier.rememberLiquidGlass(
                                             shape = itemShadowShape,
                                             tintColor = itemGlassTint,
-                                            blurRadius = 8.dp,
-                                            refractionHeight = 10.dp,
-                                            refractionAmount = 22.dp,
+                                            blurRadius = 4.5.dp,
+                                            refractionHeight = 9.dp,
+                                            refractionAmount = 10.dp,
                                             enabled = !itemCollapsed,
                                         )
                                     } else {
@@ -1508,10 +1495,10 @@ private fun SimpleHistoryOrSettingsFab(
     val isDark = LocalIsDark.current
     LiquidGlassBackdropHost(
         shape = fabShape,
-        tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
-        blurRadius = 6.dp,
-        refractionHeight = 12.dp,
-        refractionAmount = 24.dp,
+        tintColor = containerColor.copy(alpha = if (isDark) 0.22f else 0.24f),
+        blurRadius = 4.5.dp,
+        refractionHeight = 9.dp,
+        refractionAmount = 8.dp,
     ) {
         RememberFloatingActionButton(
             onClick = onClick,

@@ -16,10 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,6 +39,8 @@ import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
+import dev.bikram.remember.ui.components.RememberButton
+import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.webcompanion.PairingPrompt
 import dev.bikram.remember.webcompanion.PairingRequests
 
@@ -265,8 +265,8 @@ private fun PairingActionButton(
         Text(text = text, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
     if (primary) {
-        Button(onClick = onClick, modifier = buttonModifier, shapes = ButtonDefaults.shapes(), contentPadding = padding, content = label)
+        RememberButton(onClick = onClick, modifier = buttonModifier, contentPadding = padding, content = label)
     } else {
-        FilledTonalButton(onClick = onClick, modifier = buttonModifier, shapes = ButtonDefaults.shapes(), contentPadding = padding, content = label)
+        RememberFilledTonalButton(onClick = onClick, modifier = buttonModifier, contentPadding = padding, content = label)
     }
 }

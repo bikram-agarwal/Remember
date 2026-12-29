@@ -25,8 +25,6 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +68,8 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
 import dev.bikram.remember.ui.edit.SearchMatchTarget
 import dev.bikram.remember.ui.edit.TextSearchHighlight
 import dev.bikram.remember.ui.edit.searchMatchRanges
@@ -372,12 +372,12 @@ private fun MarkdownLine(
                         },
                 )
                 if (hasLongPressAction) {
-                    DropdownMenuPopup(
+                    RememberDropdownMenuPopup(
                         expanded = showMenu,
                         onDismissRequest = { showMenu = false },
                     ) {
                         RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                            DropdownMenuItem(
+                            RememberDropdownMenuItem(
                                 onClick = {
                                     showMenu = false
                                     onChecklistCheckAll?.invoke()
@@ -398,7 +398,7 @@ private fun MarkdownLine(
                                     )
                                 },
                             )
-                            DropdownMenuItem(
+                            RememberDropdownMenuItem(
                                 onClick = {
                                     showMenu = false
                                     onChecklistUncheckAll?.invoke()

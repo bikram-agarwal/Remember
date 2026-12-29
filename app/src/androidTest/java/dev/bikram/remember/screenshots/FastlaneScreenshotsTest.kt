@@ -74,15 +74,22 @@ class FastlaneScreenshotsTest {
 
     private lateinit var targetContext: Context
     private lateinit var deps: DevOptionsDependenciesEntryPoint
+    private var liquidGlassOverride: Boolean? = null
 
     @Before
     fun setUp() {
-        val shouldCapture =
-            InstrumentationRegistry.getArguments().getString(ARG_CAPTURE_SCREENSHOTS) == "true"
+        val arguments = InstrumentationRegistry.getArguments()
+        val shouldCapture = arguments.getString(ARG_CAPTURE_SCREENSHOTS) == "true"
         Assume.assumeTrue(
             "Skipping screenshot suite (pass -e $ARG_CAPTURE_SCREENSHOTS true to run)",
             shouldCapture,
         )
+        liquidGlassOverride =
+            when (arguments.getString(ARG_LIQUID_GLASS)?.lowercase()) {
+                "true", "on" -> true
+                "false", "off" -> false
+                else -> null
+            }
         targetContext = InstrumentationRegistry.getInstrumentation().targetContext
         deps =
             EntryPointAccessors.fromApplication(
@@ -101,7 +108,10 @@ class FastlaneScreenshotsTest {
                     DemoThemeConfig(
                         themeMode = ThemeMode.LIGHT,
                         colorSource = ColorSource.DEFAULT,
-                    ),
+                    ).let { baseConfig ->
+                        liquidGlassOverride?.let { enabled -> baseConfig.copy(liquidGlass = enabled) }
+                            ?: baseConfig
+                    },
             )
             DemoNoteSeed.seedFullDemoNotes(
                 context = targetContext,
@@ -486,9 +496,16 @@ class FastlaneScreenshotsTest {
         block: () -> Unit,
     ) {
         finishAllActivities()
+        val resolvedThemeConfig =
+            liquidGlassOverride?.let { enabled -> themeConfig.copy(liquidGlass = enabled) }
+                ?: themeConfig
         val noteIds =
             runBlocking {
-                ScreenshotDemoData.resetAndConfigureEnvironment(targetContext, deps, themeConfig)
+                ScreenshotDemoData.resetAndConfigureEnvironment(
+                    targetContext,
+                    deps,
+                    resolvedThemeConfig,
+                )
                 DemoNoteSeed.seedFullDemoNotes(
                     context = targetContext,
                     noteRepository = deps.noteRepository(),
@@ -641,6 +658,7 @@ class FastlaneScreenshotsTest {
 
     companion object {
         const val ARG_CAPTURE_SCREENSHOTS = "captureScreenshots"
+        const val ARG_LIQUID_GLASS = "liquidGlass"
         private const val SCREENSHOT_SUBDIR = "screenshots"
         private const val JPEG_QUALITY = 94
         private const val SETTLE_DELAY_MILLIS = 750L

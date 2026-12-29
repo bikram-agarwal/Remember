@@ -53,6 +53,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,6 +88,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.BuildConfig
 import dev.bikram.remember.R
@@ -108,8 +110,10 @@ import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.components.RememberAlertDialog
+import dev.bikram.remember.ui.components.RememberCircleBadge
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberCollapsedSectionContainerColor
 import dev.bikram.remember.ui.components.rememberDialogProperties
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.components.rememberResponsiveActionIconSize
@@ -127,9 +131,12 @@ import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
 import dev.bikram.remember.ui.nav.DEV_OPTIONS_SHARED_BOUNDS_KEY
 import dev.bikram.remember.ui.nav.LocalNavAnimatedVisibilityScope
 import dev.bikram.remember.ui.nav.LocalSharedTransitionScope
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.LocalNotesUiState
 import dev.bikram.remember.ui.theme.LocalThemeState
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import dev.bikram.remember.update.PlayInAppUpdateBannerUiState
 import dev.bikram.remember.update.RememberUpdateInfo
 import dev.bikram.remember.update.RememberUpdateState
@@ -750,17 +757,31 @@ fun SettingsRoute(
                     bottom = bottomPadding,
                 )
             }
+        val liquidGlass = LocalLiquidGlass.current
+        val settingsTopBarBackdrop = rememberScreenLiquidGlassBackdrop()
         Box(Modifier.fillMaxSize()) {
-            LazyColumn(
-                state = settingsListState,
+            Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .then(blurMod),
-                contentPadding = listContentPadding,
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-                userScrollEnabled = settingsScrollEnabled,
+                        .then(
+                            if (liquidGlass && showTopActions) {
+                                Modifier.layerBackdrop(settingsTopBarBackdrop)
+                            } else {
+                                Modifier
+                            },
+                        ),
             ) {
+                LazyColumn(
+                    state = settingsListState,
+                    modifier =
+                        Modifier
+                            .fillMaxSize()
+                            .then(blurMod),
+                    contentPadding = listContentPadding,
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                    userScrollEnabled = settingsScrollEnabled,
+                ) {
                 if (includeSettingsSection(SettingsSectionKey.Appearance)) {
                     item(key = "appearance") {
                         SettingsExpandableSection(
@@ -1110,70 +1131,75 @@ fun SettingsRoute(
                     }
                 }
             }
+            }
             if (showTopActions) {
-                Row(
-                    modifier =
-                        Modifier
-                            .align(Alignment.TopEnd)
-                            .statusBarsPadding()
-                            .padding(top = 8.dp, end = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                CompositionLocalProvider(
+                    LocalLiquidGlassBackdrop provides if (liquidGlass) settingsTopBarBackdrop else null,
                 ) {
-                    val actionButtonSize = rememberResponsiveActionButtonSize()
-                    val actionIconSize = rememberResponsiveActionIconSize()
-                    val openHelpLabel = stringResource(R.string.settings_open_help_cd)
-                    RememberFilledTonalIconButton(
-                        onClick = onOpenHelp,
+                    Row(
                         modifier =
                             Modifier
-                                .size(actionButtonSize)
-                                .semantics {
-                                    contentDescription = openHelpLabel
-                                },
-                        tooltipLabel = openHelpLabel,
+                                .align(Alignment.TopEnd)
+                                .statusBarsPadding()
+                                .padding(top = 8.dp, end = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = "?",
-                            style =
-                                MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Normal,
-                                    fontSize = actionIconSize.value.sp,
-                                    lineHeight = actionIconSize.value.sp,
-                                ),
-                        )
-                    }
-                    val expandCollapseAllLabel =
-                        stringResource(
-                            if (allSettingsSectionsCollapsed) {
-                                R.string.settings_expand_all_sections_cd
-                            } else {
-                                R.string.settings_collapse_all_sections_cd
-                            },
-                        )
-                    RememberFilledTonalIconButton(
-                        onClick = {
-                            updateCollapsedSettingsSectionKeys(
+                        val actionButtonSize = rememberResponsiveActionButtonSize()
+                        val actionIconSize = rememberResponsiveActionIconSize()
+                        val openHelpLabel = stringResource(R.string.settings_open_help_cd)
+                        RememberFilledTonalIconButton(
+                            onClick = onOpenHelp,
+                            modifier =
+                                Modifier
+                                    .size(actionButtonSize)
+                                    .semantics {
+                                        contentDescription = openHelpLabel
+                                    },
+                            tooltipLabel = openHelpLabel,
+                        ) {
+                            Text(
+                                text = "?",
+                                style =
+                                    MaterialTheme.typography.titleLarge.copy(
+                                        fontWeight = FontWeight.Normal,
+                                        fontSize = actionIconSize.value.sp,
+                                        lineHeight = actionIconSize.value.sp,
+                                    ),
+                            )
+                        }
+                        val expandCollapseAllLabel =
+                            stringResource(
                                 if (allSettingsSectionsCollapsed) {
-                                    currentCollapsedSectionKeys - settingsExpandableSectionKeys
+                                    R.string.settings_expand_all_sections_cd
                                 } else {
-                                    currentCollapsedSectionKeys + settingsExpandableSectionKeys
+                                    R.string.settings_collapse_all_sections_cd
                                 },
                             )
-                        },
-                        modifier =
-                            Modifier
-                                .size(actionButtonSize)
-                                .semantics {
-                                    contentDescription = expandCollapseAllLabel
-                                },
-                        tooltipLabel = expandCollapseAllLabel,
-                    ) {
-                        RememberMaterialRoundedSymbol(
-                            name = if (allSettingsSectionsCollapsed) "unfold_more" else "unfold_less",
-                            size = actionIconSize,
-                            weight = FontWeight.Medium,
-                        )
+                        RememberFilledTonalIconButton(
+                            onClick = {
+                                updateCollapsedSettingsSectionKeys(
+                                    if (allSettingsSectionsCollapsed) {
+                                        currentCollapsedSectionKeys - settingsExpandableSectionKeys
+                                    } else {
+                                        currentCollapsedSectionKeys + settingsExpandableSectionKeys
+                                    },
+                                )
+                            },
+                            modifier =
+                                Modifier
+                                    .size(actionButtonSize)
+                                    .semantics {
+                                        contentDescription = expandCollapseAllLabel
+                                    },
+                            tooltipLabel = expandCollapseAllLabel,
+                        ) {
+                            RememberMaterialRoundedSymbol(
+                                name = if (allSettingsSectionsCollapsed) "unfold_more" else "unfold_less",
+                                size = actionIconSize,
+                                weight = FontWeight.Medium,
+                            )
+                        }
                     }
                 }
             }
@@ -1346,27 +1372,23 @@ private fun DevOptionsSettingsEntry(
         } else {
             Modifier
         }
+    val rowBackgroundColor = rememberCollapsedSectionContainerColor()
     Row(
         modifier =
             modifier
                 .then(sharedModifier)
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .background(rowBackgroundColor)
                 .appClickable(onClick = onClick)
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(36.dp)
-                    .clip(MaterialTheme.shapes.extraExtraLarge)
-                    .background(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
-                    ),
-            contentAlignment = Alignment.Center,
+        RememberCircleBadge(
+            size = 36.dp,
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f),
+            glassTintBaseColor = MaterialTheme.colorScheme.primaryContainer,
         ) {
             RememberMaterialRoundedSymbol(
                 name = "developer_board",
@@ -1390,13 +1412,10 @@ private fun DevOptionsSettingsEntry(
 /** Trailing badge for settings rows that leave the settings list (Developer options, ObtainX). */
 @Composable
 internal fun SettingsArrowOutwardBadge(modifier: Modifier = Modifier) {
-    Box(
-        modifier =
-            modifier
-                .size(32.dp)
-                .clip(MaterialTheme.shapes.extraExtraLarge)
-                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
-        contentAlignment = Alignment.Center,
+    RememberCircleBadge(
+        size = 32.dp,
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        modifier = modifier,
     ) {
         RememberMaterialRoundedSymbol(
             name = "arrow_outward",

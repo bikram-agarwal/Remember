@@ -23,20 +23,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -65,10 +63,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.kyant.backdrop.backdrops.layerBackdrop
 import dev.bikram.remember.R
 import dev.bikram.remember.ui.common.MarkdownText
+import dev.bikram.remember.ui.common.RememberInlineSearchField
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
+import dev.bikram.remember.ui.components.RememberCircleBadge
+import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.components.settings.GroupPosition
@@ -76,7 +77,10 @@ import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.modifiers.applyToScrollableList
 import dev.bikram.remember.ui.modifiers.rememberProgressiveBlurStyle
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import dev.bikram.remember.ui.theme.transparentLargeTopAppBarColors
 import dev.bikram.remember.ui.theme.transparentTopAppBarColors
 import kotlinx.coroutines.flow.first
@@ -198,74 +202,85 @@ fun HelpScreen(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val liquidGlass = LocalLiquidGlass.current
+    val helpTopBarBackdrop = rememberScreenLiquidGlassBackdrop()
+
     Scaffold(
         modifier = if (showNavigateBack) Modifier.nestedScroll(scrollBehavior.nestedScrollConnection) else Modifier,
         containerColor = Color.Transparent,
         topBar = {
-            val expandCollapseAction: @Composable () -> Unit = {
-                val expandCollapseLabel =
-                    stringResource(
-                        if (allExpanded) R.string.help_collapse_all_cd else R.string.help_expand_all_cd,
+            CompositionLocalProvider(
+                LocalLiquidGlassBackdrop provides if (liquidGlass) helpTopBarBackdrop else null,
+            ) {
+                val expandCollapseAction: @Composable () -> Unit = {
+                    val expandCollapseLabel =
+                        stringResource(
+                            if (allExpanded) R.string.help_collapse_all_cd else R.string.help_expand_all_cd,
+                        )
+                    RememberFilledTonalIconButton(
+                        onClick = {
+                            if (allExpanded) {
+                                helpVm.collapseAll(allSubsectionKeys)
+                            } else {
+                                helpVm.expandAll(allSubsectionKeys)
+                            }
+                        },
+                        modifier =
+                            Modifier
+                                .size(rememberResponsiveActionButtonSize())
+                                .semantics { contentDescription = expandCollapseLabel },
+                        tooltipLabel = expandCollapseLabel,
+                    ) {
+                        RememberMaterialRoundedSymbol(
+                            name = if (allExpanded) "unfold_less" else "unfold_more",
+                            size = 22.dp,
+                            weight = FontWeight.Medium,
+                        )
+                    }
+                }
+                if (showNavigateBack) {
+                    LargeTopAppBar(
+                        colors = transparentLargeTopAppBarColors(),
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .padding(start = 4.dp)
+                                        .size(40.dp)
+                                        .clip(MaterialTheme.shapes.extraExtraLarge)
+                                        .appClickable(onClick = onBack),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                RememberMaterialRoundedSymbol(
+                                    name = "arrow_back",
+                                    autoMirror = true,
+                                    size = 24.dp,
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    weight = FontWeight.Medium,
+                                )
+                            }
+                        },
+                        title = { Text(stringResource(R.string.help_title)) },
+                        actions = { expandCollapseAction() },
                     )
-                RememberFilledTonalIconButton(
-                    onClick = {
-                        if (allExpanded) {
-                            helpVm.collapseAll(allSubsectionKeys)
-                        } else {
-                            helpVm.expandAll(allSubsectionKeys)
-                        }
-                    },
-                    modifier =
-                        Modifier
-                            .size(rememberResponsiveActionButtonSize())
-                            .semantics { contentDescription = expandCollapseLabel },
-                    tooltipLabel = expandCollapseLabel,
-                ) {
-                    RememberMaterialRoundedSymbol(
-                        name = if (allExpanded) "unfold_less" else "unfold_more",
-                        size = 22.dp,
-                        weight = FontWeight.Medium,
+                } else {
+                    TopAppBar(
+                        colors = transparentTopAppBarColors(),
+                        title = { Text(stringResource(R.string.help_title)) },
+                        actions = { expandCollapseAction() },
                     )
                 }
-            }
-            if (showNavigateBack) {
-                LargeTopAppBar(
-                    colors = transparentLargeTopAppBarColors(),
-                    scrollBehavior = scrollBehavior,
-                    navigationIcon = {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .padding(start = 4.dp)
-                                    .size(40.dp)
-                                    .clip(MaterialTheme.shapes.extraExtraLarge)
-                                    .appClickable(onClick = onBack),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = "arrow_back",
-                                autoMirror = true,
-                                size = 24.dp,
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                weight = FontWeight.Medium,
-                            )
-                        }
-                    },
-                    title = { Text(stringResource(R.string.help_title)) },
-                    actions = { expandCollapseAction() },
-                )
-            } else {
-                TopAppBar(
-                    colors = transparentTopAppBarColors(),
-                    title = { Text(stringResource(R.string.help_title)) },
-                    actions = { expandCollapseAction() },
-                )
             }
         },
     ) { innerPadding ->
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().then(blurMod),
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .then(if (liquidGlass) Modifier.layerBackdrop(helpTopBarBackdrop) else Modifier)
+                    .then(blurMod),
             contentPadding =
                 PaddingValues(
                     start = 16.dp,
@@ -276,44 +291,13 @@ fun HelpScreen(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             item(key = "search") {
-                val searchFieldState =
-                    rememberHoistedStringTextFieldState(
-                        text = searchQuery,
-                        onTextChange = helpVm::setSearchQuery,
-                    )
-                OutlinedTextField(
-                    state = searchFieldState,
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-                    placeholder = { Text(stringResource(R.string.help_search_placeholder)) },
-                    leadingIcon = {
-                        RememberMaterialRoundedSymbol(
-                            name = "search",
-                            size = 20.dp,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            weight = FontWeight.Normal,
-                        )
-                    },
-                    trailingIcon = {
-                        if (searchQuery.isNotBlank()) {
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(32.dp)
-                                        .clip(MaterialTheme.shapes.extraExtraLarge)
-                                        .appClickable { helpVm.setSearchQuery("") },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                RememberMaterialRoundedSymbol(
-                                    name = "close",
-                                    size = 18.dp,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    weight = FontWeight.Normal,
-                                )
-                            }
-                        }
-                    },
-                    lineLimits = TextFieldLineLimits.SingleLine,
-                    shape = MaterialTheme.shapes.extraExtraLarge,
+                RememberInlineSearchField(
+                    focusRequestKey = 0,
+                    query = searchQuery,
+                    onQueryChange = helpVm::setSearchQuery,
+                    placeholderText = stringResource(R.string.help_search_placeholder),
+                    showClearButton = true,
+                    modifier = Modifier.padding(bottom = 8.dp),
                 )
             }
 
@@ -400,6 +384,11 @@ private fun HelpSubsectionCard(
         animationSpec = colorSpec,
         label = "help_chevron_container_color",
     )
+    val collapsedGlassAlpha by animateFloatAsState(
+        targetValue = if (!isExpanded) 1f else 0f,
+        animationSpec = fadeInSpec,
+        label = "help_chevron_glass_alpha",
+    )
 
     val contentDescriptionExpand = stringResource(R.string.section_expand_cd, subsection.title)
     val contentDescriptionCollapse = stringResource(R.string.section_collapse_cd, subsection.title)
@@ -430,13 +419,11 @@ private fun HelpSubsectionCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
                 )
-                Box(
-                    modifier =
-                        Modifier
-                            .size(chevronContainerSize)
-                            .clip(MaterialTheme.shapes.extraExtraLarge)
-                            .background(chevronContainerColor),
-                    contentAlignment = Alignment.Center,
+                RememberCircleBadge(
+                    size = chevronContainerSize,
+                    containerColor = chevronContainerColor,
+                    glassTintBaseColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    glassBackgroundAlpha = collapsedGlassAlpha,
                 ) {
                     RememberMaterialRoundedSymbol(
                         name = "chevron_right",
@@ -484,7 +471,7 @@ private fun HelpSubsectionCard(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             actions.forEach { action ->
-                                FilledTonalButton(
+                                RememberFilledTonalButton(
                                     onClick = {
                                         when (action) {
                                             is HelpAction.OpenAppSection -> onOpenAppSection(action.sectionKey)

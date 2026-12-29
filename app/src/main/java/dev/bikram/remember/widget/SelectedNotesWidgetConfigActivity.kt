@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -56,6 +55,7 @@ import dev.bikram.remember.data.TagRepository
 import dev.bikram.remember.data.ThemePrefs
 import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.theme.RememberTheme
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -212,7 +212,7 @@ private fun SelectedNotesConfigContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    RememberIconButton(onClick = onCancel) {
                         RememberMaterialRoundedSymbol(
                             name = "close",
                             contentDescription = stringResource(R.string.common_cancel),

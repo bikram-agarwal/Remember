@@ -35,15 +35,12 @@ import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
 import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
 import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
@@ -102,8 +99,7 @@ import dev.bikram.remember.ui.components.MultiActionSwipeRevealCard
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.NoteCardUiModel
 import dev.bikram.remember.ui.components.RememberConfirmDialog
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
-import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
 import dev.bikram.remember.ui.components.SelectionActionItem
 import dev.bikram.remember.ui.components.SelectionChromeState
 import dev.bikram.remember.ui.components.SelectionTopBarControls
@@ -1322,64 +1318,13 @@ private fun HistorySectionToggleGroup(
     onSectionChange: (HistorySection) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sectionButtonColors =
-        ToggleButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    val entries = HistorySection.entries
-    val labels = entries.map { entry -> entry.label() }
-    val shapes =
-        entries.mapIndexed { index, _ ->
-            when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-        }
-    ButtonGroup(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-        },
-    ) {
-        entries.forEachIndexed { index, entry ->
-            val label = labels[index]
-            customItem(
-                buttonGroupContent = {
-                    RememberToggleButton(
-                        checked = section == entry,
-                        onCheckedChange = { checked -> if (checked) onSectionChange(entry) },
-                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                        shapes = shapes[index],
-                        colors = sectionButtonColors,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                menuContent = { menuState ->
-                    RememberDropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onSectionChange(entry)
-                            menuState.dismiss()
-                        },
-                    )
-                },
-            )
-        }
-    }
+    val sectionOptions = HistorySection.entries.map { entry -> entry to entry.label() }
+    RememberSegmentedToggleGroup(
+        options = sectionOptions,
+        selectedValue = section,
+        onSelect = onSectionChange,
+        modifier = modifier,
+    )
 }
 
 @Composable

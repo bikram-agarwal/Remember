@@ -17,8 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import com.materialkolor.ktx.isLight
-import com.materialkolor.ktx.toColor
-import com.materialkolor.ktx.toHct
 import com.materialkolor.material3.ktx.animateColorScheme
 import com.materialkolor.material3.rememberDynamicColorScheme
 import com.materialkolor.quantize.QuantizerCelebi
@@ -27,6 +25,8 @@ import dev.bikram.remember.data.PaletteStyleOpt
 import dev.bikram.remember.ui.theme.AppShapes
 import dev.bikram.remember.ui.theme.AppTypography
 import dev.bikram.remember.ui.theme.CMF_SHADING_SCALE
+import dev.bikram.remember.ui.theme.MAX_CMF_SEED_CHROMA
+import dev.bikram.remember.ui.theme.withCappedChroma
 import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalReducedMotion
 import dev.bikram.remember.ui.theme.LocalSystemContrastLevel
@@ -77,16 +77,6 @@ data class ImageDerivedColorResolution(
     val backgroundScheme: ColorScheme,
 )
 
-// Quantizer/Score picks the most chromatic pixels in a photo (often HCT chroma 80-110).
-// SchemeCmf preserves 100% of seed chroma without clamping, so cap hero-image seeds to keep
-// adaptive note pages calm and readable in CMF.
-private const val MAX_CMF_IMAGE_SEED_CHROMA = 38.0
-
-private fun Color.withCappedChroma(maxChroma: Double): Color {
-    val hct = toHct()
-    return if (hct.chroma > maxChroma) hct.withChroma(maxChroma).toColor() else this
-}
-
 @Composable
 fun rememberImageDerivedColorScheme(imageColors: ImageDerivedColors?): ImageDerivedColorResolution? {
     val seed = imageColors?.seedColor ?: return null
@@ -97,12 +87,12 @@ fun rememberImageDerivedColorScheme(imageColors: ImageDerivedColors?): ImageDeri
     val isCmf = themeState.paletteStyle == PaletteStyleOpt.CMF
     val resolvedSeed =
         remember(seed, isCmf) {
-            if (isCmf) seed.withCappedChroma(MAX_CMF_IMAGE_SEED_CHROMA) else seed
+            if (isCmf) seed.withCappedChroma(MAX_CMF_SEED_CHROMA) else seed
         }
     val resolvedSecondarySeed =
         remember(imageColors.secondarySeedColor, isCmf) {
             val secondary = imageColors.secondarySeedColor ?: return@remember null
-            if (isCmf) secondary.withCappedChroma(MAX_CMF_IMAGE_SEED_CHROMA) else secondary
+            if (isCmf) secondary.withCappedChroma(MAX_CMF_SEED_CHROMA) else secondary
         }
     val generated =
         rememberDynamicColorScheme(

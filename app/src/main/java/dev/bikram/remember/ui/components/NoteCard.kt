@@ -556,6 +556,8 @@ fun NoteCard(
                     reminderNotificationsAllowed = reminderNotificationsAllowed,
                     contentColor = cardContentColor,
                     showPictureIndicator = !showHero,
+                    overHeroImage = showHero,
+                    heroScrimColor = heroScrimColor,
                 )
             }
             // Selection badge: shape morph + bloom. [selectionProgress] is hoisted to
@@ -683,6 +685,8 @@ private fun MetadataRow(
     reminderNotificationsAllowed: Boolean,
     contentColor: Color,
     showPictureIndicator: Boolean,
+    overHeroImage: Boolean = false,
+    heroScrimColor: Color = Color.Black,
 ) {
     val tags = visibleTags.take(3)
     val extraTags = (visibleTags.size - tags.size).coerceAtLeast(0)
@@ -703,7 +707,14 @@ private fun MetadataRow(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            tags.forEach { tag -> TagMini(tag) }
+            tags.forEach { tag ->
+                TagMini(
+                    label = tag,
+                    overHeroImage = overHeroImage,
+                    heroScrimColor = heroScrimColor,
+                    heroContentColor = contentColor,
+                )
+            }
             if (extraTags > 0) {
                 Text(
                     text = stringResource(R.string.notecard_extra_tags, extraTags),
@@ -848,8 +859,19 @@ private fun formatShortReminderDate(epochMillis: Long): String {
 }
 
 @Composable
-private fun TagMini(label: String) {
-    TagChipFilled(tag = label, compact = true)
+private fun TagMini(
+    label: String,
+    overHeroImage: Boolean = false,
+    heroScrimColor: Color = Color.Black,
+    heroContentColor: Color = Color.White,
+) {
+    TagChipFilled(
+        tag = label,
+        compact = true,
+        frostedOverHero = overHeroImage,
+        frostedScrimColor = heroScrimColor,
+        frostedContentColor = heroContentColor,
+    )
 }
 
 @Composable

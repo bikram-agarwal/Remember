@@ -34,8 +34,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -50,7 +48,6 @@ import androidx.compose.material3.SliderState
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -117,9 +114,8 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.colorHexFromHue
 import dev.bikram.remember.ui.common.hueFromHexColor
 import dev.bikram.remember.ui.components.RememberConfirmDialog
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
-import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
@@ -608,76 +604,23 @@ private fun ThemeModeSegmentedRow(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val compact = maxWidth < 340.dp
         val ultraCompact = maxWidth < 300.dp
-        val colors =
-            ToggleButtonDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                contentColor = MaterialTheme.colorScheme.onSurface,
-                checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            )
-        val labels = themePickerOrder.map { mode -> themeModeLabel(mode) }
-        val shapes =
-            themePickerOrder.mapIndexed { index, _ ->
-                when (index) {
-                    0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                    themePickerOrder.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                    else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-                }
-            }
-        ButtonGroup(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-            overflowIndicator = { menuState ->
-                ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-            },
-        ) {
-            themePickerOrder.forEachIndexed { index, mode ->
-                val label = labels[index]
-                val itemModifier = Modifier.weight(1f).semantics { role = Role.RadioButton }
-                customItem(
-                    buttonGroupContent = {
-                        RememberToggleButton(
-                            checked = selected.migrated() == mode,
-                            onCheckedChange = { checked ->
-                                if (checked) onSelect(mode)
-                            },
-                            modifier = itemModifier,
-                            shapes = shapes[index],
-                            colors = colors,
-                            contentPadding =
-                                androidx.compose.foundation.layout.PaddingValues(
-                                    horizontal = if (compact) 4.dp else 8.dp,
-                                    vertical = 8.dp,
-                                ),
-                        ) {
-                            Text(
-                                text = label,
-                                style =
-                                    if (ultraCompact) {
-                                        MaterialTheme.typography.labelSmall
-                                    } else {
-                                        MaterialTheme.typography.labelMedium
-                                    },
-                                textAlign = TextAlign.Center,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                    },
-                    menuContent = { menuState ->
-                        RememberDropdownMenuItem(
-                            text = { Text(label) },
-                            onClick = {
-                                onSelect(mode)
-                                menuState.dismiss()
-                            },
-                        )
-                    },
-                )
-            }
-        }
+        val modeOptions = themePickerOrder.map { mode -> mode to themeModeLabel(mode) }
+        RememberSegmentedToggleGroup(
+            options = modeOptions,
+            selectedValue = selected.migrated(),
+            onSelect = onSelect,
+            contentPadding =
+                androidx.compose.foundation.layout.PaddingValues(
+                    horizontal = if (compact) 4.dp else 8.dp,
+                    vertical = 8.dp,
+                ),
+            textStyle =
+                if (ultraCompact) {
+                    MaterialTheme.typography.labelSmall
+                } else {
+                    MaterialTheme.typography.labelMedium
+                },
+        )
     }
 }
 

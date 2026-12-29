@@ -27,13 +27,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
@@ -79,7 +77,8 @@ import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
 import dev.bikram.remember.ui.components.AppIconImage
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.RememberButton
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberTextButton
@@ -613,44 +612,22 @@ private fun QuickMetadataRow(
                 label = { Text(importanceLabel) },
             )
 
-            DropdownMenuPopup(
+            RememberDropdownMenuPopup(
                 expanded = importanceMenuExpanded,
                 onDismissRequest = { onImportanceMenuExpandedChange(false) },
             ) {
-                val levels = Importance.entries
-                val itemColors =
-                    MenuDefaults.selectableItemColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    )
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    levels.forEachIndexed { index, level ->
-                        SelectableDropdownMenuItem(
-                            selected = level == importance,
-                            onClick = {
-                                onImportanceChange(level)
-                                onImportanceMenuExpandedChange(false)
-                            },
-                            text = {
-                                Text(
-                                    text = stringResource(level.labelRes()),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            shapes = rememberDropdownMenuItemShapes(index = index, count = levels.size),
-                            colors = itemColors,
-                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                            selectedLeadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 20.dp,
-                                    weight = FontWeight.Medium,
-                                )
-                            },
-                        )
+                val levelOptions =
+                    Importance.entries.map { level ->
+                        level to stringResource(level.labelRes())
                     }
-                }
+                RememberSlidingSelectableDropdownMenuGroup(
+                    options = levelOptions,
+                    selectedValue = importance,
+                    onSelect = { level ->
+                        onImportanceChange(level)
+                        onImportanceMenuExpandedChange(false)
+                    },
+                )
             }
         }
     }

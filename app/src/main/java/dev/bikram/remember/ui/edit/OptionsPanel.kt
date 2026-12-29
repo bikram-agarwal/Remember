@@ -46,8 +46,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -98,6 +96,7 @@ import dev.bikram.remember.ui.help.HELP_FOCUS_VISIBILITY
 import dev.bikram.remember.ui.help.LocalOpenHelp
 import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.liquidGlassCardReflection
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 import java.text.DateFormat
 import java.util.Date
@@ -186,7 +185,7 @@ fun OptionsPanel(
         }
     val panelReflection =
         if (liquidGlass) {
-            Modifier.optionsPanelGlassReflection(
+            Modifier.liquidGlassCardReflection(
                 shape = panelShape,
                 outlineColor = colorScheme.outlineVariant,
                 isDark = LocalIsDark.current,
@@ -424,44 +423,6 @@ fun OptionsPanel(
         )
     }
 }
-
-private fun Modifier.optionsPanelGlassReflection(
-    shape: Shape,
-    outlineColor: Color,
-    isDark: Boolean,
-): Modifier =
-    drawWithCache {
-        // Keep the glint near the corner as the panel grows with its options.
-        val referenceSize = size.minDimension.coerceIn(1f, 144.dp.toPx())
-        val center = Offset(size.width * 0.04f, -referenceSize * 0.13f)
-        val reflectionRadius = referenceSize * 1.35f
-        val reflection =
-            Brush.radialGradient(
-                0f to Color.White.copy(alpha = if (isDark) 0.16f else 0.55f),
-                0.55f to Color.White.copy(alpha = if (isDark) 0.035f else 0.12f),
-                1f to Color.White.copy(alpha = 0f),
-                center = center,
-                radius = reflectionRadius,
-            )
-        val rim =
-            Brush.radialGradient(
-                colors =
-                    listOf(
-                        Color.White.copy(alpha = if (isDark) 0.50f else 0.87f),
-                        outlineColor.copy(alpha = 0.42f),
-                    ),
-                center = center,
-                radius = referenceSize * 1.20f,
-            )
-        val outline = shape.createOutline(size, layoutDirection, this)
-        // The Surface clip keeps the inner half of the stroke visible.
-        val rimStroke = Stroke(width = 2.dp.toPx())
-        onDrawWithContent {
-            drawCircle(brush = reflection, radius = reflectionRadius, center = center)
-            drawContent()
-            drawOutline(outline = outline, brush = rim, style = rimStroke)
-        }
-    }
 
 @Composable
 private fun TimestampFooter(

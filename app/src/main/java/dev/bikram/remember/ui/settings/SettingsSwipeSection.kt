@@ -19,16 +19,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -63,9 +58,9 @@ import dev.bikram.remember.data.DEFAULT_SWIPE_START_TO_END_REVEAL_ACTIONS
 import dev.bikram.remember.data.NoteSwipeAction
 import dev.bikram.remember.data.SwipeGestureMode
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
-import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
@@ -155,63 +150,12 @@ private fun SwipeGestureModeSegmentedControl(
                 SwipeGestureMode.EXECUTE_ONE,
             )
         }
-    val colors =
-        ToggleButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    val labels = entries.map { mode -> swipeGestureModeTitle(mode) }
-    val shapes =
-        entries.mapIndexed { index, _ ->
-            when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-        }
-    ButtonGroup(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-        },
-    ) {
-        entries.forEachIndexed { index, mode ->
-            val label = labels[index]
-            customItem(
-                buttonGroupContent = {
-                    RememberToggleButton(
-                        checked = current == mode,
-                        onCheckedChange = { checked -> if (checked) onSelect(mode) },
-                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                        shapes = shapes[index],
-                        colors = colors,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                menuContent = { menuState ->
-                    RememberDropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onSelect(mode)
-                            menuState.dismiss()
-                        },
-                    )
-                },
-            )
-        }
-    }
+    val modeOptions = entries.map { mode -> mode to swipeGestureModeTitle(mode) }
+    RememberSegmentedToggleGroup(
+        options = modeOptions,
+        selectedValue = current,
+        onSelect = onSelect,
+    )
 }
 
 @Composable
@@ -702,49 +646,21 @@ private fun SwipeActionDropdownMenu(
     onDismiss: () -> Unit,
     onSelect: (NoteSwipeAction) -> Unit,
 ) {
-    DropdownMenuPopup(
+    RememberDropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismiss,
-        modifier = Modifier.verticalScroll(rememberScrollState()),
+        scrollable = true,
     ) {
-        val itemColors =
-            MenuDefaults.selectableItemColors(
-                containerColor = Color.Transparent,
-                disabledContainerColor = Color.Transparent,
-            )
-        RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-            availableActions.forEachIndexed { index, itemAction ->
-                val isSelected = itemAction == selectedAction
-                SelectableDropdownMenuItem(
-                    selected = isSelected,
-                    onClick = { onSelect(itemAction) },
-                    text = {
-                        Text(
-                            text = swipeSettingsActionLabel(itemAction),
-                            maxLines = 1,
-                            softWrap = false,
-                        )
-                    },
-                    shapes = rememberDropdownMenuItemShapes(index = index, count = availableActions.size),
-                    colors = itemColors,
-                    leadingIcon = { SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp) },
-                    selectedLeadingIcon = {
-                        SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp)
-                    },
-                    trailingContent = {
-                        if (isSelected) {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 18.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        } else {
-                            Spacer(Modifier.size(18.dp))
-                        }
-                    },
-                )
-            }
-        }
+        val actionOptions = availableActions.map { itemAction -> itemAction to swipeSettingsActionLabel(itemAction) }
+        RememberSlidingSelectableDropdownMenuGroup(
+            options = actionOptions,
+            selectedValue = selectedAction,
+            onSelect = onSelect,
+            leadingIcon = { itemAction ->
+                SwipeActionIconBubble(action = itemAction, size = 28.dp, symbolSize = 15.dp)
+            },
+            trailingCheck = true,
+        )
     }
 }
 

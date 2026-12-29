@@ -10,6 +10,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.toColorInt
 import com.materialkolor.Contrast
+import com.materialkolor.ktx.toColor
+import com.materialkolor.ktx.toHct
 import com.materialkolor.material3.rememberDynamicColorScheme
 import dev.bikram.remember.data.ColorSource
 import dev.bikram.remember.data.PaletteStyleOpt
@@ -19,6 +21,19 @@ import dev.bikram.remember.data.ThemeState
 // at high chroma, so full-strength surface tinting and container boosting double-stack saturation.
 // Kept in parity with FilePipe (Theme.kt, CMF_SHADING_SCALE).
 internal const val CMF_SHADING_SCALE = 0.45f
+
+// SchemeCmf (SPEC_2026) preserves 100% of input seed chroma without clamping, whereas Android's
+// Material You accent1_500 sits around HCT chroma 32–42. Curated/custom triplets (after
+// forAppliedScheme) still reach chroma 53–69 on vivid presets (Ember, Honey, Iris, Berry), making
+// CMF presets look neon compared to wallpaper mode. Cap non-wallpaper CMF seeds (and hero-image
+// adaptive note seeds) to match Material You's balanced saturation. Kept in parity with FilePipe
+// (Theme.kt, MAX_CMF_SEED_CHROMA).
+internal const val MAX_CMF_SEED_CHROMA = 38.0
+
+internal fun Color.withCappedChroma(maxChroma: Double): Color {
+    val hct = toHct()
+    return if (hct.chroma > maxChroma) hct.withChroma(maxChroma).toColor() else this
+}
 
 internal data class WallpaperSeedColors(
     val primary: Color,
@@ -131,11 +146,20 @@ private fun rememberCuratedColorScheme(
     black: Boolean,
     contrastLevel: Double,
 ): ColorScheme {
-    val style = themeState.paletteStyle.toLib(tertiarySeedColor = curated.tertiary)
+    val isCmf = themeState.paletteStyle == PaletteStyleOpt.CMF
+    val resolvedPrimary =
+        remember(curated.primary, isCmf) {
+            if (isCmf) curated.primary.withCappedChroma(MAX_CMF_SEED_CHROMA) else curated.primary
+        }
+    val resolvedTertiary =
+        remember(curated.tertiary, isCmf) {
+            if (isCmf) curated.tertiary.withCappedChroma(MAX_CMF_SEED_CHROMA) else curated.tertiary
+        }
+    val style = themeState.paletteStyle.toLib(tertiarySeedColor = resolvedTertiary)
     val tripletOverrides =
         curated.takeIf { themeState.paletteStyle == PaletteStyleOpt.TONAL_SPOT }
     return rememberDynamicColorScheme(
-        seedColor = curated.primary,
+        seedColor = resolvedPrimary,
         isDark = darkTheme,
         primary = tripletOverrides?.primary,
         secondary = tripletOverrides?.secondary,
@@ -155,12 +179,17 @@ private fun rememberSeededColorScheme(
     black: Boolean,
     contrastLevel: Double,
 ): ColorScheme {
-    val seed =
+    val rawSeed =
         when (spec.fallbackBehavior) {
             ColorSourceFallback.DEFAULT_SEED_WHEN_UNAVAILABLE -> DefaultSeed
             ColorSourceFallback.DEFAULT_SEED_WHEN_INVALID,
             ColorSourceFallback.NONE,
             -> colorSourceSeedFor(spec, themeState.activeCustomSeed)
+        }
+    val isCmf = themeState.paletteStyle == PaletteStyleOpt.CMF
+    val seed =
+        remember(rawSeed, isCmf) {
+            if (isCmf) rawSeed.withCappedChroma(MAX_CMF_SEED_CHROMA) else rawSeed
         }
     return rememberDynamicColorScheme(
         seedColor = seed,

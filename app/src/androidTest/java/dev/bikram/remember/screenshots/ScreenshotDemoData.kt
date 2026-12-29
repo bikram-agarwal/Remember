@@ -25,6 +25,7 @@ internal data class DemoThemeConfig(
     val noteLayoutMode: NoteLayoutMode = NoteLayoutMode.LIST,
     /** Tint an open note's page from its cover image (off = same colours as the list pane). */
     val adaptiveNoteThemes: Boolean = true,
+    val liquidGlass: Boolean? = null,
     val developerOptionsEnabled: Boolean = false,
 )
 
@@ -58,6 +59,9 @@ internal object ScreenshotDemoData {
         themePrefs.setThemeMode(themeConfig.themeMode)
         themePrefs.setUseBlackTheme(themeConfig.useBlackTheme)
         themePrefs.setPaletteStyle(themeConfig.paletteStyle)
+        themeConfig.liquidGlass?.let { enabled ->
+            themePrefs.setLiquidGlass(enabled)
+        }
         themeConfig.customSeeds.forEach { seedHex ->
             themePrefs.addCustomSeed(seedHex)
         }

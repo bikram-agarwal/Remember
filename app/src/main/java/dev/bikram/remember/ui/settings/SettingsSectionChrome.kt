@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +42,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
 import dev.bikram.remember.ui.components.RememberExpandableSectionHeader
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberSwitch
@@ -148,7 +148,7 @@ internal fun SettingsRowDropdownButton(
                 modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
             )
         }
-        DropdownMenuPopup(
+        RememberDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { onExpandedChange(false) },
             content = menuContent,

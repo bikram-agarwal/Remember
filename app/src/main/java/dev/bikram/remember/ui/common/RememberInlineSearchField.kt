@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,7 +29,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import dev.bikram.remember.R
+import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
+import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
+import dev.bikram.remember.ui.theme.rememberLiquidGlass
 
 @Composable
 fun RememberInlineSearchField(
@@ -37,6 +43,7 @@ fun RememberInlineSearchField(
     onQueryChange: (String) -> Unit,
     placeholderText: String,
     modifier: Modifier = Modifier,
+    showClearButton: Boolean = false,
 ) {
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
@@ -49,19 +56,39 @@ fun RememberInlineSearchField(
     }
 
     val searchContentDescription = stringResource(R.string.cd_search)
+    val clearContentDescription = stringResource(R.string.cd_close_search)
     val colorScheme = MaterialTheme.colorScheme
+    val isDark = LocalIsDark.current
     val searchFieldShape = MaterialTheme.shapes.extraLargeIncreased
     val searchFieldBackground =
-        if (LocalIsDark.current) {
+        if (isDark) {
             colorScheme.surfaceContainerHigh
         } else {
             IconButtonDefaults.filledTonalIconButtonColors().containerColor
+        }
+    val hasLiveBackdrop = LocalLiquidGlassBackdrop.current != null
+    val surfaceModifier =
+        when {
+            LocalLiquidGlass.current && hasLiveBackdrop ->
+                Modifier.rememberLiquidGlass(
+                    shape = searchFieldShape,
+                    tintColor = defaultLiquidGlassTint(searchFieldBackground),
+                    blurRadius = 4.5.dp,
+                    refractionHeight = 10.dp,
+                    refractionAmount = 10.dp,
+                )
+            LocalLiquidGlass.current ->
+                Modifier.background(
+                    color = searchFieldBackground.copy(alpha = if (isDark) 0.50f else 0.58f),
+                    shape = searchFieldShape,
+                )
+            else -> Modifier.background(searchFieldBackground, searchFieldShape)
         }
     Row(
         modifier =
             modifier
                 .fillMaxWidth()
-                .background(searchFieldBackground, searchFieldShape)
+                .then(surfaceModifier)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -99,5 +126,20 @@ fun RememberInlineSearchField(
                 innerTextField()
             },
         )
+        if (showClearButton && query.isNotEmpty()) {
+            Spacer(Modifier.width(4.dp))
+            RememberIconButton(
+                onClick = { onQueryChange("") },
+                modifier = Modifier.size(28.dp),
+            ) {
+                RememberMaterialRoundedSymbol(
+                    name = "close",
+                    size = 18.dp,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    contentDescription = clearContentDescription,
+                    weight = FontWeight.Medium,
+                )
+            }
+        }
     }
 }

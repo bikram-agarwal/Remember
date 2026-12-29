@@ -50,20 +50,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -130,10 +124,12 @@ import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberInlineSearchField
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
+import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberTextButton
-import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
+import dev.bikram.remember.ui.components.rememberRememberFilterChipColors
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.feedback.appCombinedClickable
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
@@ -706,66 +702,14 @@ private fun IconPickerTabRow(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val tabs = IconPickerTab.entries
-    val labels = tabs.map { tab -> stringResource(tab.labelRes) }
-    val shapes =
-        tabs.mapIndexed { index, _ ->
-            when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                tabs.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-        }
-    val colors =
-        ToggleButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    ButtonGroup(
+    val tabOptions = IconPickerTab.entries.map { tab -> tab to stringResource(tab.labelRes) }
+    RememberSegmentedToggleGroup(
+        options = tabOptions,
+        selectedValue = selectedTab,
+        onSelect = onTabSelected,
         modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-        },
-    ) {
-        tabs.forEachIndexed { index, tab ->
-            val label = labels[index]
-            customItem(
-                buttonGroupContent = {
-                    RememberToggleButton(
-                        checked = selectedTab == tab,
-                        onCheckedChange = { checked -> if (checked) onTabSelected(tab) },
-                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                        enabled = enabled,
-                        shapes = shapes[index],
-                        colors = colors,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                menuContent = { menuState ->
-                    RememberDropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onTabSelected(tab)
-                            menuState.dismiss()
-                        },
-                        enabled = enabled,
-                    )
-                },
-            )
-        }
-    }
+        enabled = enabled,
+    )
 }
 
 @Composable
@@ -959,28 +903,28 @@ private fun IconPickerEmojiContent(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item(key = EMOJI_STARRED_CATEGORY_KEY) {
-                    FilterChip(
+                    RememberFilterChip(
                         selected = selectedCategoryKey == EMOJI_STARRED_CATEGORY_KEY,
                         onClick = {
                             onCategorySelected(EMOJI_STARRED_CATEGORY_KEY)
                         },
                         label = { Text(stringResource(R.string.icon_picker_starred)) },
                         colors =
-                            FilterChipDefaults.filterChipColors(
+                            rememberRememberFilterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             ),
                     )
                 }
                 items(emojiPickerCategories, key = { it.key }) { category ->
-                    FilterChip(
+                    RememberFilterChip(
                         selected = category.key == selectedCategoryKey,
                         onClick = {
                             onCategorySelected(category.key)
                         },
                         label = { Text(stringResource(category.labelRes)) },
                         colors =
-                            FilterChipDefaults.filterChipColors(
+                            rememberRememberFilterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
                             ),
@@ -2083,7 +2027,7 @@ private fun EmojiTile(
         }
         // Compact horizontal variant popup, like Gboard's skin-tone strip,
         // instead of the wide vertical DropdownMenu it used to be.
-        DropdownMenuPopup(
+        RememberDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {

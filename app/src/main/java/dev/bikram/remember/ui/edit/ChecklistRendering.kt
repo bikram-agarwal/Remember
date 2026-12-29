@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
@@ -75,6 +73,8 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.markdownChecklistCheckboxSize
 import dev.bikram.remember.ui.common.rememberLocalTextFieldValueState
 import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
 import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable
@@ -450,12 +450,12 @@ internal fun ChecklistRow(
                     }
 
                     if (hasLongPressAction) {
-                        DropdownMenuPopup(
+                        RememberDropdownMenuPopup(
                             expanded = showCheckboxMenu,
                             onDismissRequest = { showCheckboxMenu = false },
                         ) {
                             RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                                DropdownMenuItem(
+                                RememberDropdownMenuItem(
                                     onClick = {
                                         showCheckboxMenu = false
                                         onCheckAll?.invoke()
@@ -476,7 +476,7 @@ internal fun ChecklistRow(
                                         )
                                     },
                                 )
-                                DropdownMenuItem(
+                                RememberDropdownMenuItem(
                                     onClick = {
                                         showCheckboxMenu = false
                                         onUncheckAll?.invoke()

@@ -93,7 +93,6 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import dagger.hilt.android.EntryPointAccessors
 import dev.bikram.remember.R
 import dev.bikram.remember.data.InteractionPrefs
@@ -105,10 +104,12 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
 import dev.bikram.remember.ui.common.isSmallLandscape
 import dev.bikram.remember.ui.components.RememberButton
+import dev.bikram.remember.ui.components.RememberCircleBadge
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFloatingActionButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
+import dev.bikram.remember.ui.components.rememberCollapsedSectionContainerColor
 import dev.bikram.remember.ui.edit.EditListRoute
 import dev.bikram.remember.ui.edit.EditNoteRoute
 import dev.bikram.remember.ui.feedback.appClickable
@@ -134,8 +135,8 @@ import dev.bikram.remember.ui.theme.LiquidGlassBackdropHost
 import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.LocalLiquidGlassBackdrop
-import dev.bikram.remember.ui.theme.LocalUseGradient
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberScreenLiquidGlassBackdrop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -1181,17 +1182,7 @@ private fun TwoPaneListPaneWithBackdrop(
     // LayerBackdrop so dual-pane FABs (Create speed-dial, History trash, Settings share) refract
     // live list content in Liquid Glass mode instead of falling back to opaque containers.
     val liquidGlass = LocalLiquidGlass.current
-    val paneBackdropBaseColor =
-        if (LocalUseGradient.current) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            MaterialTheme.colorScheme.background
-        }
-    val paneBackdrop =
-        rememberLayerBackdrop {
-            drawRect(paneBackdropBaseColor)
-            drawContent()
-        }
+    val paneBackdrop = rememberScreenLiquidGlassBackdrop()
     Box(Modifier.fillMaxSize()) {
         Box(
             modifier =
@@ -1239,10 +1230,10 @@ private fun SimplePaneFab(
     Box(modifier) {
         LiquidGlassBackdropHost(
             shape = fabShape,
-            tintColor = containerColor.copy(alpha = if (isDark) 0.44f else 0.54f),
-            blurRadius = 6.dp,
-            refractionHeight = 12.dp,
-            refractionAmount = 24.dp,
+            tintColor = containerColor.copy(alpha = if (isDark) 0.22f else 0.24f),
+            blurRadius = 4.5.dp,
+            refractionHeight = 9.dp,
+            refractionAmount = 8.dp,
         ) {
             RememberFloatingActionButton(
                 onClick = onClick,
@@ -1323,12 +1314,13 @@ private fun SettingsPaneSectionRow(
     trailingIconName: String = "chevron_right",
 ) {
     val colorSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Color>())
+    val unselectedContainerColor = rememberCollapsedSectionContainerColor()
     val containerColor by animateColorAsState(
         targetValue =
             if (selected) {
                 MaterialTheme.colorScheme.secondaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceContainerHigh
+                unselectedContainerColor
             },
         animationSpec = colorSpec,
         label = "settings_section_list_container",
@@ -1357,19 +1349,20 @@ private fun SettingsPaneSectionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(36.dp)
-                        .clip(MaterialTheme.shapes.extraExtraLarge)
-                        .background(
-                            if (selected) {
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
-                            },
-                        ),
-                contentAlignment = Alignment.Center,
+            RememberCircleBadge(
+                size = 36.dp,
+                containerColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
+                    },
+                glassTintBaseColor =
+                    if (selected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.primaryContainer
+                    },
             ) {
                 RememberMaterialRoundedSymbol(
                     name = iconName,

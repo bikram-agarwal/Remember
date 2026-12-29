@@ -23,14 +23,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -63,7 +57,10 @@ import dev.bikram.remember.data.ThemeState
 import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.ViewOptionsPrefs
 import dev.bikram.remember.data.Visibility
+import dev.bikram.remember.ui.common.RememberInlineSearchField
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
+import dev.bikram.remember.ui.components.RememberFilterChip
+import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.home.sortNotes
 import dev.bikram.remember.ui.theme.RememberTheme
 import kotlinx.coroutines.launch
@@ -193,8 +190,7 @@ private fun SingleNoteWidgetConfigContent(
     onCancel: () -> Unit,
 ) {
     val context = LocalContext.current
-    val searchState = rememberTextFieldState()
-    val searchQuery = searchState.text.toString()
+    var searchQuery by remember { mutableStateOf("") }
     var activeFilter by remember { mutableStateOf(SingleNotePickerFilter.ALL) }
 
     val filteredNotes =
@@ -226,7 +222,7 @@ private fun SingleNoteWidgetConfigContent(
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onCancel) {
+                    RememberIconButton(onClick = onCancel) {
                         RememberMaterialRoundedSymbol(
                             name = "close",
                             contentDescription = stringResource(R.string.common_cancel),
@@ -248,49 +244,29 @@ private fun SingleNoteWidgetConfigContent(
                     .padding(contentPadding)
                     .padding(horizontal = 16.dp),
         ) {
-            OutlinedTextField(
-                state = searchState,
-                placeholder = {
-                    Text(text = stringResource(R.string.widget_single_note_search_hint))
-                },
-                leadingIcon = {
-                    RememberMaterialRoundedSymbol(
-                        name = "search",
-                        contentDescription = null,
-                        size = 20.dp,
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchState.clearText() }) {
-                            RememberMaterialRoundedSymbol(
-                                name = "close",
-                                contentDescription = stringResource(R.string.common_cancel),
-                                size = 18.dp,
-                            )
-                        }
-                    }
-                },
-                lineLimits = TextFieldLineLimits.SingleLine,
-                shape = RoundedCornerShape(24.dp),
-                modifier = Modifier.fillMaxWidth(),
+            RememberInlineSearchField(
+                focusRequestKey = 0,
+                query = searchQuery,
+                onQueryChange = { updatedQuery -> searchQuery = updatedQuery },
+                placeholderText = stringResource(R.string.widget_single_note_search_hint),
+                showClearButton = true,
             )
             Spacer(Modifier.height(10.dp))
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                FilterChip(
+                RememberFilterChip(
                     selected = activeFilter == SingleNotePickerFilter.ALL,
                     onClick = { activeFilter = SingleNotePickerFilter.ALL },
                     label = { Text(text = stringResource(R.string.widget_single_note_filter_all)) },
                 )
-                FilterChip(
+                RememberFilterChip(
                     selected = activeFilter == SingleNotePickerFilter.LISTS,
                     onClick = { activeFilter = SingleNotePickerFilter.LISTS },
                     label = { Text(text = stringResource(R.string.widget_single_note_filter_lists)) },
                 )
-                FilterChip(
+                RememberFilterChip(
                     selected = activeFilter == SingleNotePickerFilter.NOTES,
                     onClick = { activeFilter = SingleNotePickerFilter.NOTES },
                     label = { Text(text = stringResource(R.string.widget_single_note_filter_notes)) },

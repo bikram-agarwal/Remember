@@ -24,17 +24,14 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -62,8 +59,10 @@ import dev.bikram.remember.R
 import dev.bikram.remember.data.UpdateCheckSchedule
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.isLandscape
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
+import dev.bikram.remember.ui.components.RememberButton
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.RememberTextButton
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
@@ -153,7 +152,7 @@ internal fun UpdateCheckBottomSheetContent(
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Spacer(Modifier.height(12.dp))
-                        Button(
+                        RememberButton(
                             onClick = { onDownloadClick(availableUpdate) },
                             modifier =
                                 Modifier
@@ -181,7 +180,7 @@ internal fun UpdateCheckBottomSheetContent(
                         }
                         if (showGithubExtraUi && availableUpdate.remoteApkAssetUpdatedAt.isNotBlank()) {
                             Spacer(Modifier.height(8.dp))
-                            TextButton(onClick = onSkipVersionClick) {
+                            RememberTextButton(onClick = onSkipVersionClick) {
                                 Text(stringResource(R.string.settings_update_skip_version))
                             }
                         }
@@ -761,40 +760,18 @@ internal fun UpdateCheckScheduleDropdown(
                 expanded = expanded,
                 onExpandedChange = { isOpen -> expanded = isOpen },
             ) {
-                val schedules = UpdateCheckSchedule.entries
-                val itemColors =
-                    MenuDefaults.selectableItemColors(
-                        containerColor = Color.Transparent,
-                        disabledContainerColor = Color.Transparent,
-                    )
-                RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                    schedules.forEachIndexed { index, option ->
-                        SelectableDropdownMenuItem(
-                            selected = option == selected,
-                            onClick = {
-                                onSelect(option)
-                                expanded = false
-                            },
-                            text = {
-                                Text(
-                                    text = updateScheduleLabel(option),
-                                    maxLines = 1,
-                                    softWrap = false,
-                                )
-                            },
-                            shapes = rememberDropdownMenuItemShapes(index = index, count = schedules.size),
-                            colors = itemColors,
-                            leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                            selectedLeadingIcon = {
-                                RememberMaterialRoundedSymbol(
-                                    name = "check",
-                                    size = 20.dp,
-                                    weight = FontWeight.Medium,
-                                )
-                            },
-                        )
+                val scheduleOptions =
+                    UpdateCheckSchedule.entries.map { option ->
+                        option to updateScheduleLabel(option)
                     }
-                }
+                RememberSlidingSelectableDropdownMenuGroup(
+                    options = scheduleOptions,
+                    selectedValue = selected,
+                    onSelect = { option ->
+                        onSelect(option)
+                        expanded = false
+                    },
+                )
             }
         }
     }

@@ -45,9 +45,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ButtonGroup
-import androidx.compose.material3.ButtonGroupDefaults
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
@@ -56,14 +53,12 @@ import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SplitButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.WavyProgressIndicatorDefaults
 import androidx.compose.runtime.Composable
@@ -115,13 +110,13 @@ import dev.bikram.remember.ui.components.RememberBackupZipActionDialog
 import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberCheckbox
 import dev.bikram.remember.ui.components.RememberConfirmDialog
-import dev.bikram.remember.ui.components.RememberDropdownMenuGroup
-import dev.bikram.remember.ui.components.RememberDropdownMenuItem
+import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberTextButton
-import dev.bikram.remember.ui.components.RememberToggleButton
+import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.components.rememberResponsiveActionButtonSize
 import dev.bikram.remember.ui.edit.MAX_NOTE_MARKDOWN_KB
@@ -647,64 +642,13 @@ private fun ImportMethodSelector(
     onChange: (ImportMethod) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val entries = ImportMethod.entries
-    val labels = entries.map { method -> stringResource(importMethodLabelRes(method)) }
-    val shapes =
-        entries.mapIndexed { index, _ ->
-            when (index) {
-                0 -> ButtonGroupDefaults.connectedLeadingButtonShapes()
-                entries.lastIndex -> ButtonGroupDefaults.connectedTrailingButtonShapes()
-                else -> ButtonGroupDefaults.connectedMiddleButtonShapes()
-            }
-        }
-    val colors =
-        ToggleButtonDefaults.colors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            checkedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            checkedContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-    ButtonGroup(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
-        overflowIndicator = { menuState ->
-            ButtonGroupDefaults.OverflowIndicator(menuState = menuState)
-        },
-    ) {
-        entries.forEachIndexed { index, method ->
-            val label = labels[index]
-            customItem(
-                buttonGroupContent = {
-                    RememberToggleButton(
-                        checked = selectedMethod == method,
-                        onCheckedChange = { checked -> if (checked) onChange(method) },
-                        modifier = Modifier.weight(1f).semantics { role = Role.RadioButton },
-                        shapes = shapes[index],
-                        colors = colors,
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelMedium,
-                            textAlign = TextAlign.Center,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                },
-                menuContent = { menuState ->
-                    RememberDropdownMenuItem(
-                        text = { Text(label) },
-                        onClick = {
-                            onChange(method)
-                            menuState.dismiss()
-                        },
-                    )
-                },
-            )
-        }
-    }
+    val methodOptions = ImportMethod.entries.map { method -> method to stringResource(importMethodLabelRes(method)) }
+    RememberSegmentedToggleGroup(
+        options = methodOptions,
+        selectedValue = selectedMethod,
+        onSelect = onChange,
+        modifier = modifier,
+    )
 }
 
 private fun importMethodLabelRes(method: ImportMethod): Int =
@@ -1582,7 +1526,7 @@ private fun SkipOverwriteDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenuPopup(
+        RememberDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
@@ -1591,39 +1535,14 @@ private fun SkipOverwriteDropdown(
                     false to stringResource(R.string.import_skip_imported_menu_label),
                     true to stringResource(R.string.import_overwrite_imported_menu_label),
                 )
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                overwriteOptions.forEachIndexed { index, (optionOverwrite, optionLabel) ->
-                    SelectableDropdownMenuItem(
-                        selected = overwrite == optionOverwrite,
-                        onClick = {
-                            onChange(optionOverwrite)
-                            expanded = false
-                        },
-                        text = {
-                            Text(
-                                text = optionLabel,
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        },
-                        shapes = rememberDropdownMenuItemShapes(index = index, count = overwriteOptions.size),
-                        colors = itemColors,
-                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                        selectedLeadingIcon = {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 20.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        },
-                    )
-                }
-            }
+            RememberSlidingSelectableDropdownMenuGroup(
+                options = overwriteOptions,
+                selectedValue = overwrite,
+                onSelect = { optionOverwrite ->
+                    onChange(optionOverwrite)
+                    expanded = false
+                },
+            )
         }
     }
 }
@@ -2387,45 +2306,22 @@ private fun ImportModeDropdown(
                 weight = FontWeight.Medium,
             )
         }
-        DropdownMenuPopup(
+        RememberDropdownMenuPopup(
             expanded = expanded,
             onDismissRequest = { expanded = false },
         ) {
-            val modes = ImportMode.entries
-            val itemColors =
-                MenuDefaults.selectableItemColors(
-                    containerColor = Color.Transparent,
-                    disabledContainerColor = Color.Transparent,
-                )
-            RememberDropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                modes.forEachIndexed { index, mode ->
-                    SelectableDropdownMenuItem(
-                        selected = mode == importMode,
-                        onClick = {
-                            onChange(mode)
-                            expanded = false
-                        },
-                        text = {
-                            Text(
-                                text = stringResource(modeLabelRes(mode)),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                        shapes = rememberDropdownMenuItemShapes(index = index, count = modes.size),
-                        colors = itemColors,
-                        leadingIcon = { Spacer(Modifier.size(20.dp)) },
-                        selectedLeadingIcon = {
-                            RememberMaterialRoundedSymbol(
-                                name = "check",
-                                size = 20.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        },
-                    )
+            val modeOptions =
+                ImportMode.entries.map { mode ->
+                    mode to stringResource(modeLabelRes(mode))
                 }
-            }
+            RememberSlidingSelectableDropdownMenuGroup(
+                options = modeOptions,
+                selectedValue = importMode,
+                onSelect = { mode ->
+                    onChange(mode)
+                    expanded = false
+                },
+            )
         }
     }
 }

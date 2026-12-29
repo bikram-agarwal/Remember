@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChipDefaults
@@ -49,12 +48,16 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.ResponsiveActionLayout
 import dev.bikram.remember.ui.common.responsiveActionLayout
 import dev.bikram.remember.ui.components.RememberActionLabel
+import dev.bikram.remember.ui.components.RememberAssistChip
 import dev.bikram.remember.ui.components.RememberFilterChip
 import dev.bikram.remember.ui.components.RememberOutlinedButton
+import dev.bikram.remember.ui.components.rememberRememberFilterChipBorder
+import dev.bikram.remember.ui.components.rememberRememberFilterChipColors
 import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appClickable
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -402,13 +405,23 @@ internal fun BackupSection(
                             val localSelected = backupState.encryptLocalBackups && hasLocalFolder
                             val cloudAvailable = hasCloudFolder || cloudSelected
                             val localAvailable = hasLocalFolder || localSelected
+                            val liquidGlass = LocalLiquidGlass.current
                             val unavailableChipColors =
-                                FilterChipDefaults.filterChipColors(
-                                    labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                    iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                )
+                                if (liquidGlass) {
+                                    FilterChipDefaults.filterChipColors(
+                                        containerColor =
+                                            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.20f),
+                                        labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                        iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    )
+                                } else {
+                                    FilterChipDefaults.filterChipColors(
+                                        labelColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                        iconColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    )
+                                }
                             val unavailableChipBorder =
-                                FilterChipDefaults.filterChipBorder(
+                                rememberRememberFilterChipBorder(
                                     enabled = false,
                                     selected = false,
                                 )
@@ -420,13 +433,13 @@ internal fun BackupSection(
                                     selected = cloudSelected,
                                     colors =
                                         if (cloudAvailable) {
-                                            FilterChipDefaults.filterChipColors()
+                                            rememberRememberFilterChipColors()
                                         } else {
                                             unavailableChipColors
                                         },
                                     border =
                                         if (cloudAvailable) {
-                                            FilterChipDefaults.filterChipBorder(enabled = true, selected = cloudSelected)
+                                            rememberRememberFilterChipBorder(enabled = true, selected = cloudSelected)
                                         } else {
                                             unavailableChipBorder
                                         },
@@ -486,13 +499,13 @@ internal fun BackupSection(
                                     selected = localSelected,
                                     colors =
                                         if (localAvailable) {
-                                            FilterChipDefaults.filterChipColors()
+                                            rememberRememberFilterChipColors()
                                         } else {
                                             unavailableChipColors
                                         },
                                     border =
                                         if (localAvailable) {
-                                            FilterChipDefaults.filterChipBorder(enabled = true, selected = localSelected)
+                                            rememberRememberFilterChipBorder(enabled = true, selected = localSelected)
                                         } else {
                                             unavailableChipBorder
                                         },
@@ -549,14 +562,18 @@ internal fun BackupSection(
                                     },
                                 )
                             }
-                            AssistChip(
+                            RememberAssistChip(
                                 onClick = ::openChangePasswordDialog,
                                 shape = ButtonDefaults.outlinedShape,
                                 border =
-                                    AssistChipDefaults.assistChipBorder(
-                                        enabled = true,
-                                        borderColor = MaterialTheme.colorScheme.primary,
-                                    ),
+                                    if (liquidGlass) {
+                                        null
+                                    } else {
+                                        AssistChipDefaults.assistChipBorder(
+                                            enabled = true,
+                                            borderColor = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
                                 label = {
                                     Text(
                                         text = stringResource(R.string.backup_encryption_chip_change_password),

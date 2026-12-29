@@ -66,6 +66,9 @@ import dev.bikram.remember.ui.components.settings.GroupPosition
 import dev.bikram.remember.ui.components.settings.GroupedListColumn
 import dev.bikram.remember.ui.components.settings.GroupedListItem
 import dev.bikram.remember.ui.feedback.appCombinedClickable
+import dev.bikram.remember.ui.theme.LocalIsDark
+import dev.bikram.remember.ui.theme.LocalLiquidGlass
+import dev.bikram.remember.ui.theme.liquidGlassCardReflection
 import dev.bikram.remember.update.OBTAINX_PACKAGE_ID
 import kotlinx.coroutines.launch
 
@@ -255,9 +258,27 @@ private fun AboutSettingsBlock(
     val pillIconSize = if (isSmallLandscape) 18.dp else 20.dp
     val pillIconSpacer = if (isSmallLandscape) 6.dp else 8.dp
 
-    GroupedListColumn {
-        GroupedListItem(position = GroupPosition.ONLY) {
-            Box(modifier = Modifier.fillMaxWidth()) {
+    val liquidGlass = LocalLiquidGlass.current
+    val isDark = LocalIsDark.current
+    val colorScheme = MaterialTheme.colorScheme
+    val cardShape = MaterialTheme.shapes.largeIncreased
+    val aboutCardContent: @Composable () -> Unit = {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (liquidGlass) {
+                            Modifier.liquidGlassCardReflection(
+                                shape = cardShape,
+                                outlineColor = colorScheme.outlineVariant,
+                                isDark = isDark,
+                            )
+                        } else {
+                            Modifier
+                        },
+                    ),
+        ) {
                 if (isLandscape) {
                     Box(
                         modifier =
@@ -542,6 +563,21 @@ private fun AboutSettingsBlock(
                         isSmallLandscape = isSmallLandscape,
                     )
                 }
+            }
+        }
+    if (liquidGlass) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = cardShape,
+            color = colorScheme.surfaceContainerLowest,
+            tonalElevation = 1.dp,
+            shadowElevation = 3.dp,
+            content = aboutCardContent,
+        )
+    } else {
+        GroupedListColumn {
+            GroupedListItem(position = GroupPosition.ONLY) {
+                aboutCardContent()
             }
         }
     }
