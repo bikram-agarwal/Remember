@@ -1014,7 +1014,7 @@
     <string name="settings_critical_full_screen_alarm_desc">Wake the lock screen with a full-screen alarm for Critical reminders</string>
     <string name="settings_critical_full_screen_alarm_permission_desc">Requires full-screen notification permission in system settings</string>
     <plurals name="critical_alarm_badge_count">
-        <item quantity="one">Critical</item>
+        <item quantity="one">%1$d Critical</item>
         <item quantity="other">%1$d Critical</item>
     </plurals>
     <string name="critical_alarm_due_at_format">Due %1$s</string>

@@ -243,8 +243,15 @@ class CriticalAlarmTest {
                 items =
                     listOf(
                         ChecklistItemEntity(id = 10L, noteId = 2L, text = "Done item", checked = true, sortOrder = 0.0),
-                        ChecklistItemEntity(id = 11L, noteId = 2L, text = "Feed cat", checked = false, sortOrder = 1.0),
-                        ChecklistItemEntity(id = 12L, noteId = 2L, text = "Lock door", checked = false, sortOrder = 2.0),
+                        ChecklistItemEntity(id = 11L, noteId = 2L, text = "Drinkables", checked = false, sortOrder = 1.0),
+                        ChecklistItemEntity(
+                            id = 12L,
+                            noteId = 2L,
+                            text = "Coffee",
+                            checked = false,
+                            sortOrder = 2.0,
+                            parentId = 11L,
+                        ),
                     ),
             )
         val checklistDisplay =
@@ -256,7 +263,13 @@ class CriticalAlarmTest {
                 allItemsCheckedText = "All done",
             )
         assertTrue(checklistDisplay.isChecklist)
-        assertEquals(listOf("Feed cat", "Lock door"), checklistDisplay.previewLines)
+        assertEquals(
+            listOf(
+                "$NOTIFICATION_CHECKBOX_UNCHECKED Drinkables",
+                "${NOTIFICATION_CHILD_CHECKBOX_INDENT}Coffee",
+            ),
+            checklistDisplay.previewLines,
+        )
     }
 
     @Test

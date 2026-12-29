@@ -116,9 +116,9 @@ Files are handled like shared files, with these differences:
 - Dropping multiple Markdown or text files, or a Markdown `.zip`, shows how many notes were imported and selects them on the Notes tab.
 - File drops are disabled while a note or checklist is in edit mode, so dragged text can go into your content instead. Switch to view mode or return to the notes list to drop files.
 
-### Importing and exporting Markdown
+### Importing and exporting notes
 
-Remember supports `.md`, `.markdown`, and `.txt` files (up to 512 KB and 30,000 characters each) for notes and checklists.
+Remember supports importing `.md`, `.markdown`, and `.txt` files (up to 512 KB and 30,000 characters each) and exporting notes or checklists as **Markdown (`.md`)**, **Plain text (`.txt`)**, or formatted **PDF (`.pdf`)**.
 
 **Import multiple files**
 1.  Tap `+` → **Import**.
@@ -133,14 +133,17 @@ Each file's name, without its extension, becomes the title of the new note or ch
 3.  Choose **Import MD** and select a file.
 
 **Export a single note or checklist**
-Open a note or checklist with content and tap `⋮` → **Export MD** to save a `.md` file.
+Open a note or checklist with content, tap `⋮` → **Export**, and choose a format:
+- **Markdown (`.md`):** Preserves Markdown formatting and checklist syntax.
+- **Plain text (`.txt`):** Clean, readable text without Markdown syntax.
+- **PDF (`.pdf`):** Formatted document for sharing or printing, including your cover image, tags, and interactive checklist boxes.
 
 **Export multiple notes or checklists**
 1.  On the Notes tab, long-press an item to enter multi-select mode.
 2.  Select the items you want to export.
-3.  Tap **Export** in the bottom selection bar.
+3.  Tap the `⋮` FAB → **Export**, then choose **Markdown**, **Plain text**, or **PDF**.
 
-Remember creates a `.zip` archive containing a separate `.md` file for each item.
+Remember creates a `.zip` archive containing one exported file for each selected item.
 
 ### Troubleshooting sharing and file imports
 
@@ -222,14 +225,19 @@ Importance controls how noticeable a reminder is when it fires. It does not cont
 
 - **Low:** Silent, with no status bar icon or vibration.
 - **Normal:** Uses the standard notification sound. Vibration is off by default; to turn it on, edit the **Reminders (Normal)** channel in Android System Settings.
-- **High:** Appears as a heads-up alert and is treated as an alarm. Use it when a reminder needs to be immediately noticeable.
-- **Critical:** Re-alerts every 15 minutes until you snooze it, mark it done, or lower its importance. Overdue items ring together. Swiping the notification away does not stop repeats. Opening the notification shade quiets an active alert early.
+- **High:** Appears as a heads-up banner with alarm-level timing priority. Use it when a reminder needs to be immediately noticeable.
+- **Critical:** Re-alerts every 15 minutes until you snooze it, mark it done, or lower its importance. Overdue items ring together, and swiping the notification away does not stop repeats. Opening the notification shade quiets an active alert early.
 
-Critical reminders have two alert modes:
-- **Alarm Mode** (30 seconds, 1 minute, and so on) acts as a full system alarm. It uses your alarm volume and tone, overrides silent and vibrate modes, and passes through Do Not Disturb if DND allows alarms.
-- **Chime Mode** (Single chime) plays your High-importance notification sound once per 15-minute alert cycle. It respects silent mode and DND limits.
+**Critical** reminders have two alert modes:
+- **Alarm Mode:** Acts as a full system alarm using your alarm volume and tone. Plays for the duration you set (30 seconds, 1, 2, or 5 minutes), then repeats every 15 minutes. Overrides silent and vibrate modes, and works during Do Not Disturb if DND allows alarms.
+- **Chime Mode (Single chime):** Plays your High-importance notification sound once every 15 minutes. Respects silent mode.
 
-To switch modes or change the alarm duration, go to Settings → Notifications → **Critical reminder type**. To customize the alarm sound, edit the **Reminders (Critical)** channel in Android System Settings.
+To switch modes or change the alarm duration, go to Settings → Notifications → **Critical reminder type**. To customize the sound, edit the **Reminders (Critical)** channel in Android System Settings.
+
+**Full-screen Critical alerts (optional):** Turn it on in Settings → Notifications to show a full-screen alert over the lock screen whenever a Critical reminder fires or repeats.
+- **Actions:** Mark done, snooze, open the note, or silence the alarm (including with the volume buttons). Multiple overdue reminders appear in one scrollable list.
+- **Appearance & privacy:** Follows your **Visibility / App lock** settings. Private and locked notes hide body text, cover images, and tags; Secret notes hide the title as well.
+- **Android 14+:** On Play Store installs, enabling the toggle may prompt you to allow **Full screen notifications** in Android System Settings.
 
 ### Recurring reminders
 
@@ -362,7 +370,7 @@ Palette style applies to presets and custom colors. Material You manages its own
 - **UI scale** makes the whole interface smaller or larger (75% to 125%). Text, icons, and spacing change together.
 - **Surface shading** adjusts how strongly theme colors tint surfaces. Disabled in Black mode.
 - **Progressive blur** adds a gradual blur at the top and bottom edges as content scrolls underneath.
-- **Liquid Glass** (Android 13+) applies curved, refractive glass styling to floating bars, sheets, menus, and dialogs, and automatically syncs to paired browsers.
+- **Liquid Glass** (Android 13+) applies curved, refractive glass styling to floating bars, adaptive landscape navigation rails, sheets, menus, dialogs, and full-screen Critical alerts, and automatically syncs to paired browsers.
 
 ### Notes UI
 
@@ -500,11 +508,11 @@ Attachments and pictures are not included in Auto Backup. To transfer those too,
 
 ### Visibility: Normal, Private, and Secret
 
-Visibility controls what appears in notifications and widgets. It is not a sharing or encryption setting.
+Visibility controls what appears in notifications, full-screen critical alerts, and widgets. It is not a sharing or encryption setting.
 
-- **Normal:** The title and note content can appear in notifications and widgets.
-- **Private:** Hides notification body content and widget preview text.
-- **Secret:** Hides both the note title and body from notifications and keeps the item out of widgets entirely.
+- **Normal:** The title and note content can appear in notifications, full-screen critical alerts, and widgets.
+- **Private:** Hides body content, cover images, and tags from notifications, full-screen critical alerts, and widget previews.
+- **Secret:** Hides both the note title and body from notifications and full-screen critical alerts, and keeps the item out of widgets entirely.
 
 ### App lock
 

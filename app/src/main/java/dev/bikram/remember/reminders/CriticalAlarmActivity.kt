@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -78,6 +77,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -123,7 +123,7 @@ import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberActionLabel
 import dev.bikram.remember.ui.components.RememberButton
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
-import dev.bikram.remember.ui.components.RememberFilledTonalIconButton
+import dev.bikram.remember.ui.components.RememberIconButton
 import dev.bikram.remember.ui.components.RememberOutlinedButton
 import dev.bikram.remember.ui.components.RememberSurface
 import dev.bikram.remember.ui.components.TagChipFilled
@@ -152,7 +152,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import javax.inject.Inject
 
 /**
@@ -306,7 +305,11 @@ internal fun buildCriticalAlarmDisplay(
                 listOf(allItemsCheckedText)
             } else {
                 checklistRows.take(maxPreviewLines).map { row ->
-                    if (row.isNested) "    ${row.text}" else row.text
+                    if (row.isNested) {
+                        "$NOTIFICATION_CHILD_CHECKBOX_INDENT${row.text}"
+                    } else {
+                        "$NOTIFICATION_CHECKBOX_UNCHECKED ${row.text}"
+                    }
                 }
             }
         } else {
@@ -387,7 +390,6 @@ class CriticalAlarmActivity : ComponentActivity() {
 
         setShowWhenLocked(true)
         setTurnScreenOn(true)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         enableEdgeToEdge()
 
         updateTriggeredNoteFromIntent(intent)
@@ -404,6 +406,18 @@ class CriticalAlarmActivity : ComponentActivity() {
 
             var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
             var refreshVersion by remember { mutableIntStateOf(0) }
+
+            val keepScreenOn =
+                reminderState.criticalRingDuration.ringsLikeAlarm &&
+                    !alertSilencedState.value &&
+                    snoozeTargetsState.value == null
+            LaunchedEffect(keepScreenOn) {
+                if (keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             LaunchedEffect(Unit) {
                 while (true) {
@@ -488,21 +502,22 @@ class CriticalAlarmActivity : ComponentActivity() {
         updateTriggeredNoteFromIntent(intent)
     }
 
-    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            when (event.keyCode) {
-                KeyEvent.KEYCODE_VOLUME_UP,
-                KeyEvent.KEYCODE_VOLUME_DOWN,
-                KeyEvent.KEYCODE_VOLUME_MUTE,
-                -> {
-                    if (!alertSilencedState.value) {
-                        silenceRingingOnly()
-                        return true
-                    }
+    override fun onKeyDown(
+        keyCode: Int,
+        event: KeyEvent?,
+    ): Boolean {
+        when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP,
+            KeyEvent.KEYCODE_VOLUME_DOWN,
+            KeyEvent.KEYCODE_VOLUME_MUTE,
+            -> {
+                if (!alertSilencedState.value) {
+                    silenceRingingOnly()
+                    return true
                 }
             }
         }
-        return super.dispatchKeyEvent(event)
+        return super.onKeyDown(keyCode, event)
     }
 
     private fun updateTriggeredNoteFromIntent(sourceIntent: Intent?) {
@@ -657,12 +672,13 @@ private fun CriticalAlarmScreen(
     onOpenNote: (Long) -> Unit,
 ) {
     val context = LocalContext.current
+    val locale = LocalLocale.current.platformLocale
     val zoneId = remember { ZoneId.systemDefault() }
     val is24Hour = remember(context) { DateFormat.is24HourFormat(context) }
     val timeFormatter = remember(context) { timeFormatterFor(context) }
-    val clockDigitsFormatter = remember(is24Hour) { DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm", Locale.getDefault()) }
-    val meridiemFormatter = remember { DateTimeFormatter.ofPattern("a", Locale.getDefault()) }
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault()) }
+    val clockDigitsFormatter = remember(is24Hour, locale) { DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm", locale) }
+    val meridiemFormatter = remember(locale) { DateTimeFormatter.ofPattern("a", locale) }
+    val dateFormatter = remember(locale) { DateTimeFormatter.ofPattern("EEE, MMM d", locale) }
     val zonedNow = remember(nowMillis, zoneId) { ZonedDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId) }
     val clockDigits = remember(zonedNow, clockDigitsFormatter) { zonedNow.format(clockDigitsFormatter) }
     val meridiem = remember(zonedNow, meridiemFormatter, is24Hour) { if (is24Hour) null else zonedNow.format(meridiemFormatter) }
@@ -917,9 +933,10 @@ private fun CriticalAlarmHeader(
                 maxLines = 1,
             )
             if (!meridiem.isNullOrBlank()) {
+                val locale = LocalLocale.current.platformLocale
                 Spacer(Modifier.width(6.dp))
                 Text(
-                    text = meridiem.uppercase(Locale.getDefault()),
+                    text = meridiem.uppercase(locale),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.primary,
@@ -933,50 +950,33 @@ private fun CriticalAlarmHeader(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Surface(
-                shape = emblemShape,
-                color = MaterialTheme.colorScheme.errorContainer,
-                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                modifier = Modifier.size(28.dp),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    RememberMaterialRoundedSymbol(
-                        name = if (isSilenced && ringsLikeAlarm) "notifications_off" else "alarm",
-                        size = 15.dp,
-                    )
-                }
-            }
             Text(
                 text = dateText,
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 fontWeight = FontWeight.Medium,
             )
-            Text(
-                text = "·",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            Surface(
+                shape = emblemShape,
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                modifier = Modifier.size(26.dp),
             ) {
-                Box(
-                    modifier =
-                        Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(statusAccentColor),
-                )
-                Text(
-                    text = badgeText,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = statusAccentColor,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    RememberMaterialRoundedSymbol(
+                        name = if (isSilenced && ringsLikeAlarm) "notifications_off" else "alarm",
+                        size = 14.dp,
+                    )
+                }
             }
+            Text(
+                text = badgeText,
+                style = MaterialTheme.typography.titleSmall,
+                color = statusAccentColor,
+                fontWeight = FontWeight.SemiBold,
+            )
         }
     }
 }
@@ -1087,7 +1087,12 @@ private fun CriticalAlarmSingleSheetBlock(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        CriticalAlarmUnifiedSheet(modifier = Modifier.fillMaxWidth()) {
+        CriticalAlarmUnifiedSheet(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+        ) {
             Column(
                 modifier =
                     Modifier
@@ -1101,6 +1106,7 @@ private fun CriticalAlarmSingleSheetBlock(
                     openNoteLabel = openNoteLabel,
                     showNoteContent = showNoteContent,
                     onOpenNote = onOpenNote,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
 
                 Spacer(Modifier.height(16.dp))
@@ -1162,12 +1168,12 @@ private fun CriticalAlarmSingleNoteContent(
     openNoteLabel: String,
     showNoteContent: Boolean,
     onOpenNote: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Column(
         modifier =
-            Modifier
+            modifier
                 .fillMaxWidth()
-                .heightIn(max = 320.dp)
                 .verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -1182,7 +1188,7 @@ private fun CriticalAlarmSingleNoteContent(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             CriticalAlarmNoteBadge(
@@ -1211,20 +1217,19 @@ private fun CriticalAlarmSingleNoteContent(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            RememberFilledTonalIconButton(
+            RememberIconButton(
                 onClick = onOpenNote,
                 tooltipLabel = openNoteLabel,
                 colors =
-                    IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.72f),
+                    IconButtonDefaults.iconButtonColors(
                         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                     ),
                 modifier =
                     Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .semantics { contentDescription = openNoteLabel },
             ) {
-                RememberMaterialRoundedSymbol(name = "open_in_new", size = 18.dp)
+                RememberMaterialRoundedSymbol(name = "open_in_new", size = 20.dp)
             }
         }
 
@@ -1250,14 +1255,8 @@ private fun CriticalAlarmSingleNoteContent(
         } else if (showNoteContent && display.previewLines.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 display.previewLines.forEach { previewLine ->
-                    val renderedLine =
-                        if (display.isChecklist) {
-                            "$NOTIFICATION_CHECKBOX_UNCHECKED $previewLine"
-                        } else {
-                            previewLine
-                        }
                     Text(
-                        text = renderedLine,
+                        text = previewLine,
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
@@ -1608,10 +1607,7 @@ private fun CriticalAlarmMultiNoteCard(
                         }
                     } else if (showNoteContent && display.previewLines.isNotEmpty()) {
                         Text(
-                            text =
-                                display.previewLines.joinToString("\n") { line ->
-                                    if (display.isChecklist) "$NOTIFICATION_CHECKBOX_UNCHECKED $line" else line
-                                },
+                            text = display.previewLines.joinToString("\n"),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,

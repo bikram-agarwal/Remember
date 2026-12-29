@@ -74,20 +74,9 @@ class ReminderScheduler(
             cancelNotification(note.id)
             return
         }
-        val activeReminders = note.getActiveReminders()
-        if (activeReminders.isEmpty()) {
-            cancel(note.id)
-            return
-        }
-        cancel(note.id)
         val now = System.currentTimeMillis()
+        scheduleFutureReminders(note, now)
         val keepUntilDone = keepReminderNotificationsUntilDone()
-        activeReminders.take(MAX_REMINDERS_PER_NOTE).forEachIndexed { index, reminder ->
-            val at = reminder.reminderAt
-            if (at > now) {
-                schedule(note.id, index, at, note.importance)
-            }
-        }
         val indexToShow = latestDueReminderIndex(note, now)
         if (indexToShow != null) {
             ReminderReceiver.showNotification(
@@ -100,6 +89,23 @@ class ReminderScheduler(
                 silent = silentDueNotification,
             )
         }
+    }
+
+    /** Replaces all pending alarms for [note] with only its future reminder slots. */
+    fun scheduleFutureReminders(
+        note: NoteEntity,
+        now: Long = System.currentTimeMillis(),
+    ) {
+        cancel(note.id)
+        if (note.trashed || note.archived || note.completedAt != null) return
+        note
+            .getActiveReminders()
+            .take(MAX_REMINDERS_PER_NOTE)
+            .forEachIndexed { index, reminder ->
+                if (reminder.reminderAt > now) {
+                    schedule(note.id, index, reminder.reminderAt, note.importance)
+                }
+            }
     }
 
     fun cancel(noteId: Long) {
@@ -219,6 +225,8 @@ class ReminderScheduler(
         }
     }
 
+    fun isManuallyPinned(noteId: Long): Boolean = ManualPinnedNotificationStore.isPinned(context, noteId)
+
     fun cancelNotification(noteId: Long) {
         val notificationManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         notificationManager.cancel(pendingRequestCodeForNote(noteId))
@@ -282,6 +290,7 @@ class ReminderScheduler(
             reminderIndex = legacyReminderIndex ?: 0,
             keepUntilDone = keepUntilDone,
             onlyAlertOnce = true,
+            silent = true,
         )
     }
 
@@ -631,3 +640,34 @@ internal fun refreshedNotificationKeepsUntilDone(
     currentlyRestoresOnDismiss: Boolean,
     keepUntilDonePref: Boolean,
 ): Boolean = currentlyRestoresOnDismiss && keepUntilDonePref
+
+internal enum class EditedNoteNotificationAction {
+    CANCEL,
+    REFRESH_SILENTLY,
+    POST_DUE,
+    NONE,
+}
+
+/**
+ * Decides what to do with a note's notification after an edit save.
+ *
+ * Moving or clearing a previously due reminder cancels the stale notification (matching Snooze),
+ * unless the user manually pinned it via long-press Notify. Manual Notify posts on notes with no
+ * prior due reminder and still-overdue notes stay in the shade and refresh silently.
+ */
+internal fun resolveEditedNoteNotificationAction(
+    hadDueReminderBefore: Boolean,
+    hasDueReminderAfter: Boolean,
+    isNotificationActive: Boolean,
+    isManuallyPinned: Boolean,
+): EditedNoteNotificationAction =
+    when {
+        isNotificationActive && hadDueReminderBefore && !hasDueReminderAfter && !isManuallyPinned ->
+            EditedNoteNotificationAction.CANCEL
+        isNotificationActive ->
+            EditedNoteNotificationAction.REFRESH_SILENTLY
+        hasDueReminderAfter && !hadDueReminderBefore ->
+            EditedNoteNotificationAction.POST_DUE
+        else ->
+            EditedNoteNotificationAction.NONE
+    }
