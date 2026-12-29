@@ -26,4 +26,74 @@ class ReminderSchedulerTest {
 
         assertEquals(dismissIds.size, dismissIds.toSet().size)
     }
+
+    @Test
+    fun moving_or_clearing_due_reminder_cancels_stale_notification() {
+        assertEquals(
+            EditedNoteNotificationAction.CANCEL,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = true,
+                hasDueReminderAfter = false,
+                isNotificationActive = true,
+                isManuallyPinned = false,
+            ),
+        )
+    }
+
+    @Test
+    fun manually_pinned_or_manual_notify_notification_refreshes_silently() {
+        assertEquals(
+            EditedNoteNotificationAction.REFRESH_SILENTLY,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = true,
+                hasDueReminderAfter = false,
+                isNotificationActive = true,
+                isManuallyPinned = true,
+            ),
+        )
+        assertEquals(
+            EditedNoteNotificationAction.REFRESH_SILENTLY,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = false,
+                hasDueReminderAfter = false,
+                isNotificationActive = true,
+                isManuallyPinned = false,
+            ),
+        )
+    }
+
+    @Test
+    fun editing_still_overdue_note_refreshes_silently_without_reposting_if_already_dismissed() {
+        assertEquals(
+            EditedNoteNotificationAction.REFRESH_SILENTLY,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = true,
+                hasDueReminderAfter = true,
+                isNotificationActive = true,
+                isManuallyPinned = false,
+            ),
+        )
+        assertEquals(
+            EditedNoteNotificationAction.NONE,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = true,
+                hasDueReminderAfter = true,
+                isNotificationActive = false,
+                isManuallyPinned = false,
+            ),
+        )
+    }
+
+    @Test
+    fun newly_due_reminder_on_save_posts_notification() {
+        assertEquals(
+            EditedNoteNotificationAction.POST_DUE,
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = false,
+                hasDueReminderAfter = true,
+                isNotificationActive = false,
+                isManuallyPinned = false,
+            ),
+        )
+    }
 }

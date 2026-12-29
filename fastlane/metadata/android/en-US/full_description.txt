@@ -4,7 +4,7 @@ Remember is built around one simple idea: if you dismiss a reminder without fini
 * Automatically restore accidentally dismissed reminder notifications until marked done.
 * Check off checklist items directly from expanded notifications, and read formatted multi-line Markdown notes (with cover images) right in your notification shade.
 * Add up to three reminders per note.
-* Choose normal reminders, high-importance heads-up alerts, critical reminders that ring like an alarm every 15 minutes until done, or a quiet summary notification pinned in your shade.
+* Choose normal reminders, high-importance heads-up alerts, critical reminders that ring like an alarm every 15 minutes until done (with optional full-screen alerts), or a quiet summary notification pinned in your shade.
 
 <b>━━ 🔔 NOTIFICATION ACTIONS ━━</b>
 Add one-tap actions directly to reminder notifications so you can act without opening the app:
@@ -24,7 +24,7 @@ Set reminders and snooze with Timing (soon, later today, this evening) or Durati
 * Rich Markdown notes with headings, bold, italics, underline, links, and code blocks; pasted web or document text keeps its formatting.
 * Add cover pictures, attachments, and icons from hundreds of symbols or the full emoji set.
 * Nested checklists for groceries, packing lists, or project steps.
-* Convert between notes and checklists, or export as .md files (individually or bulk ZIP).
+* Convert between notes and checklists, or export as Markdown, plain text, or formatted PDF with cover images and interactive checkboxes (individually or bulk ZIP).
 
 <b>━━ 🔍 ORGANIZE AND FIND THINGS ━━</b>
 Use tags, stars, archive, trash, full-text search (across all notes or inside a single note, with highlighted matches), filters, sorting, and bulk actions.

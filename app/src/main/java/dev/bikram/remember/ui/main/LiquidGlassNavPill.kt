@@ -262,8 +262,7 @@ private fun RememberLiquidGlassNavPillBody(
                                 return (directionalMain - measuredThumbMain * 0.5f) / measuredSlotStride
                             }
 
-                            fun positionToTabIndex(pointerMain: Float): Int =
-                                positionToFraction(pointerMain).roundToInt().coerceIn(0, tabCount - 1)
+                            fun positionToTabIndex(pointerMain: Float): Int = positionToFraction(pointerMain).roundToInt().coerceIn(0, tabCount - 1)
 
                             val downMain = if (isVertical) downChange.position.y else downChange.position.x
                             val downTabIndex = positionToTabIndex(downMain)

@@ -1,8 +1,12 @@
 package dev.bikram.remember.data
 
 import androidx.room.withTransaction
+import dev.bikram.remember.reminders.EARLY_DELIVERY_TOLERANCE_MILLIS
+import dev.bikram.remember.reminders.EditedNoteNotificationAction
 import dev.bikram.remember.reminders.ReminderScheduler
+import dev.bikram.remember.reminders.latestDueReminderIndex
 import dev.bikram.remember.reminders.needsCriticalRepeat
+import dev.bikram.remember.reminders.resolveEditedNoteNotificationAction
 
 /**
  * Everything a note's reminders need once the note itself is stored: resolving which reminder
@@ -40,22 +44,37 @@ internal class NoteReminderCoordinator(
         return listOf(NoteReminder(optionPrimaryAt, options.recurrence)).limitedToReminderSlots()
     }
 
-    suspend fun rescheduleReminder(
+    suspend fun syncReminderAfterEdit(
         id: Long,
-        at: Long?,
+        previousNote: NoteEntity?,
     ) {
-        scheduler?.cancel(id)
-        if (at != null) {
-            val noteWithItems = noteDao.get(id)
-            if (noteWithItems != null) {
-                scheduler?.scheduleOrShow(noteWithItems.note, noteWithItems.items)
-            }
-        }
-    }
-
-    suspend fun refreshNotificationIfActive(id: Long) {
+        val schedulerNonNull = scheduler ?: return
         val row = noteDao.get(id) ?: return
-        scheduler?.refreshNotificationIfActive(row.note, row.items)
+        val note = row.note
+        if (note.trashed || note.archived || note.completedAt != null) {
+            schedulerNonNull.cancel(id)
+            schedulerNonNull.cancelNotification(id)
+            return
+        }
+        val now = clock()
+        schedulerNonNull.scheduleFutureReminders(note, now)
+        val hadDueReminderBefore =
+            previousNote != null &&
+                latestDueReminderIndex(previousNote, now + EARLY_DELIVERY_TOLERANCE_MILLIS) != null
+        val hasDueReminderAfter = latestDueReminderIndex(note, now) != null
+        when (
+            resolveEditedNoteNotificationAction(
+                hadDueReminderBefore = hadDueReminderBefore,
+                hasDueReminderAfter = hasDueReminderAfter,
+                isNotificationActive = schedulerNonNull.isNotificationActive(id),
+                isManuallyPinned = schedulerNonNull.isManuallyPinned(id),
+            )
+        ) {
+            EditedNoteNotificationAction.CANCEL -> schedulerNonNull.cancelNotification(id)
+            EditedNoteNotificationAction.REFRESH_SILENTLY -> schedulerNonNull.refreshNotificationIfActive(note, row.items)
+            EditedNoteNotificationAction.POST_DUE -> schedulerNonNull.scheduleOrShow(note, row.items)
+            EditedNoteNotificationAction.NONE -> Unit
+        }
     }
 
     suspend fun refreshNotificationVisibilityPreview(

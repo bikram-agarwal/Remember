@@ -215,8 +215,7 @@ internal class NoteContentWriter(
         val noteEntity = unsyncedNote.withSyncedPrimaryReminder()
         noteDao.update(noteEntity)
         tagRepository?.replaceTagsForNote(id, options.tags)
-        reminderCoordinator.rescheduleReminder(id, noteEntity.reminderAt)
-        reminderCoordinator.refreshNotificationIfActive(id)
+        reminderCoordinator.syncReminderAfterEdit(id, existing)
         if (oldPictureUri != null && oldPictureUri != options.pictureUri) {
             mediaMaintenance.cleanupUnreferencedMedia(listOf(oldPictureUri))
         }
@@ -282,11 +281,7 @@ internal class NoteContentWriter(
                 applyUpdates()
             }
         if (didUpdate) tagRepository?.replaceTagsForNote(id, options.tags)
-        if (didUpdate) {
-            val noteEntity = noteDao.get(id)?.note
-            reminderCoordinator.rescheduleReminder(id, noteEntity?.reminderAt)
-        }
-        if (didUpdate) reminderCoordinator.refreshNotificationIfActive(id)
+        if (didUpdate) reminderCoordinator.syncReminderAfterEdit(id, existingNote)
         if (didUpdate) {
             if (oldPictureUri != null && oldPictureUri != options.pictureUri) {
                 mediaMaintenance.cleanupUnreferencedMedia(listOf(oldPictureUri))
@@ -338,6 +333,7 @@ internal class NoteContentWriter(
                 true
             }
         }
+        val previousNote = noteDao.get(id)?.note
         val didConvert =
             if (database != null) {
                 database.withTransaction { applyConversion() }
@@ -346,9 +342,7 @@ internal class NoteContentWriter(
             }
         if (didConvert) {
             tagRepository?.replaceTagsForNote(id, options.tags)
-            val noteEntity = noteDao.get(id)?.note
-            reminderCoordinator.rescheduleReminder(id, noteEntity?.reminderAt)
-            reminderCoordinator.refreshNotificationIfActive(id)
+            reminderCoordinator.syncReminderAfterEdit(id, previousNote)
         }
         return didConvert
     }
@@ -392,6 +386,7 @@ internal class NoteContentWriter(
                 true
             }
         }
+        val previousNote = noteDao.get(id)?.note
         val didConvert =
             if (database != null) {
                 database.withTransaction { applyConversion() }
@@ -400,9 +395,7 @@ internal class NoteContentWriter(
             }
         if (didConvert) {
             tagRepository?.replaceTagsForNote(id, options.tags)
-            val noteEntity = noteDao.get(id)?.note
-            reminderCoordinator.rescheduleReminder(id, noteEntity?.reminderAt)
-            reminderCoordinator.refreshNotificationIfActive(id)
+            reminderCoordinator.syncReminderAfterEdit(id, previousNote)
         }
         return didConvert
     }
