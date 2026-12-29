@@ -9,7 +9,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -41,6 +40,8 @@ private val MaterialSymbolsRoundedFilledFontFamily: FontFamily =
 
 private val MaterialSymbolsRoundedOutlinedFontFamily: FontFamily =
     FontFamily(Font(R.font.material_symbols_rounded_outlined))
+
+private val SymbolPlatformTextStyle = PlatformTextStyle(includeFontPadding = false)
 
 private val FlatLineHeightStyle =
     LineHeightStyle(
@@ -79,13 +80,26 @@ fun RememberMaterialRoundedSymbol(
 ) {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
-    val fontSize = remember(size, density) { with(density) { size.toSp() } }
-    val brush = remember(tint) { SolidColor(tint) }
     val fontFamily =
         if (filled) {
             MaterialSymbolsRoundedFilledFontFamily
         } else {
             MaterialSymbolsRoundedOutlinedFontFamily
+        }
+    val textStyle =
+        remember(size, density, fontFamily) {
+            val fontSize = with(density) { size.toSp() }
+            TextStyle(
+                fontSize = fontSize,
+                lineHeight = fontSize,
+                fontFamily = fontFamily,
+                // Material Symbols icons are driven by `rlig` (required ligatures) and `rclt`
+                // (required contextual alternates, which swaps FILL=1 `.fill` glyphs).
+                fontFeatureSettings = "\"rlig\" 1, \"liga\" 1, \"rclt\" 1",
+                textAlign = TextAlign.Center,
+                platformStyle = SymbolPlatformTextStyle,
+                lineHeightStyle = FlatLineHeightStyle,
+            )
         }
     val mirroredModifier =
         if (autoMirror && layoutDirection == LayoutDirection.Rtl) {
@@ -112,19 +126,8 @@ fun RememberMaterialRoundedSymbol(
     ) {
         BasicText(
             text = name,
-            style =
-                TextStyle(
-                    brush = brush,
-                    fontSize = fontSize,
-                    lineHeight = fontSize,
-                    fontFamily = fontFamily,
-                    // Material Symbols icons are driven by `rlig` (required ligatures) and `rclt`
-                    // (required contextual alternates, which swaps FILL=1 `.fill` glyphs).
-                    fontFeatureSettings = "\"rlig\" 1, \"liga\" 1, \"rclt\" 1",
-                    textAlign = TextAlign.Center,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    lineHeightStyle = FlatLineHeightStyle,
-                ),
+            style = textStyle,
+            color = { tint },
         )
     }
 }

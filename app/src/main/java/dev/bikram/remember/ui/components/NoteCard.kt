@@ -295,13 +295,28 @@ fun NoteCard(
         cardColors.containerColor
             .copy(alpha = completedCardAlpha)
             .compositeOver(MaterialTheme.colorScheme.background)
+    val completedLayerModifier =
+        if (completedRenderEffect != null) {
+            Modifier.graphicsLayer {
+                renderEffect = completedRenderEffect
+            }
+        } else {
+            Modifier
+        }
+    val completedContentAlphaModifier =
+        if (completedCardAlpha < 0.999f) {
+            Modifier.graphicsLayer {
+                alpha = completedCardAlpha
+            }
+        } else {
+            Modifier
+        }
     Surface(
         modifier =
             modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    renderEffect = completedRenderEffect
-                }.then(sharedModifier)
+                .then(completedLayerModifier)
+                .then(sharedModifier)
                 .clip(cardShape)
                 .then(activePaneBorder)
                 .then(selectionBorder)
@@ -319,9 +334,7 @@ fun NoteCard(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        alpha = completedCardAlpha
-                    },
+                    .then(completedContentAlphaModifier),
         ) {
             if (model.starred && !showHero) {
                 RadiantWash(color = StarAmber, modifier = Modifier.matchParentSize())
@@ -416,20 +429,16 @@ fun NoteCard(
                             RememberMaterialRoundedSymbol(
                                 name = headerIcon.name,
                                 size = 18.dp,
-                                tint = cardContentColor,
+                                tint = cardContentColor.copy(alpha = 0.75f),
                                 weight = FontWeight.Medium,
                                 filled = headerIcon.filled,
-                                modifier = Modifier.alpha(0.75f),
                             )
                         is NoteIcon.Drawable ->
                             Icon(
                                 painterResource(headerIcon.resId),
                                 contentDescription = null,
-                                tint = cardContentColor,
-                                modifier =
-                                    Modifier
-                                        .size(18.dp)
-                                        .alpha(0.75f),
+                                tint = cardContentColor.copy(alpha = 0.75f),
+                                modifier = Modifier.size(18.dp),
                             )
                         is NoteIcon.Emoji ->
                             Text(
@@ -441,17 +450,15 @@ fun NoteCard(
                             RememberMaterialRoundedSymbol(
                                 name = DEFAULT_LIST_HEADER_SYMBOL,
                                 size = 18.dp,
-                                tint = cardContentColor,
+                                tint = cardContentColor.copy(alpha = 0.65f),
                                 weight = FontWeight.Medium,
-                                modifier = Modifier.alpha(0.65f),
                             )
                         NoteIcon.NotePlaceholder ->
                             RememberMaterialRoundedSymbol(
                                 name = DEFAULT_NOTE_HEADER_SYMBOL,
                                 size = 18.dp,
-                                tint = cardContentColor,
+                                tint = cardContentColor.copy(alpha = 0.65f),
                                 weight = FontWeight.Medium,
-                                modifier = Modifier.alpha(0.65f),
                             )
                     }
                     Spacer(Modifier.width(8.dp))
@@ -521,16 +528,17 @@ fun NoteCard(
                             if (model.body.isNotBlank()) {
                                 MarkdownText(
                                     markdown = model.body,
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor),
+                                    style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor.copy(alpha = 0.82f)),
                                     maxLines = 3,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.alpha(0.82f),
                                 )
                             } else {
                                 Text(
                                     text = stringResource(R.string.common_empty_note),
-                                    style = MaterialTheme.typography.bodyMedium.copy(color = cardContentColor),
-                                    modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
+                                    style =
+                                        MaterialTheme.typography.bodyMedium.copy(
+                                            color = cardContentColor.copy(alpha = EMPTY_CARD_TEXT_ALPHA),
+                                        ),
                                 )
                             }
                         }
@@ -700,8 +708,7 @@ private fun MetadataRow(
                 Text(
                     text = stringResource(R.string.notecard_extra_tags, extraTags),
                     style = MaterialTheme.typography.labelSmall,
-                    color = contentColor,
-                    modifier = Modifier.alpha(0.7f),
+                    color = contentColor.copy(alpha = 0.7f),
                 )
             }
         }
@@ -714,12 +721,9 @@ private fun MetadataRow(
                 RememberMaterialRoundedSymbol(
                     name = "image",
                     size = 14.dp,
-                    tint = contentColor,
+                    tint = contentColor.copy(alpha = 0.6f),
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdPicture }
-                            .alpha(0.6f),
+                    modifier = Modifier.semantics { contentDescription = cdPicture },
                 )
             }
             if (hasAttachment) {
@@ -727,12 +731,9 @@ private fun MetadataRow(
                 RememberMaterialRoundedSymbol(
                     name = "attach_file",
                     size = 14.dp,
-                    tint = contentColor,
+                    tint = contentColor.copy(alpha = 0.6f),
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdAttachment }
-                            .alpha(0.6f),
+                    modifier = Modifier.semantics { contentDescription = cdAttachment },
                 )
             }
             // Reminder slot - last in the row (rightmost): [repeat] [bell] date. The bell and
@@ -746,12 +747,9 @@ private fun MetadataRow(
                     RememberMaterialRoundedSymbol(
                         name = "repeat",
                         size = 14.dp,
-                        tint = contentColor,
+                        tint = contentColor.copy(alpha = 0.68f),
                         weight = FontWeight.Medium,
-                        modifier =
-                            Modifier
-                                .semantics { contentDescription = cdRecurring }
-                                .alpha(0.68f),
+                        modifier = Modifier.semantics { contentDescription = cdRecurring },
                     )
                 }
                 val reminderPermissionMissing = !reminderNotificationsAllowed
@@ -775,13 +773,10 @@ private fun MetadataRow(
                         if (reminderAlerting) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            contentColor
+                            contentColor.copy(alpha = 0.68f)
                         },
                     weight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .semantics { contentDescription = cdReminder }
-                            .alpha(if (reminderAlerting) 1f else 0.68f),
+                    modifier = Modifier.semantics { contentDescription = cdReminder },
                 )
                 val reminderDateLabel = remember(reminderAt) { formatShortReminderDate(reminderAt) }
                 Text(
@@ -791,12 +786,9 @@ private fun MetadataRow(
                         if (reminderAlerting) {
                             MaterialTheme.colorScheme.error
                         } else {
-                            contentColor
+                            contentColor.copy(alpha = 0.85f)
                         },
                     fontWeight = FontWeight.Medium,
-                    modifier =
-                        Modifier
-                            .alpha(if (reminderAlerting) 1f else 0.85f),
                 )
             }
         }
@@ -869,8 +861,7 @@ private fun ChecklistPreview(
     if (items.isEmpty()) {
         Text(
             text = stringResource(R.string.common_empty_list),
-            style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
-            modifier = Modifier.alpha(EMPTY_CARD_TEXT_ALPHA),
+            style = MaterialTheme.typography.bodyMedium.copy(color = contentColor.copy(alpha = EMPTY_CARD_TEXT_ALPHA)),
         )
         return
     }
@@ -883,18 +874,19 @@ private fun ChecklistPreview(
                     RememberMaterialRoundedSymbol(
                         name = if (item.checked) "check_box" else "check_box_outline_blank",
                         size = 16.dp,
-                        tint = contentColor,
+                        tint = contentColor.copy(alpha = if (item.checked) 0.6f else 0.85f),
                         weight = FontWeight.Medium,
-                        modifier = Modifier.alpha(if (item.checked) 0.6f else 0.85f),
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(
                         text = item.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(color = contentColor),
+                        style =
+                            MaterialTheme.typography.bodyMedium.copy(
+                                color = contentColor.copy(alpha = if (item.checked) 0.55f else 0.92f),
+                            ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textDecoration = if (item.checked) TextDecoration.LineThrough else TextDecoration.None,
-                        modifier = Modifier.alpha(if (item.checked) 0.55f else 0.92f),
                     )
                 }
                 val detailPreview =
@@ -909,10 +901,12 @@ private fun ChecklistPreview(
                         Spacer(Modifier.width(26.dp))
                         Text(
                             text = detailPreview,
-                            style = MaterialTheme.typography.bodySmall.copy(color = contentColor),
+                            style =
+                                MaterialTheme.typography.bodySmall.copy(
+                                    color = contentColor.copy(alpha = if (item.checked) 0.42f else 0.62f),
+                                ),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.alpha(if (item.checked) 0.42f else 0.62f),
                         )
                     }
                 }
@@ -922,8 +916,7 @@ private fun ChecklistPreview(
             Spacer(Modifier.height(2.dp))
             Text(
                 text = pluralStringResource(R.plurals.notecard_extra_items, hiddenCount, hiddenCount),
-                style = MaterialTheme.typography.labelMedium.copy(color = contentColor),
-                modifier = Modifier.alpha(0.6f),
+                style = MaterialTheme.typography.labelMedium.copy(color = contentColor.copy(alpha = 0.6f)),
             )
         }
     }

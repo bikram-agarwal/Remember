@@ -1,7 +1,9 @@
 package dev.bikram.remember.ui.home
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.animateColor
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -68,82 +70,95 @@ internal fun GroupHeader(
     val headerInteractionSource = remember { MutableInteractionSource() }
     val collapsedStateDescription = stringResource(R.string.home_group_state_collapsed)
     val expandedStateDescription = stringResource(R.string.home_group_state_expanded)
-    val spatialSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.Dp>())
+    val spatialDpSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<androidx.compose.ui.unit.Dp>())
+    val spatialFloatSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>())
     val colorSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Color>())
-    val headerCorner by animateDpAsState(
-        targetValue = if (collapsed) 28.dp else 4.dp,
-        animationSpec = spatialSpec,
+    val collapseTransition = updateTransition(targetState = collapsed, label = "home_group_header")
+    val headerCorner by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_header_corner",
-    )
+    ) { isCollapsed ->
+        if (isCollapsed) 28.dp else 4.dp
+    }
     // Overdue's tonal pills are layered (header, then the badge and chevron enclosures on top), so
     // the header is the lighter wash and the enclosures the stronger one.
     val overdueHeaderWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.4f)
     val overdueEnclosureWash = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
-    val headerColor by animateColorAsState(
-        targetValue =
-            when {
-                !collapsed -> Color.Transparent
-                overdue -> overdueHeaderWash
-                else -> MaterialTheme.colorScheme.surfaceContainerHigh
-            },
-        animationSpec = colorSpec,
+    val surfaceContainerHigh = MaterialTheme.colorScheme.surfaceContainerHigh
+    val primaryContainerWash = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
+    val surfaceContainerHighest = MaterialTheme.colorScheme.surfaceContainerHighest
+    val headerColor by collapseTransition.animateColor(
+        transitionSpec = { colorSpec },
         label = "home_group_header_color",
-    )
-    val horizontalPadding by animateDpAsState(
-        targetValue = if (collapsed) 12.dp else 4.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        when {
+            !isCollapsed -> Color.Transparent
+            overdue -> overdueHeaderWash
+            else -> surfaceContainerHigh
+        }
+    }
+    val horizontalPadding by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_header_horizontal_padding",
-    )
-    val verticalPadding by animateDpAsState(
-        targetValue = if (collapsed) 8.dp else 4.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 12.dp else 4.dp
+    }
+    val verticalPadding by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_header_vertical_padding",
-    )
-    val titleStartPadding by animateDpAsState(
-        targetValue = if (collapsed && !hasBadge) 8.dp else 0.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 8.dp else 4.dp
+    }
+    val titleStartPadding by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_header_title_start_padding",
-    )
-    val badgeIconContainerSize by animateDpAsState(
-        targetValue = if (collapsed) 30.dp else 18.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        if (isCollapsed && !hasBadge) 8.dp else 0.dp
+    }
+    val badgeIconContainerSize by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_badge_icon_container_size",
-    )
-    val badgeIconSize by animateDpAsState(
-        targetValue = if (collapsed) 16.dp else 14.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 30.dp else 18.dp
+    }
+    val badgeIconSize by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_badge_icon_size",
-    )
-    val badgeIconContainerColor by animateColorAsState(
-        targetValue =
-            when {
-                !collapsed -> Color.Transparent
-                overdue -> overdueEnclosureWash
-                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.48f)
-            },
-        animationSpec = colorSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 16.dp else 14.dp
+    }
+    val badgeIconContainerColor by collapseTransition.animateColor(
+        transitionSpec = { colorSpec },
         label = "home_group_badge_icon_container_color",
-    )
-    val chevronContainerSize by animateDpAsState(
-        targetValue = if (collapsed) 32.dp else 20.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        when {
+            !isCollapsed -> Color.Transparent
+            overdue -> overdueEnclosureWash
+            else -> primaryContainerWash
+        }
+    }
+    val chevronContainerSize by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_chevron_container_size",
-    )
-    val chevronSize by animateDpAsState(
-        targetValue = if (collapsed) 20.dp else 18.dp,
-        animationSpec = spatialSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 32.dp else 20.dp
+    }
+    val chevronSize by collapseTransition.animateDp(
+        transitionSpec = { spatialDpSpec },
         label = "home_group_chevron_size",
-    )
-    val chevronContainerColor by animateColorAsState(
-        targetValue =
-            when {
-                !collapsed -> Color.Transparent
-                overdue -> overdueEnclosureWash
-                else -> MaterialTheme.colorScheme.surfaceContainerHighest
-            },
-        animationSpec = colorSpec,
+    ) { isCollapsed ->
+        if (isCollapsed) 20.dp else 18.dp
+    }
+    val chevronContainerColor by collapseTransition.animateColor(
+        transitionSpec = { colorSpec },
         label = "home_group_chevron_container_color",
-    )
+    ) { isCollapsed ->
+        when {
+            !isCollapsed -> Color.Transparent
+            overdue -> overdueEnclosureWash
+            else -> surfaceContainerHighest
+        }
+    }
     val safeHeaderCorner = headerCorner.coerceAtLeast(0.dp)
     val safeHorizontalPadding = horizontalPadding.coerceAtLeast(0.dp)
     val safeVerticalPadding = verticalPadding.coerceAtLeast(0.dp)
@@ -226,11 +241,12 @@ internal fun GroupHeader(
         }
         if (collapsible) {
             Spacer(Modifier.weight(1f))
-            val rotation by androidx.compose.animation.core.animateFloatAsState(
-                targetValue = if (collapsed) 0f else 90f,
-                animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<Float>()),
+            val rotation by collapseTransition.animateFloat(
+                transitionSpec = { spatialFloatSpec },
                 label = "section_chevron_rotation",
-            )
+            ) { isCollapsed ->
+                if (isCollapsed) 0f else 90f
+            }
             Box(
                 modifier =
                     Modifier

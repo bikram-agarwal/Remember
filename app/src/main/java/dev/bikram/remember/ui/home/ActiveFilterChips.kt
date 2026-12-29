@@ -53,7 +53,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
@@ -238,8 +237,11 @@ internal fun ActiveFilterChips(
                 onExpandedDropdownChange(if (expanded) ActiveFilterDropdown.TAGS else null)
             },
             modifier =
-                Modifier.onGloballyPositioned { coordinates ->
-                    tagsChipOffsetPx = coordinates.positionInParent().x.roundToInt()
+                Modifier.onPlaced { coordinates ->
+                    val nextOffset = coordinates.positionInParent().x.roundToInt()
+                    if (tagsChipOffsetPx != nextOffset) {
+                        tagsChipOffsetPx = nextOffset
+                    }
                 },
             avatar =
                 filter.tags.singleOrNull()?.let { selectedTag ->

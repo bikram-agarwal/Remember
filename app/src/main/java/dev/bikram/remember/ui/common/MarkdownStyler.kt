@@ -82,9 +82,15 @@ internal class MarkdownStyler(
     val dateContentColor: Color = linkColor,
     val dateBorderColor: Color = linkColor.copy(alpha = 0.38f),
 ) {
-    private val dateChipFontSize: TextUnit =
+    val bodyFontSizeValue: Float =
         if (bodyStyle.fontSize.isSpecified && bodyStyle.fontSize.value > 0f) {
-            (bodyStyle.fontSize.value * 0.85f).sp
+            bodyStyle.fontSize.value
+        } else {
+            -1f
+        }
+    private val dateChipFontSize: TextUnit =
+        if (bodyFontSizeValue > 0f) {
+            (bodyFontSizeValue * 0.85f).sp
         } else {
             TextUnit.Unspecified
         }
