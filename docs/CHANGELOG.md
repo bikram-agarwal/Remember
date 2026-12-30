@@ -1,4 +1,4 @@
-## v1.33.0 — Liquid Glass, Full-Screen Critical Alarms & PDF/Text Exports
+## v1.33.1 — Liquid Glass, Full-Screen Critical Alarms & PDF/Text Exports
 
 ### ✨ New Features
 - **Liquid Glass:** Turn on **Liquid Glass** in Settings → Appearance for refractive glass styling throughout the phone and web apps.

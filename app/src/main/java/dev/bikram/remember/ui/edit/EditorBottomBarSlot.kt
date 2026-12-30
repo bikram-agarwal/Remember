@@ -1,6 +1,7 @@
 package dev.bikram.remember.ui.edit
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -13,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
 
 private enum class EditorBottomSlot { Format, Action, None }
@@ -33,6 +35,7 @@ internal fun EditorBottomBarSlot(
             else -> EditorBottomSlot.None
         }
     val spatialSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>())
+    val sizeSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>())
     val fadeInSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec<Float>())
     val fadeOutSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.fastEffectsSpec<Float>())
 
@@ -42,11 +45,20 @@ internal fun EditorBottomBarSlot(
         label = "EditorBottomBarSlot",
         transitionSpec = {
             (
-                slideInVertically(animationSpec = spatialSpec) { it } +
-                    fadeIn(animationSpec = fadeInSpec)
-            ) togetherWith (
-                slideOutVertically(animationSpec = spatialSpec) { it } +
-                    fadeOut(animationSpec = fadeOutSpec)
+                (
+                    slideInVertically(animationSpec = spatialSpec) { it } +
+                        fadeIn(animationSpec = fadeInSpec)
+                ) togetherWith (
+                    slideOutVertically(animationSpec = spatialSpec) { it } +
+                        fadeOut(animationSpec = fadeOutSpec)
+                )
+            ).using(
+                // Keep clip = false so AnimatedContent's default SizeTransform(clip = true)
+                // doesn't clip the bottom bar's drop shadow until the spring finishes settling.
+                SizeTransform(
+                    clip = false,
+                    sizeAnimationSpec = { _, _ -> sizeSpec },
+                ),
             )
         },
     ) { currentSlot ->

@@ -2,15 +2,11 @@ package dev.bikram.remember.ui.theme
 
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
-import android.graphics.Matrix as AndroidMatrix
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import android.view.WindowManager
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Color as AndroidColor
-import android.graphics.Paint as AndroidPaint
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -60,6 +56,10 @@ import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Matrix as AndroidMatrix
+import android.graphics.Paint as AndroidPaint
 
 private const val MAX_SDF_GRID_DIMENSION = 160
 private const val SDF_OUTSIDE_MARGIN_PX = 4f

@@ -59,8 +59,8 @@ import dev.bikram.remember.data.NoteSwipeAction
 import dev.bikram.remember.data.SwipeGestureMode
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
-import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberSegmentedToggleGroup
+import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.feedback.LocalHapticEnabled
 import dev.bikram.remember.ui.feedback.appClickable

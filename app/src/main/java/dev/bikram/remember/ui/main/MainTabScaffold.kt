@@ -8,6 +8,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -93,6 +94,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.graphics.shapes.Morph
@@ -321,6 +323,7 @@ fun MainTabScaffold(
                         val barScaleInSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec<Float>())
                         val barFadeOutSpec = reducedMotionAwareSpec(motionScheme.fastEffectsSpec<Float>())
                         val barScaleOutSpec = reducedMotionAwareSpec(motionScheme.fastSpatialSpec<Float>())
+                        val barSizeSpec = reducedMotionAwareSpec(motionScheme.defaultSpatialSpec<IntSize>())
                         var lastSelectionBarActions by remember { mutableStateOf(emptyList<SelectionActionItem>()) }
                         if (activeSelectionChrome != null) {
                             lastSelectionBarActions = activeSelectionChrome.barActions
@@ -348,17 +351,26 @@ fun MainTabScaffold(
                                         targetState = inSelectionChromeMode,
                                         transitionSpec = {
                                             (
-                                                fadeIn(barFadeInSpec) +
-                                                    scaleIn(
-                                                        initialScale = 0.94f,
-                                                        animationSpec = barScaleInSpec,
-                                                    )
-                                            ) togetherWith (
-                                                fadeOut(barFadeOutSpec) +
-                                                    scaleOut(
-                                                        targetScale = 0.94f,
-                                                        animationSpec = barScaleOutSpec,
-                                                    )
+                                                (
+                                                    fadeIn(barFadeInSpec) +
+                                                        scaleIn(
+                                                            initialScale = 0.94f,
+                                                            animationSpec = barScaleInSpec,
+                                                        )
+                                                ) togetherWith (
+                                                    fadeOut(barFadeOutSpec) +
+                                                        scaleOut(
+                                                            targetScale = 0.94f,
+                                                            animationSpec = barScaleOutSpec,
+                                                        )
+                                                )
+                                            ).using(
+                                                // Keep clip = false so AnimatedContent's default SizeTransform(clip = true)
+                                                // doesn't clip the pill's drop shadow until the spring finishes settling.
+                                                SizeTransform(
+                                                    clip = false,
+                                                    sizeAnimationSpec = { _, _ -> barSizeSpec },
+                                                ),
                                             )
                                         },
                                         label = "bottom_bar_selection_swap",

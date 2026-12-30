@@ -131,13 +131,13 @@ import dev.bikram.remember.ui.theme.LocalIsDark
 import dev.bikram.remember.ui.theme.LocalLiquidGlass
 import dev.bikram.remember.ui.theme.LocalLiquidGlassWindowBackdrop
 import dev.bikram.remember.ui.theme.defaultLiquidGlassTint
+import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
+import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 import dev.bikram.remember.ui.theme.rememberLiquidGlass
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import dev.bikram.remember.ui.theme.liquidGlassWindowContainerColor
-import dev.bikram.remember.ui.theme.rememberCrossWindowLiquidGlass
 
 @Composable
 fun rememberResponsiveActionButtonSize(
@@ -1019,70 +1019,64 @@ fun RememberSwitch(
             .colors(checkedIconColor = MaterialTheme.colorScheme.primary),
     interactionSource: MutableInteractionSource? = null,
 ) {
-    if (!LocalLiquidGlass.current) {
-        androidx.compose.material3.Switch(
-            checked = checked,
-            onCheckedChange =
-                if (onCheckedChange != null) {
-                    {
-                        onCheckedChange(it)
-                    }
-                } else {
-                    null
-                },
-            modifier = modifier,
-            thumbContent = thumbContent,
-            enabled = enabled,
-            colors = colors,
-            interactionSource = interactionSource,
-        )
-        return
-    }
-    val isDark = LocalIsDark.current
-    val colorScheme = MaterialTheme.colorScheme
-    val targetTrackTint =
-        when {
-            !enabled && checked -> colorScheme.primary.copy(alpha = 0.24f)
-            !enabled -> colorScheme.surfaceContainerHighest.copy(alpha = 0.16f)
-            checked -> colorScheme.primary.copy(alpha = if (isDark) 0.48f else 0.54f)
-            else -> colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.26f else 0.32f)
+    // Keep Switch in a single stable composition slot across Liquid Glass toggles. Splitting
+    // into separate if/else branches destroys and recreates M3's Switch mid-toggle whenever
+    // LocalLiquidGlass updates a frame ahead of a preference StateFlow, causing M3's internal
+    // AnchoredDraggableState to initialize with the stale checked value and fire onCheckedChange
+    // back to the previous state. Kept in parity with FilePipe's FilePipeSwitch.
+    val liquidGlass = LocalLiquidGlass.current
+    val resolvedColors =
+        if (liquidGlass) {
+            val colorScheme = MaterialTheme.colorScheme
+            androidx.compose.material3.SwitchDefaults.colors(
+                checkedThumbColor = colorScheme.onPrimary,
+                checkedIconColor = colorScheme.primary,
+                checkedTrackColor = Color.Transparent,
+                checkedBorderColor = Color.Transparent,
+                uncheckedThumbColor = colorScheme.onSurfaceVariant,
+                uncheckedTrackColor = Color.Transparent,
+                uncheckedBorderColor = Color.Transparent,
+                disabledCheckedThumbColor = colorScheme.onPrimary.copy(alpha = 0.45f),
+                disabledCheckedIconColor = colorScheme.primary.copy(alpha = 0.45f),
+                disabledCheckedTrackColor = Color.Transparent,
+                disabledCheckedBorderColor = Color.Transparent,
+                disabledUncheckedThumbColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
+                disabledUncheckedTrackColor = Color.Transparent,
+                disabledUncheckedBorderColor = Color.Transparent,
+            )
+        } else {
+            colors
         }
-    val animatedTrackTint by animateColorAsState(
-        targetValue = targetTrackTint,
-        animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec()),
-        label = "liquid_glass_switch_track_tint",
-    )
-    val glassSwitchColors =
-        androidx.compose.material3.SwitchDefaults.colors(
-            checkedThumbColor = colorScheme.onPrimary,
-            checkedIconColor = colorScheme.primary,
-            checkedTrackColor = Color.Transparent,
-            checkedBorderColor = Color.Transparent,
-            uncheckedThumbColor = colorScheme.onSurfaceVariant,
-            uncheckedTrackColor = Color.Transparent,
-            uncheckedBorderColor = Color.Transparent,
-            disabledCheckedThumbColor = colorScheme.onPrimary.copy(alpha = 0.45f),
-            disabledCheckedIconColor = colorScheme.primary.copy(alpha = 0.45f),
-            disabledCheckedTrackColor = Color.Transparent,
-            disabledCheckedBorderColor = Color.Transparent,
-            disabledUncheckedThumbColor = colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
-            disabledUncheckedTrackColor = Color.Transparent,
-            disabledUncheckedBorderColor = Color.Transparent,
-        )
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
-        Box(
-            modifier =
-                Modifier
-                    .size(width = 52.dp, height = 32.dp)
-                    .rememberLiquidGlass(
-                        shape = CircleShape,
-                        tintColor = animatedTrackTint,
-                        backdrop = null,
-                    ),
-        )
+        if (liquidGlass) {
+            val isDark = LocalIsDark.current
+            val colorScheme = MaterialTheme.colorScheme
+            val targetTrackTint =
+                when {
+                    !enabled && checked -> colorScheme.primary.copy(alpha = 0.24f)
+                    !enabled -> colorScheme.surfaceContainerHighest.copy(alpha = 0.16f)
+                    checked -> colorScheme.primary.copy(alpha = if (isDark) 0.48f else 0.54f)
+                    else -> colorScheme.surfaceContainerHighest.copy(alpha = if (isDark) 0.26f else 0.32f)
+                }
+            val animatedTrackTint by animateColorAsState(
+                targetValue = targetTrackTint,
+                animationSpec = reducedMotionAwareSpec(MaterialTheme.motionScheme.defaultEffectsSpec()),
+                label = "liquid_glass_switch_track_tint",
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .size(width = 52.dp, height = 32.dp)
+                        .rememberLiquidGlass(
+                            shape = CircleShape,
+                            tintColor = animatedTrackTint,
+                            backdrop = null,
+                        ),
+            )
+        }
         androidx.compose.material3.Switch(
             checked = checked,
             onCheckedChange =
@@ -1095,7 +1089,7 @@ fun RememberSwitch(
                 },
             thumbContent = thumbContent,
             enabled = enabled,
-            colors = glassSwitchColors,
+            colors = resolvedColors,
             interactionSource = interactionSource,
         )
     }
