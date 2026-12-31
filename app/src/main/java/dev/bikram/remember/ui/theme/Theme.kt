@@ -269,7 +269,9 @@ fun RememberTheme(
         LocalNotesUiState provides notesUiState,
         LocalBlurBars provides themeState.blurBars,
         LocalLiquidGlass provides themeState.liquidGlass,
-        LocalLiquidGlassWindowBackdrop provides windowLiquidGlassBackdrop,
+        // Translucent overlay hosts (paintBackground = false) do not capture an in-app backdrop;
+        // expose null so sheets/menus use OS window blur or solid surfaces instead of unblurred fallback.
+        LocalLiquidGlassWindowBackdrop provides windowLiquidGlassBackdrop.takeIf { paintBackground },
         LocalUseEnhancedShading provides themeState.useEnhancedShading,
         LocalThemeState provides themeState,
         LocalReducedMotion provides reducedMotion,

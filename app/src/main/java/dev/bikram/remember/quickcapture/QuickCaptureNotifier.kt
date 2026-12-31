@@ -5,13 +5,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
 import dev.bikram.remember.notifications.NotificationGroup
 
@@ -56,17 +54,14 @@ object QuickCaptureNotifier {
             return
         }
 
-        val tapIntent =
-            Intent(context, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_SHORTCUT_NEW_NOTE
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
+        val tapIntent = QuickAddActivity.newNoteIntent(context)
         val pending =
             PendingIntent.getActivity(
                 context,
                 NOTIFICATION_ID,
                 tapIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                QuickAddActivity.noAnimationActivityOptions(context),
             )
         val notification =
             NotificationCompat

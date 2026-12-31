@@ -6,13 +6,14 @@ import android.content.Intent
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
-import dev.bikram.remember.MainActivity
 import dev.bikram.remember.R
+import dev.bikram.remember.quickcapture.QuickAddActivity
 
 abstract class QuickCreateTileService : TileService() {
     protected abstract val tileLabelRes: Int
-    protected abstract val shortcutAction: String
     protected abstract val requestCode: Int
+
+    protected abstract fun createLaunchIntent(): Intent
 
     override fun onStartListening() {
         super.onStartListening()
@@ -28,23 +29,15 @@ abstract class QuickCreateTileService : TileService() {
         super.onClick()
         if (isLocked) {
             unlockAndRun {
-                launchShortcut()
+                launchQuickAdd()
             }
         } else {
-            launchShortcut()
+            launchQuickAdd()
         }
     }
 
-    private fun launchShortcut() {
-        val intent =
-            Intent(this, MainActivity::class.java).apply {
-                action = shortcutAction
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP,
-                )
-            }
+    private fun launchQuickAdd() {
+        val intent = createLaunchIntent()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
                 PendingIntent.getActivity(
@@ -52,6 +45,7 @@ abstract class QuickCreateTileService : TileService() {
                     requestCode,
                     intent,
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+                    QuickAddActivity.noAnimationActivityOptions(this),
                 ),
             )
         } else {
@@ -68,12 +62,14 @@ abstract class QuickCreateTileService : TileService() {
 
 class NewNoteTileService : QuickCreateTileService() {
     override val tileLabelRes: Int = R.string.shortcut_new_note_long
-    override val shortcutAction: String = MainActivity.ACTION_SHORTCUT_NEW_NOTE
     override val requestCode: Int = 0x514E4F54
+
+    override fun createLaunchIntent(): Intent = QuickAddActivity.newNoteIntent(this)
 }
 
 class NewListTileService : QuickCreateTileService() {
     override val tileLabelRes: Int = R.string.shortcut_new_list_long
-    override val shortcutAction: String = MainActivity.ACTION_SHORTCUT_NEW_LIST
     override val requestCode: Int = 0x514C4953
+
+    override fun createLaunchIntent(): Intent = QuickAddActivity.newListIntent(this)
 }

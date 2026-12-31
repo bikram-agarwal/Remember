@@ -113,6 +113,17 @@
             android:theme="@style/Theme.Remember.Translucent" />
 
         <activity
+            android:name=".quickcapture.QuickAddActivity"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenLayout|screenSize|smallestScreenSize"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:autoRemoveFromRecents="true"
+            android:taskAffinity=""
+            android:launchMode="singleTop"
+            android:theme="@style/Theme.Remember.OverlaySheet"
+            android:windowSoftInputMode="stateVisible|adjustResize" />
+
+        <activity
             android:name=".reminders.CriticalAlarmActivity"
             android:exported="false"
             android:excludeFromRecents="true"

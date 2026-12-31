@@ -10,6 +10,9 @@ import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.Visibility
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.util.Locale
 
 class NotesWidgetTest {
     @Test
@@ -360,6 +363,82 @@ class NotesWidgetTest {
             ),
             lines,
         )
+    }
+
+    @Test
+    fun resolve_selected_note_reminder_display_uses_relative_labels_when_overdue_or_soon_and_dates_otherwise() {
+        val zoneId = ZoneId.of("UTC")
+        val nowMillis = ZonedDateTime.of(2026, 6, 15, 14, 0, 0, 0, zoneId).toInstant().toEpochMilli()
+
+        assertEquals(
+            SelectedNoteReminderDisplay.OverdueDays(5),
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 6, 10, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.OverdueToday,
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 6, 15, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.DueToday,
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 6, 15, 18, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.Tomorrow,
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 6, 16, 18, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.InDays(4),
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 6, 19, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.ShortDate("Jul 3"),
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2026, 7, 3, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(
+            SelectedNoteReminderDisplay.ShortDate("Jan 12, 2027"),
+            resolveSelectedNoteReminderDisplay(
+                reminderAt = ZonedDateTime.of(2027, 1, 12, 9, 0, 0, 0, zoneId).toInstant().toEpochMilli(),
+                nowMillis = nowMillis,
+                zoneId = zoneId,
+                locale = Locale.US,
+            ),
+        )
+        assertEquals(true, SelectedNoteReminderDisplay.OverdueDays(1).isOverdue)
+        assertEquals(true, SelectedNoteReminderDisplay.OverdueToday.isOverdue)
+        assertEquals(false, SelectedNoteReminderDisplay.DueToday.isOverdue)
+        assertEquals(false, SelectedNoteReminderDisplay.Tomorrow.isOverdue)
+        assertEquals(false, SelectedNoteReminderDisplay.InDays(3).isOverdue)
+        assertEquals(false, SelectedNoteReminderDisplay.ShortDate("Jul 3").isOverdue)
     }
 
     private fun createTestNote(

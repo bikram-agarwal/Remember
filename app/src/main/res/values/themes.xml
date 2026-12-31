@@ -27,11 +27,23 @@
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowContentOverlay">@null</item>
         <item name="android:windowNoTitle">true</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
         <item name="android:backgroundDimEnabled">false</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:enforceNavigationBarContrast">false</item>
         <item name="android:enforceStatusBarContrast">false</item>
+    </style>
+
+    <!--
+      Overlay bottom-sheet host (QuickAddActivity): lets SurfaceFlinger dim the full screen
+      uniformly behind the window (matching the Android system share sheet) while the Compose
+      sheet slides up with a transparent scrim so no rectangular dim canvas expands on launch.
+    -->
+    <style name="Theme.Remember.OverlaySheet" parent="Theme.Remember.Translucent">
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:backgroundDimAmount">0.58</item>
     </style>
 </resources>

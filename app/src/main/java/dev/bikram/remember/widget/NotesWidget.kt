@@ -71,13 +71,19 @@ import dev.bikram.remember.data.ViewOptions
 import dev.bikram.remember.data.Visibility
 import dev.bikram.remember.data.pinned
 import dev.bikram.remember.di.NotesWidgetEntryPoint
+import dev.bikram.remember.quickcapture.QuickAddActivity
 import dev.bikram.remember.ui.edit.DEFAULT_LIST_HEADER_SYMBOL
 import dev.bikram.remember.ui.edit.DEFAULT_NOTE_HEADER_SYMBOL
 import dev.bikram.remember.ui.edit.NoteIcon
 import dev.bikram.remember.ui.edit.resolveNoteIcon
 import dev.bikram.remember.ui.home.sortNotes
 import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Calendar
+import java.util.Locale
 
 /**
  * Agenda widget for reminders due now or soon.
@@ -219,6 +225,7 @@ class SelectedWidget : GlanceAppWidget() {
                         SelectedNotesWidgetConfigStore.loadConfig(context, appWidgetId)
                     }
 
+                val now = System.currentTimeMillis()
                 val selectedItems =
                     remember(activeNotes, config, viewOptions) {
                         selectedNotesWidgetItems(activeNotes, config, viewOptions)
@@ -227,6 +234,7 @@ class SelectedWidget : GlanceAppWidget() {
                     items = selectedItems,
                     config = config,
                     appWidgetId = appWidgetId,
+                    now = now,
                 )
             }
         }
@@ -260,6 +268,24 @@ class WidgetRefreshAction : ActionCallback {
             WIDGET_KIND_SELECTED, WIDGET_KIND_SELECTED_NOTES -> SelectedWidget().update(context, glanceId)
             else -> NotesWidget().update(context, glanceId)
         }
+    }
+}
+
+@Keep
+class WidgetQuickAddAction : ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters,
+    ) {
+        val kindName = parameters[WidgetQuickAddKindKey]
+        val intent =
+            if (kindName == NoteKind.LIST.name) {
+                QuickAddActivity.newListIntent(context)
+            } else {
+                QuickAddActivity.newNoteIntent(context)
+            }
+        context.startActivity(intent, QuickAddActivity.noAnimationActivityOptions(context))
     }
 }
 
@@ -341,6 +367,7 @@ private fun SelectedNotesWidgetContent(
     items: List<NoteWithItems>,
     config: SelectedNotesWidgetConfig,
     appWidgetId: Int,
+    now: Long,
 ) {
     val context = LocalContext.current
     val compact = LocalSize.current.width < 220.dp
@@ -371,6 +398,7 @@ private fun SelectedNotesWidgetContent(
                         SelectedNotesCard(
                             note = items[index],
                             context = context,
+                            now = now,
                             compact = compact,
                         )
                         if (index != items.lastIndex) {
@@ -429,7 +457,7 @@ private fun QuickCaptureContent(
                     },
                 ),
             imageProvider = ImageProvider(R.drawable.ic_widget_note_add),
-            intent = newNoteIntent(context),
+            action = quickAddAction(NoteKind.NOTE),
             modifier = GlanceModifier.defaultWeight(),
         )
         Spacer(GlanceModifier.height(8.dp))
@@ -443,7 +471,7 @@ private fun QuickCaptureContent(
                     },
                 ),
             imageProvider = ImageProvider(R.drawable.ic_widget_list_add),
-            intent = newListIntent(context),
+            action = quickAddAction(NoteKind.LIST),
             modifier = GlanceModifier.defaultWeight(),
         )
     }
@@ -519,7 +547,7 @@ private fun WidgetHeader(
             WidgetIconButton(
                 provider = ImageProvider(R.drawable.ic_widget_note_add),
                 contentDescription = context.getString(R.string.widget_create_new_note),
-                action = actionStartActivity(newNoteIntent(context)),
+                action = quickAddAction(NoteKind.NOTE),
                 compact = compact,
             )
             if (!compact || (widgetKind != WIDGET_KIND_SELECTED && widgetKind != WIDGET_KIND_SELECTED_NOTES)) {
@@ -527,7 +555,7 @@ private fun WidgetHeader(
                 WidgetIconButton(
                     provider = ImageProvider(R.drawable.ic_widget_list_add),
                     contentDescription = context.getString(R.string.widget_create_new_list),
-                    action = actionStartActivity(newListIntent(context)),
+                    action = quickAddAction(NoteKind.LIST),
                     compact = compact,
                 )
             }
@@ -577,7 +605,7 @@ internal fun WidgetIconButton(
 private fun QuickCaptureButton(
     label: String,
     imageProvider: ImageProvider,
-    intent: Intent,
+    action: Action,
     modifier: GlanceModifier = GlanceModifier,
 ) {
     Row(
@@ -587,7 +615,7 @@ private fun QuickCaptureButton(
                 .background(GlanceTheme.colors.primaryContainer)
                 .cornerRadius(18.dp)
                 .padding(horizontal = 12.dp, vertical = 10.dp)
-                .clickable(actionStartActivity(intent)),
+                .clickable(action),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Image(
@@ -804,8 +832,14 @@ private fun ReminderCard(
 private fun SelectedNotesCard(
     note: NoteWithItems,
     context: Context,
+    now: Long,
     compact: Boolean,
 ) {
+    val subline = noteWidgetSubline(note)
+    val reminderDisplay =
+        note.note.reminderAt?.let { reminderAt ->
+            resolveSelectedNoteReminderDisplay(reminderAt = reminderAt, nowMillis = now)
+        }
     Row(
         modifier =
             GlanceModifier
@@ -841,7 +875,6 @@ private fun SelectedNotesCard(
                         fontWeight = FontWeight.Medium,
                     ),
             )
-            val subline = noteWidgetSubline(note)
             if (subline.isNotBlank()) {
                 Text(
                     text = subline,
@@ -850,6 +883,42 @@ private fun SelectedNotesCard(
                         TextStyle(
                             color = GlanceTheme.colors.onSurfaceVariant,
                             fontSize = if (compact) 11.scaledSp() else 12.scaledSp(),
+                        ),
+                )
+            }
+        }
+        if (reminderDisplay != null) {
+            val isOverdue = reminderDisplay.isOverdue
+            Spacer(GlanceModifier.width(if (compact) 6.dp else 8.dp))
+            Box(
+                modifier =
+                    GlanceModifier
+                        .background(
+                            if (isOverdue) {
+                                R.color.widget_selected_reminder_overdue_bg
+                            } else {
+                                R.color.widget_selected_reminder_upcoming_bg
+                            },
+                        ).cornerRadius(999.dp)
+                        .padding(
+                            horizontal = if (compact) 6.dp else 8.dp,
+                            vertical = if (compact) 2.dp else 3.dp,
+                        ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = formatSelectedNoteReminderDisplay(context = context, display = reminderDisplay),
+                    maxLines = 1,
+                    style =
+                        TextStyle(
+                            color =
+                                if (isOverdue) {
+                                    GlanceTheme.colors.error
+                                } else {
+                                    GlanceTheme.colors.onSurfaceVariant
+                                },
+                            fontSize = if (compact) 10.scaledSp() else 11.scaledSp(),
+                            fontWeight = FontWeight.Medium,
                         ),
                 )
             }
@@ -974,19 +1043,10 @@ internal fun openNotesIntent(context: Context): Intent =
         addWidgetLaunchFlags()
     }
 
-private fun newNoteIntent(context: Context): Intent =
-    Intent(context, MainActivity::class.java).apply {
-        action = MainActivity.ACTION_SHORTCUT_NEW_NOTE
-        data = "remember://widget/new-note".toUri()
-        addWidgetLaunchFlags()
-    }
-
-private fun newListIntent(context: Context): Intent =
-    Intent(context, MainActivity::class.java).apply {
-        action = MainActivity.ACTION_SHORTCUT_NEW_LIST
-        data = "remember://widget/new-list".toUri()
-        addWidgetLaunchFlags()
-    }
+private fun quickAddAction(kind: NoteKind): Action =
+    actionRunCallback<WidgetQuickAddAction>(
+        actionParametersOf(WidgetQuickAddKindKey to kind.name),
+    )
 
 internal fun openNoteIntent(
     context: Context,
@@ -1250,6 +1310,89 @@ private fun quickCaptureStatus(
         else -> context.getString(R.string.widget_empty_nothing_due)
     }
 
+internal sealed interface SelectedNoteReminderDisplay {
+    val isOverdue: Boolean
+
+    data class OverdueDays(
+        val days: Int,
+    ) : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = true
+    }
+
+    data object OverdueToday : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = true
+    }
+
+    data object DueToday : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = false
+    }
+
+    data object Tomorrow : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = false
+    }
+
+    data class InDays(
+        val days: Int,
+    ) : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = false
+    }
+
+    data class ShortDate(
+        val formatted: String,
+    ) : SelectedNoteReminderDisplay {
+        override val isOverdue: Boolean = false
+    }
+}
+
+internal fun resolveSelectedNoteReminderDisplay(
+    reminderAt: Long,
+    nowMillis: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): SelectedNoteReminderDisplay {
+    val nowDateTime = Instant.ofEpochMilli(nowMillis).atZone(zoneId)
+    val reminderDateTime = Instant.ofEpochMilli(reminderAt).atZone(zoneId)
+    val todayDate = nowDateTime.toLocalDate()
+    val reminderDate = reminderDateTime.toLocalDate()
+    val daysDelta = ChronoUnit.DAYS.between(todayDate, reminderDate).toInt()
+    return when {
+        daysDelta < 0 -> SelectedNoteReminderDisplay.OverdueDays(-daysDelta)
+        reminderAt < nowMillis -> SelectedNoteReminderDisplay.OverdueToday
+        daysDelta == 0 -> SelectedNoteReminderDisplay.DueToday
+        daysDelta == 1 -> SelectedNoteReminderDisplay.Tomorrow
+        daysDelta < SELECTED_REMINDER_RELATIVE_DAYS_LIMIT -> SelectedNoteReminderDisplay.InDays(daysDelta)
+        else -> {
+            val pattern = if (reminderDate.year == todayDate.year) "MMM d" else "MMM d, yyyy"
+            SelectedNoteReminderDisplay.ShortDate(
+                reminderDateTime.format(DateTimeFormatter.ofPattern(pattern, locale)),
+            )
+        }
+    }
+}
+
+internal fun formatSelectedNoteReminderDisplay(
+    context: Context,
+    display: SelectedNoteReminderDisplay,
+): String =
+    when (display) {
+        is SelectedNoteReminderDisplay.OverdueDays ->
+            context.resources.getQuantityString(
+                R.plurals.reminder_summary_overdue_days,
+                display.days,
+                display.days,
+            )
+        SelectedNoteReminderDisplay.OverdueToday -> context.getString(R.string.widget_section_overdue)
+        SelectedNoteReminderDisplay.DueToday -> context.getString(R.string.reminder_summary_due_today)
+        SelectedNoteReminderDisplay.Tomorrow -> context.getString(R.string.widget_reminder_tomorrow)
+        is SelectedNoteReminderDisplay.InDays ->
+            context.resources.getQuantityString(
+                R.plurals.reminder_summary_in_days,
+                display.days,
+                display.days,
+            )
+        is SelectedNoteReminderDisplay.ShortDate -> display.formatted
+    }
+
 internal fun summaryTimingLabel(
     context: Context,
     reminderAt: Long,
@@ -1317,6 +1460,7 @@ private fun daysBetween(
 
 internal val WidgetNoteIdKey = ActionParameters.Key<Long>("note_id")
 internal val WidgetKindKey = ActionParameters.Key<String>("widget_kind")
+internal val WidgetQuickAddKindKey = ActionParameters.Key<String>("quick_add_kind")
 private val widgetMarkdownHeadingRegex = Regex("""^\s*#{1,6}\s+""")
 private val widgetMarkdownChecklistRegex = Regex("""^\s*[-*+]\s+\[[ xX]\]\s+""")
 private val widgetMarkdownBulletRegex = Regex("""^\s*[-*+]\s+""")
@@ -1335,6 +1479,7 @@ private val widgetMarkdownUnderlineCloseRegex = Regex("""</u>""", RegexOption.IG
 private const val HOUR_MILLIS = 60L * 60L * 1000L
 private const val DAY_MILLIS = 24L * HOUR_MILLIS
 private const val UPCOMING_WINDOW_MILLIS = 7L * DAY_MILLIS
+private const val SELECTED_REMINDER_RELATIVE_DAYS_LIMIT = 7
 private const val WIDGET_KIND_AGENDA = "agenda"
 private const val WIDGET_KIND_QUICK_CAPTURE = "quick_capture"
 private const val WIDGET_KIND_SELECTED = "selected"

@@ -496,6 +496,7 @@
     <!-- Widget additions -->
     <string name="widget_section_overdue">Overdue</string>
     <string name="widget_section_upcoming">Upcoming</string>
+    <string name="widget_reminder_tomorrow">Tomorrow</string>
     <string name="widget_configure_cd">Configure widget</string>
     <string name="widget_config_title">Choose notes</string>
     <string name="widget_config_category_all">All notes</string>
@@ -522,6 +523,12 @@
     <string name="widget_new_list">New list</string>
     <string name="widget_create_new_note">Create new note</string>
     <string name="widget_create_new_list">Create new list</string>
+    <string name="quick_add_note_saved">Note saved</string>
+    <string name="quick_add_list_saved">List saved</string>
+    <string name="quick_add_item_placeholder">List item</string>
+    <string name="quick_add_remove_item_cd">Remove item</string>
+    <string name="quick_add_switch_to_list_cd">Switch to checklist</string>
+    <string name="quick_add_switch_to_note_cd">Switch to note</string>
     <plurals name="widget_status_due_today">
         <item quantity="one">%1$d due today</item>
         <item quantity="other">%1$d due today</item>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="widget_selected_reminder_overdue_bg">#598C1D18</color>
+    <color name="widget_selected_reminder_upcoming_bg">@android:color/system_accent2_800</color>
+</resources>

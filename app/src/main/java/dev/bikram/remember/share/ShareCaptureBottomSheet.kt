@@ -1,6 +1,5 @@
 package dev.bikram.remember.share
 
-import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -30,7 +28,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
@@ -44,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -66,8 +62,7 @@ import dev.bikram.remember.data.NoteReminder
 import dev.bikram.remember.data.NoteWithItems
 import dev.bikram.remember.data.ReminderPreferencesState
 import dev.bikram.remember.data.SnoozeType
-import dev.bikram.remember.data.labelRes
-import dev.bikram.remember.domain.formatTimeOfDay
+import dev.bikram.remember.quickcapture.QuickCaptureMetadataRow
 import dev.bikram.remember.ui.common.AppBottomSheet
 import dev.bikram.remember.ui.common.RememberMaterialRoundedSymbol
 import dev.bikram.remember.ui.common.TitleNoNewlinesTransformation
@@ -77,21 +72,13 @@ import dev.bikram.remember.ui.common.rememberHoistedStringTextFieldState
 import dev.bikram.remember.ui.components.AppIconImage
 import dev.bikram.remember.ui.components.NoteCard
 import dev.bikram.remember.ui.components.RememberButton
-import dev.bikram.remember.ui.components.RememberDropdownMenuPopup
 import dev.bikram.remember.ui.components.RememberFilledTonalButton
 import dev.bikram.remember.ui.components.RememberFilterChip
-import dev.bikram.remember.ui.components.RememberSlidingSelectableDropdownMenuGroup
 import dev.bikram.remember.ui.components.RememberTextButton
-import dev.bikram.remember.ui.components.rememberDropdownMenuItemShapes
 import dev.bikram.remember.ui.edit.ReminderPickerSheet
 import dev.bikram.remember.ui.edit.TagEditorSheet
 import dev.bikram.remember.ui.feedback.appClickable
 import dev.bikram.remember.ui.theme.reducedMotionAwareSpec
-import java.time.Instant
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -225,7 +212,7 @@ internal fun ShareCaptureBottomSheet(
 
         Spacer(Modifier.height(12.dp))
 
-        QuickMetadataRow(
+        QuickCaptureMetadataRow(
             context = context,
             reminders = reminders,
             tags = tags,
@@ -503,152 +490,4 @@ private fun SharedImageThumbnail(
             )
         }
     }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun QuickMetadataRow(
-    context: Context,
-    reminders: List<NoteReminder>,
-    tags: List<String>,
-    importance: Importance,
-    importanceMenuExpanded: Boolean,
-    onOpenReminderPicker: () -> Unit,
-    onClearReminders: () -> Unit,
-    onOpenTagPicker: () -> Unit,
-    onImportanceMenuExpandedChange: (Boolean) -> Unit,
-    onImportanceChange: (Importance) -> Unit,
-) {
-    val hasReminders = reminders.isNotEmpty()
-    val clearReminderCd = stringResource(R.string.share_capture_clear_reminder_cd)
-    val reminderLabel =
-        if (hasReminders) {
-            remember(reminders, context) { formatReminderChipSummary(context, reminders) }
-        } else {
-            stringResource(R.string.options_reminder)
-        }
-
-    val tagLabel =
-        when (tags.size) {
-            0 -> stringResource(R.string.options_tags)
-            1 -> stringResource(R.string.filter_dropdown_tags_one, tags.first())
-            else -> stringResource(R.string.filter_dropdown_tags_count, tags.size)
-        }
-
-    val nonDefaultImportance = importance != Importance.DEFAULT
-    val importanceLabel = stringResource(importance.labelRes())
-
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
-        RememberFilterChip(
-            selected = hasReminders,
-            onClick = onOpenReminderPicker,
-            leadingIcon = {
-                RememberMaterialRoundedSymbol(
-                    name = "alarm",
-                    size = 18.dp,
-                    weight = FontWeight.Medium,
-                )
-            },
-            trailingIcon =
-                if (hasReminders) {
-                    {
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(20.dp)
-                                    .clip(CircleShape)
-                                    .semantics { contentDescription = clearReminderCd }
-                                    .appClickable(onClick = onClearReminders),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            RememberMaterialRoundedSymbol(
-                                name = "close",
-                                size = 15.dp,
-                                weight = FontWeight.Medium,
-                            )
-                        }
-                    }
-                } else {
-                    null
-                },
-            label = { Text(reminderLabel) },
-        )
-
-        RememberFilterChip(
-            selected = tags.isNotEmpty(),
-            onClick = onOpenTagPicker,
-            leadingIcon = {
-                RememberMaterialRoundedSymbol(
-                    name = "label",
-                    size = 18.dp,
-                    weight = FontWeight.Medium,
-                )
-            },
-            label = { Text(tagLabel) },
-        )
-
-        Box {
-            RememberFilterChip(
-                selected = nonDefaultImportance,
-                onClick = { onImportanceMenuExpandedChange(true) },
-                leadingIcon = {
-                    RememberMaterialRoundedSymbol(
-                        name = "flag",
-                        size = 18.dp,
-                        weight = FontWeight.Medium,
-                    )
-                },
-                trailingIcon = {
-                    RememberMaterialRoundedSymbol(
-                        name = "arrow_drop_down",
-                        size = 18.dp,
-                        weight = FontWeight.Medium,
-                    )
-                },
-                label = { Text(importanceLabel) },
-            )
-
-            RememberDropdownMenuPopup(
-                expanded = importanceMenuExpanded,
-                onDismissRequest = { onImportanceMenuExpandedChange(false) },
-            ) {
-                val levelOptions =
-                    Importance.entries.map { level ->
-                        level to stringResource(level.labelRes())
-                    }
-                RememberSlidingSelectableDropdownMenuGroup(
-                    options = levelOptions,
-                    selectedValue = importance,
-                    onSelect = { level ->
-                        onImportanceChange(level)
-                        onImportanceMenuExpandedChange(false)
-                    },
-                )
-            }
-        }
-    }
-}
-
-private fun formatReminderChipSummary(
-    context: Context,
-    reminders: List<NoteReminder>,
-): String {
-    val soonest = reminders.minByOrNull { reminder -> reminder.reminderAt } ?: return ""
-    val zone = ZoneId.systemDefault()
-    val target = ZonedDateTime.ofInstant(Instant.ofEpochMilli(soonest.reminderAt), zone)
-    val today = ZonedDateTime.now(zone).toLocalDate()
-    val timeText = formatTimeOfDay(context, soonest.reminderAt)
-    val baseSummary =
-        when (target.toLocalDate()) {
-            today -> timeText
-            else -> {
-                val dayText = DateTimeFormatter.ofPattern("MMM d", Locale.getDefault()).format(target)
-                "$dayText, $timeText"
-            }
-        }
-    return if (reminders.size > 1) "$baseSummary (+${reminders.size - 1})" else baseSummary
 }
